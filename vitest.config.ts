@@ -1,0 +1,20 @@
+import { defineConfig } from "vitest/config";
+import react from "@vitejs/plugin-react";
+
+/**
+ * 单元测试配置。
+ *
+ * 刻意与 vite.config.ts 分开：vite.config.ts 里有 Tauri 专用的 server.strictPort 等设置，
+ * 那些对测试无意义，混在一起会让 vitest 因端口占用而失败。
+ */
+export default defineConfig({
+  plugins: [react()],
+  test: {
+    environment: "jsdom",
+    setupFiles: ["./src/test/setup.ts"],
+    include: ["src/**/*.test.{ts,tsx}"],
+    // 测试文件里一律显式 import { describe, it, expect } from "vitest"，
+    // 不开启 globals，这样 strict 模式下也不需要额外声明全局类型
+    globals: false,
+  },
+});
