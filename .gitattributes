@@ -1,0 +1,16 @@
+# 统一行尾策略：仓库内一律存 LF，检出时按平台/类型决定
+#
+# 起因：本机（Windows）每次 git 操作都会刷 "LF will be replaced by CRLF" 警告，
+# 且 .bat / .ps1 用 LF 在 Windows 上存在隐患——批处理文件应为 CRLF。
+* text=auto eol=lf
+
+# Windows 脚本必须用 CRLF：批处理在 LF 行尾下部分语法（标签/goto）会失效
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+*.cmd text eol=crlf
+
+# 二进制类型，禁止行尾转换
+*.png binary
+*.ico binary
+*.icns binary
+*.svg text eol=lf

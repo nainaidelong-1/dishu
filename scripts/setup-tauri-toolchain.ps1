@@ -352,7 +352,8 @@ if ($script:RustJustInstalled) {
     Write-Host '  请【新开一个终端】后重新运行本脚本确认：PATH 变更只对新终端生效。' -ForegroundColor Yellow
 }
 if ($script:Problems.Count -eq 0) {
-    Write-Host '  全部就绪，可以进入脚手架搭建（见需求文档第 13 节开放问题 #3）。' -ForegroundColor Green
+    Write-Host '  全部就绪。' -ForegroundColor Green
+    Write-Host '  下一步：npm install && npm run tauri dev（详见 README）' -ForegroundColor DarkGray
     exit 0
 }
 
