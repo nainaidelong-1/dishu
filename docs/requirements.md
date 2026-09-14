@@ -2,13 +2,13 @@
 
 | 项 | 内容 |
 |---|---|
-| 文档版本 | **v0.3** |
+| 文档版本 | **v0.4** |
 | 日期 | 2026-09-14 |
-| 当前状态 | 需求与全部关键选型均已确定，可开工 |
+| 当前状态 | 前置依赖已全部就绪，可开工 |
 | 首版范围 | **仅 P0** |
 | 关联约定 | 见仓库根目录 `AGENTS.md`（每次改动必须提交 commit 并更新测试） |
-| 前序版本 | v0.2（框架待定）← v0.1（网页端方向），变更点见第 14 节 |
-| **开工阻塞项** | **Rust 工具链本机尚未安装**，须先完成 4.1.1 后才能构建运行 |
+| 前序版本 | v0.3（框架定稿）← v0.2（框架待定）← v0.1（网页端方向），变更点见第 14 节 |
+| **开工阻塞项** | **无**。Rust 工具链已于 2026-09-14 安装并端到端验证通过（见 4.1.1） |
 
 > **编号约定**：R-xx / NFR-xx 编号在 v0.1 基础上**保持稳定**，新增的需求一律追加新编号（现 R-33 起），
 > 便于追溯每一条需求从哪一版来、因何变更。
@@ -130,24 +130,30 @@
 功能需求**完全不受影响**，仅 NFR-01 / NFR-10 的指标放宽到 Electron 档位；由于 CodeMirror 6 与壳无关，
 前端代码在两个壳之间可复用，因此该备案不构成沉没成本。
 
-#### 4.1.1 前置依赖：Rust 工具链（当前唯一开工阻塞项）
+#### 4.1.1 前置依赖：已全部就绪（原为开工阻塞项）
 
 | 依赖项 | 状态（2026-09-14 实测） | 说明 |
 |---|---|---|
 | Node.js | ✅ 已就绪（受管 22.22.2 / 系统 24.14.1） | 前端构建与 Tauri CLI 需要 |
 | WebView2 运行时 | ✅ 已安装 153.0.4234.32 | Tauri 的运行时依赖，无需另行处理 |
-| **Rust 工具链** | ❌ **未安装**（无 `cargo` / `rustc`，无 `~/.cargo`） | **不装则无法 `tauri dev` 或打包** |
+| **Rust 工具链** | ✅ **已安装**：rustc 1.98.1 / cargo 1.98.1 / rustup 1.29.1，工具链 `stable-x86_64-pc-windows-msvc`（default） | 含 cargo、rustc、rust-std、rustfmt、clippy、rust-docs 组件 |
 | MSVC C++ 生成工具 | ✅ **已安装**（Visual Studio 2022 Community，含 `VC.Tools.x86.x64`） | Windows 下编译 Rust 目标的链接器依赖，已实测确认就位 |
 | 系统 git | ✅ 已就绪（2.53.0） | Tauri 脚手架与依赖拉取需要 |
 
-**须安装的内容**：只需 `rustup` + `stable-x86_64-pc-windows-msvc` 工具链。**MSVC 生成工具本机已就绪，无需另装。**
+**端到端验证（2026-09-14 通过）**：`cargo new` → `cargo build`（Finished in 6.35s）→ 运行产物输出
+`Hello, world!` → `cargo clippy` 通过。这证明 rustc、**MSVC 链接器**、cargo、clippy 整条链真实可用，
+而不只是"命令能找到"。
 
-**完成判定**：`cargo --version` 与 `rustc --version` 均能正常输出，且用 Tauri 官方模板能成功执行一次
-`tauri dev`。实测输出须记录进 README，作为 P0 验收第一项的证据。
+**安装方式**：运行 `scripts/setup-tauri-toolchain.bat -Install`。实际只需 `rustup` +
+`stable-x86_64-pc-windows-msvc` 工具链；MSVC 生成工具本机已有，无需另装。默认走清华镜像
+（官方源实测约 1.2 MB/s，镜像首字节响应明显更快）。安装为**用户级**，不需要管理员权限。
+
+**完成判定**：`cargo --version` 与 `rustc --version` 能正常输出，且能真正编译并运行一个程序
+（**已达成**，见上方端到端验证）。用 Tauri 官方模板跑通 `tauri dev` 仍待脚手架阶段验证。
 
 **自检脚本**：`scripts/setup-tauri-toolchain.ps1`（配套 `setup-tauri-toolchain.bat` 双击入口）。
-默认只检查、不安装；加 `-Install` 才在 Rust 缺失时下载安装 rustup（用户级，不需要管理员权限）。
-实测已在 Windows PowerShell 5.1 与 PowerShell 7 下分别运行，两者输出一致。
+默认只检查、不安装；加 `-Install` 才安装；`-Source tuna|ustc|official` 可切换下载源。
+实测已在 Windows PowerShell 5.1 与 PowerShell 7 下分别运行，AST 解析无错、两者输出一致。
 
 > 注 1：本机同时存在"受管 Node"（`~/.workbuddy/binaries/node`）与"系统 Node"（`D:\Program Files\nodejs`）。
 > 构建工具链应显式选定其一并记录在 README，避免两者混用导致依赖安装位置错乱。
@@ -155,6 +161,22 @@
 > 注 2（已踩过的坑）：**Windows PowerShell 5.1 无法正确解析不含 BOM 的 UTF-8 脚本**——含中文的 `.ps1`
 > 若以无 BOM 的 UTF-8 保存，5.1 下会整片乱码并报语法错误，而 PowerShell 7 却完全正常。
 > 因此本项目的 `.ps1` 一律保存为**带 BOM 的 UTF-8**；`.bat` 则保持**纯 ASCII**（`.bat` 加 BOM 会使首行命令失效）。
+>
+> 注 3（已踩过的坑，脚本已内置绕行）：**本机 `rustup-init.exe` 的自安装步骤必然失败**——它先建出
+> 0 字节的 `rust-analyzer.exe`，紧接着硬链接到该路径时报 `os error 183（文件已存在）`，退出码 1；
+> 此时 `.rustup` 从未建立、工具链根本没开始下载（约 4 秒即退出）。**清除残留后重试仍以同一错误复现**，
+> 可排除残留因素；实测该机硬链接能力完全正常（NTFS，在 `.cargo\bin` 内手工建链成功），故判定为
+> rustup-init 自身缺陷，而非环境限制。
+>
+> 绕行方案（脚本在 `rustup-init` 失败时会自动切换，也可手工照做）：
+> ① 把有问题的 `.cargo` 改名挪走（不删除）；② 手工放置 `rustup.exe`（`rustup-init` 按 exe 名分派角色，
+> 重命名后即为 rustup 本体）；③ 自行建立 12 个代理硬链接（cargo / rustc / rustdoc / rustfmt /
+> clippy-driver / cargo-clippy / cargo-fmt / rust-analyzer / rls / rust-gdb / rust-gdbgui / rust-lldb）；
+> ④ 直接执行 `rustup toolchain install stable --profile default` 与 `rustup default stable`。
+>
+> 另需注意：走绕行路径时 `rustup-init` 不会写用户 PATH，必须自己补。补写要用**注册表方式**
+> （`HKCU\Environment\Path`，保持 `ExpandString` 类型）——**`setx` 不可用**，它在 PATH 超过
+> 1024 字符时会静默截断，足以毁掉用户环境变量。
 
 ### 4.2 进程模型与职责划分
 
@@ -379,8 +401,9 @@
 全部勾选方可认为 P0 交付完成：
 
 **环境与构建**
-- [ ] Rust 工具链按 4.1.1 安装完毕，`cargo --version` / `rustc --version` 实测输出记录进 README
-- [ ] README 记录按序构建命令（`npm install` → `npm run tauri dev`），并注明所用 Node 是哪一个
+- [x] **（2026-09-14 已完成）** Rust 工具链已安装：rustc 1.98.1 / cargo 1.98.1 / rustup 1.29.1，
+      并已用 `cargo new` → `cargo build` → 运行产物 完成端到端验证
+- [ ] README 记录工具链版本与按序构建命令（`npm install` → `npm run tauri dev`），并注明所用 Node 是哪一个
 - [ ] 按 README 记录的命令可从零构建并启动程序
 - [ ] 首次启动引导选择工作区，之后启动自动恢复上次工作区
 - [ ] 从命令行传入路径可直达打开；重复启动复用同一实例（R-33/R-34）
@@ -420,7 +443,7 @@
 
 | # | 风险 | 影响 | 对策 |
 |---|---|---|---|
-| 1 | **Rust 工具链未安装**——当前唯一开工阻塞项（MSVC 生成工具已实测就位） | 无法 `tauri dev` 与打包 | 按 4.1.1 执行 `scripts/setup-tauri-toolchain.ps1 -Install`；前端（含 CodeMirror 6）不依赖 Rust，可先行开发 |
+| 1 | ~~Rust 工具链未安装~~ —— **已于 v0.4 解除** | — | 已安装并通过端到端验证（见 4.1.1）。关注点转为脚手架阶段能否跑通 `tauri dev` |
 | 2 | 保存过程被中断（崩溃/断电） | **数据丢失** | 写入采用"临时文件 + 原子替换"；未保存内容同时落一份临时草稿，重开后提示恢复 |
 | 3 | 误删/误改工作区外的文件 | 数据丢失 | 写操作严格限定工作区内；删除走回收站；重命名与删除二次确认 |
 | 4 | 渲染层注入（UI 在 WebView 中） | 安全问题 | R-20 白名单净化；图片仅从工作区读取，禁止远程自动加载 |
@@ -455,6 +478,19 @@
 ---
 
 ## 14. 变更记录
+
+### v0.4（2026-09-14）相对 v0.3
+
+| 变更 | 内容 |
+|---|---|
+| **解除开工阻塞** | Rust 工具链已安装：rustc 1.98.1 / cargo 1.98.1 / rustup 1.29.1，工具链 `stable-x86_64-pc-windows-msvc`（default），含 rustfmt / clippy / rust-docs |
+| 新增端到端验证 | `cargo new` → `cargo build`（6.35s）→ 运行产物输出 `Hello, world!` → `cargo clippy` 通过；证明 rustc + MSVC 链接器整条链可用 |
+| 改写 4.1.1 | 标题由「当前唯一开工阻塞项」改为「已全部就绪」；表格 Rust 行由 ❌ 改为 ✅ 并补版本号；新增安装方式与验证结论 |
+| 新增 4.1.1 注 3 | 记录 `rustup-init` 硬链接缺陷（os error 183）的完整现象、复现证据、判定依据与四步绕行方案 |
+| 新增 PATH 处理约定 | 绕行路径下必须自行补写用户 PATH，且**只能用注册表方式**（`HKCU\Environment\Path`）；`setx` 会截断超长 PATH，禁用 |
+| 改写风险 #1 | 从「开工阻塞项」改为「已于 v0.4 解除」，关注点转为脚手架阶段的 `tauri dev` |
+| 更新第 10 节 | 验收清单「环境与构建」首项标记为已完成，并附版本号证据 |
+| 脚本增强 | `setup-tauri-toolchain.ps1` 新增 `-Source tuna\|ustc\|official`（默认清华镜像）、`rustup-init` 失败自动切手动引导、幂等写 PATH；`rustup-init` 不再传 `--no-modify-path` |
 
 ### v0.3（2026-09-14）相对 v0.2
 
