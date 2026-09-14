@@ -74,25 +74,77 @@ npm run tauri build  # 打包发布版（安装包；签名与安装器属 P2）
 
 ---
 
+## 测试
+
+项目已建立测试基线（对应需求文档 NFR-08）。
+
+```bash
+npm run typecheck   # TypeScript 类型检查（tsc --noEmit）
+npm run test        # 单元测试（Vitest + jsdom），一次跑完退出
+npm run test:watch  # 单元测试（监听模式，开发时用）
+npm run test:e2e    # 端到端测试（Playwright）
+npm run verify      # typecheck + 单元测试，交付前的合并校验
+```
+
+**当前状态**（2026-09-14 实测）：
+
+| 类型 | 工具 | 用例数 | 结果 |
+|---|---|---|---|
+| 类型检查 | tsc | — | 通过 |
+| 单元测试 | Vitest + jsdom + Testing Library | **54** | 全绿 |
+| 端到端 | Playwright（本机 Edge，无头） | 1 | 通过 |
+
+**几个刻意的取舍**
+
+- **端到端不下载浏览器**：`playwright.config.ts` 使用 `channel: "msedge"`，直接调用本机已安装的
+  Edge（实测位于 `C:\Program Files (x86)\Microsoft\Edge\`），因此无需 `playwright install`，
+  不产生额外下载，也符合项目「离线可用」的取向。
+- **测试不依赖原生层**：涉及文件读写的测试全部打在内存版 `StorageProvider` 上，
+  所以不需要跑起 Tauri，也不碰真实磁盘。
+- **真正的 Tauri 外壳级端到端**（窗口、原生对话框、托盘）需要 `tauri-driver` + 与 WebView2
+  版本匹配的驱动，属 P1 范围，当前配置尚未覆盖。这一项**没有**被伪装成已完成。
+
+**测试代码位置**
+
+```
+src/**/*.test.ts(x)   # 单元测试，与被测代码同目录
+src/test/setup.ts     # 单元测试环境初始化
+e2e/*.spec.ts         # 端到端测试
+```
+
+---
+
 ## 目录结构
 
 ```
 .
 ├── AGENTS.md              # 仓库硬规则（改动即提交、测试须全绿）
 ├── README.md              # 本文件
+├── .gitattributes         # 行尾策略：仓库内 LF；.bat/.ps1 强制 CRLF
 ├── docs/
-│   └── requirements.md    # 需求基线（v0.4）
+│   └── requirements.md    # 需求基线（v0.5）
 ├── scripts/
-│   ├── setup-tauri-toolchain.ps1   # 工具链自检 / 安装（带 BOM 的 UTF-8）
-│   └── setup-tauri-toolchain.bat   # 双击入口（纯 ASCII，优先调用 pwsh 7）
+│   ├── setup-tauri-toolchain.ps1   # 工具链自检 / 安装（带 BOM 的 UTF-8，CRLF）
+│   └── setup-tauri-toolchain.bat   # 双击入口（纯 ASCII，CRLF，优先调用 pwsh 7）
 ├── index.html             # 前端入口
 ├── package.json
-├── vite.config.ts
+├── vite.config.ts         # Vite 配置（含 Tauri 专用端口设置）
+├── vitest.config.ts       # 单元测试配置
+├── playwright.config.ts   # 端到端测试配置
 ├── tsconfig.json
+├── e2e/                   # 端到端测试
+│   └── smoke.spec.ts
 ├── src/                   # 前端源码（React）
 │   ├── main.tsx
 │   ├── App.tsx
-│   └── App.css
+│   ├── App.test.tsx
+│   ├── App.css
+│   ├── test/setup.ts      # 测试环境初始化
+│   └── storage/           # 存储契约层
+│       ├── types.ts       # StorageProvider 接口、类型与错误
+│       ├── paths.ts       # 路径规范化与工作区边界校验
+│       ├── text.ts        # 行尾风格处理
+│       └── memory.ts      # 内存实现（测试替身 / 开发桩）
 └── src-tauri/             # Rust 原生层
     ├── Cargo.toml
     ├── tauri.conf.json    # 应用配置（标识符、窗口、构建钩子）
@@ -102,6 +154,9 @@ npm run tauri build  # 打包发布版（安装包；签名与安装器属 P2）
         ├── main.rs        # 二进制入口
         └── lib.rs         # 应用逻辑（后续文件读写命令放这里）
 ```
+
+**关于行尾**：仓库内统一存 LF；但 `.bat` / `.ps1` 强制 CRLF（批处理在 LF 行尾下部分语法会失效）。
+策略集中在 `.gitattributes`，不要让编辑器擅自改写。
 
 ---
 
@@ -113,13 +168,15 @@ npm run tauri build  # 打包发布版（安装包；签名与安装器属 P2）
 - [x] Tauri 2 脚手架（React + TS + Vite）合并进仓库根
 - [x] 前端构建通过（tsc 无类型错误 + vite build）
 - [x] Rust 侧编译通过（`cargo build`，Tauri 2.11.5，产出 `mdreader.exe`）
+- [x] **测试基线建立**：Vitest 单元测试 54 个用例 + Playwright 端到端冒烟用例，全部通过
+- [x] **`StorageProvider` 契约层**：类型与接口定义、路径安全边界、内存实现（可作测试替身与开发桩）
 
 **待办（P0）**
 - [ ] 尚**未实际启动过应用窗口**（`npm run tauri dev`）——编译链路已验证，但窗口图标、标题等运行时表现待确认
-- [ ] 建立测试基线（Vitest 单元测试 + 端到端测试），见需求文档 NFR-08
-- [ ] `StorageProvider` 抽象层与 Rust 侧文件读写命令
-- [ ] CodeMirror 6 编辑器接入
-- [ ] 文件树、TOC、文档内查找、主题与排版
+- [ ] Rust 侧实现 `StorageProvider`（文件读写 command，写盘用「临时文件 + 原子替换」）
+- [ ] CodeMirror 6 编辑器接入 + 分屏预览
+- [ ] 文件树、TOC、文档内查找、主题与排版、状态栏
+- [ ] 主链路的端到端测试（打开文件夹 → 编辑 → 保存）——待 UI 接上存储层后补
 
 **已知待决事项**
 - 应用标识符当前为 `com.mdreader.app`（脚手架默认值 `com.tauri-app.mdreader` 已替换）。
