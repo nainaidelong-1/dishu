@@ -1,0 +1,133 @@
+# mdreader
+
+一个**本地运行的 Markdown 编辑器**：把"打开一个文件夹"当作"打开一个项目文档工作区"，
+用来浏览并直接编辑代码库/文档仓库里的 `.md` 文件。
+
+- 技术栈：**Tauri 2 + React + TypeScript + Vite**（编辑器内核将采用 CodeMirror 6）
+- 需求基线：**[`docs/requirements.md`](docs/requirements.md)**（当前 v0.4）
+- 当前状态：**脚手架已跑通，P0 功能尚未实现**
+
+> 需求文档是唯一的需求来源。所有开发改动须遵守根目录 [`AGENTS.md`](AGENTS.md) 的两条硬规则：
+> 每次改动建对应 commit；每次改动配套测试，交付前测试与验证全部通过。
+
+---
+
+## 环境要求
+
+本机实测通过的版本（2026-09-14）：
+
+| 组件 | 版本 | 说明 |
+|---|---|---|
+| Node.js | **v24.14.1** | 见下方"注意两套 Node" |
+| npm | 11.11.0 | 随 Node 安装 |
+| Rust | **1.98.1**（rustc / cargo 同版本） | 工具链 `stable-x86_64-pc-windows-msvc` |
+| rustup | 1.29.1 | Rust 工具链管理器 |
+| WebView2 运行时 | 153.0.4234.32 | Tauri 的运行时依赖，Windows 通常已预装 |
+| MSVC C++ 生成工具 | Visual Studio 2022 Community | Rust 在 Windows 上的链接器依赖 |
+| Tauri CLI | 2.11.4 | 由 `package.json` 的 devDependency 提供 |
+| Vite | 8.3.0 | |
+| React | 19.3.0 | |
+| TypeScript | 6.0.3 | |
+
+**Rust 工具链自检**：仓库提供了自检脚本，可随时确认环境是否完整——默认只检查、不安装：
+
+```
+scripts\setup-tauri-toolchain.bat
+```
+
+缺 Rust 时加参数安装（用户级，不需要管理员权限；默认走清华镜像）：
+
+```
+scripts\setup-tauri-toolchain.bat -Install
+```
+
+### 注意两套 Node
+
+本机同时存在两个 Node，**必须固定用其中一套**，混用会导致依赖安装位置错乱：
+
+| 位置 | 版本 | 用途 |
+|---|---|---|
+| `D:\Program Files\nodejs` | v24.14.1 | **本项目采用这一套**（在系统 PATH 中，普通终端里 `node` 即指向它） |
+| `C:\Users\86159\.workbuddy\binaries\node` | v22.22.2 | WorkBuddy 内部使用，本项目不用 |
+
+上面表格中的版本号均基于系统 Node v24.14.1 采集。
+
+---
+
+## 快速开始
+
+```bash
+npm install          # 安装前端依赖（约 27 个包）
+npm run tauri dev    # 开发模式：启动 Vite 开发服务器 + 打开应用窗口
+```
+
+其他命令：
+
+```bash
+npm run dev          # 只起前端开发服务器（在浏览器里调前端时用）
+npm run build        # 只构建前端产物到 dist/（tsc 类型检查 + vite build）
+npm run tauri build  # 打包发布版（安装包；签名与安装器属 P2）
+```
+
+**首次构建耗时参考**（2026-09-14 实测）：`cargo` 需拉取并编译 Tauri 整棵依赖树，
+`cargo build` 约 **9 分 35 秒**；之后增量编译只需数秒。`src-tauri/target` 首次即约 **3 GB**（已被 git 忽略）。
+
+---
+
+## 目录结构
+
+```
+.
+├── AGENTS.md              # 仓库硬规则（改动即提交、测试须全绿）
+├── README.md              # 本文件
+├── docs/
+│   └── requirements.md    # 需求基线（v0.4）
+├── scripts/
+│   ├── setup-tauri-toolchain.ps1   # 工具链自检 / 安装（带 BOM 的 UTF-8）
+│   └── setup-tauri-toolchain.bat   # 双击入口（纯 ASCII，优先调用 pwsh 7）
+├── index.html             # 前端入口
+├── package.json
+├── vite.config.ts
+├── tsconfig.json
+├── src/                   # 前端源码（React）
+│   ├── main.tsx
+│   ├── App.tsx
+│   └── App.css
+└── src-tauri/             # Rust 原生层
+    ├── Cargo.toml
+    ├── tauri.conf.json    # 应用配置（标识符、窗口、构建钩子）
+    ├── capabilities/      # 权限配置
+    ├── icons/
+    └── src/
+        ├── main.rs        # 二进制入口
+        └── lib.rs         # 应用逻辑（后续文件读写命令放这里）
+```
+
+---
+
+## 已完成 / 待办
+
+**已完成**
+- [x] 需求基线文档 `docs/requirements.md` v0.4
+- [x] Rust 工具链安装并通过端到端验证（`cargo new` → `cargo build` → 运行产物输出）
+- [x] Tauri 2 脚手架（React + TS + Vite）合并进仓库根
+- [x] 前端构建通过（tsc 无类型错误 + vite build）
+- [x] Rust 侧编译通过（`cargo build`，Tauri 2.11.5，产出 `mdreader.exe`）
+
+**待办（P0）**
+- [ ] 尚**未实际启动过应用窗口**（`npm run tauri dev`）——编译链路已验证，但窗口图标、标题等运行时表现待确认
+- [ ] 建立测试基线（Vitest 单元测试 + 端到端测试），见需求文档 NFR-08
+- [ ] `StorageProvider` 抽象层与 Rust 侧文件读写命令
+- [ ] CodeMirror 6 编辑器接入
+- [ ] 文件树、TOC、文档内查找、主题与排版
+
+**已知待决事项**
+- 应用标识符当前为 `com.mdreader.app`（脚手架默认值 `com.tauri-app.mdreader` 已替换）。
+  该值会烘进安装包且后期修改麻烦，正式发布前请确认是否要改成你自己域名的反写。
+
+---
+
+## IDE 建议
+
+脚手架已在 `.vscode/extensions.json` 中推荐插件；另建议安装 `rust-analyzer`，以便在本机获得
+Rust 代码补全与跳转。
