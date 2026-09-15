@@ -113,13 +113,29 @@ describe("PreviewPane · 链接点击", () => {
     expect(openUrlMock).toHaveBeenCalledWith("https://example.com");
   });
 
-  it("相对链接明确拒绝并提示，不做任何静默处理", () => {
-    const onNotice = vi.fn();
-    render(<PreviewPane markdown={"[另一个文件](docs/guide.md)"} debounceMs={0} onNotice={onNotice} />);
+  it("相对链接交给上层在工作区内打开（R-19），不让页面导航", () => {
+    const onOpenRelative = vi.fn();
+    render(
+      <PreviewPane
+        markdown={"[另一个文件](docs/guide.md)"}
+        debounceMs={0}
+        onOpenRelative={onOpenRelative}
+      />,
+    );
 
-    fireEvent.click(screen.getByRole("link", { name: "另一个文件" }));
-    expect(onNotice).toHaveBeenCalledWith("暂不支持打开该链接：docs/guide.md");
-    expect(openUrlMock).not.toHaveBeenCalled();
+    const event = new MouseEvent("click", { bubbles: true, cancelable: true });
+    fireEvent(screen.getByRole("link", { name: "另一个文件" }), event);
+
+    expect(onOpenRelative).toHaveBeenCalledWith("docs/guide.md");
+    expect(event.defaultPrevented).toBe(true);
+  });
+
+  it("没有传 onOpenRelative 时，相对链接安全地什么都不做", () => {
+    render(<PreviewPane markdown={"[另一个文件](docs/guide.md)"} debounceMs={0} />);
+
+    const event = new MouseEvent("click", { bubbles: true, cancelable: true });
+    fireEvent(screen.getByRole("link", { name: "另一个文件" }), event);
+    expect(event.defaultPrevented).toBe(true);
   });
 
   it("所有链接点击都被 preventDefault —— 不能让 webview 自己导航走", () => {

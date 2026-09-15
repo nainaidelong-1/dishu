@@ -38,6 +38,8 @@ export interface PreviewPaneProps {
   debounceMs?: number;
   /** 链接无法处理时的反馈。走状态栏，不弹窗、不打断阅读。 */
   onNotice?(message: string): void;
+  /** 工作区内相对链接：由上层解析为工作区路径并打开（R-19） */
+  onOpenRelative?(href: string): void;
   /** 渲染完成后回调标题列表（R-22 大纲的数据源） */
   onHeadings?(headings: HeadingInfo[]): void;
   /**
@@ -51,6 +53,7 @@ export function PreviewPane({
   markdown,
   debounceMs = PREVIEW_DEBOUNCE_MS,
   onNotice,
+  onOpenRelative,
   onHeadings,
   containerRef: externalContainerRef,
 }: PreviewPaneProps) {
@@ -92,9 +95,15 @@ export function PreviewPane({
         return;
       }
 
+      if (kind === "relative") {
+        // 指向工作区内的文件（R-19）：由上层解析并打开
+        onOpenRelative?.(href);
+        return;
+      }
+
       onNotice?.(`暂不支持打开该链接：${href}`);
     },
-    [onNotice, containerRef],
+    [onNotice, onOpenRelative, containerRef],
   );
 
   // 大纲数据源（R-22）：直接从渲染结果里取标题，保证 id 与 DOM 完全一致——

@@ -42,6 +42,8 @@ export interface EditorPaneProps {
   onCaretChange(position: { line: number; column: number }): void;
   /** 预览区里链接相关的中性反馈 */
   onNotice?(message: string): void;
+  /** 工作区内相对链接：交给上层解析为工作区路径并打开（R-19） */
+  onOpenRelative?(href: string): void;
   /** 预览容器的引用：侧栏大纲点击时要滚动预览（R-22） */
   previewRef?: MutableRefObject<HTMLDivElement | null>;
   /** 预览渲染完成后回调标题列表（R-22 大纲的数据源） */
@@ -61,6 +63,7 @@ export function EditorPane({
   onOverwrite,
   onCaretChange,
   onNotice,
+  onOpenRelative,
   previewRef,
   onHeadings,
 }: EditorPaneProps) {
@@ -185,6 +188,7 @@ export function EditorPane({
             containerRef={previewRef}
             onHeadings={onHeadings}
             onNotice={onNotice}
+            onOpenRelative={onOpenRelative}
           />
         )}
       </div>

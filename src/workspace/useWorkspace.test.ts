@@ -369,3 +369,81 @@ describe("离开保护（R-11）", () => {
     void provider;
   });
 });
+
+describe("相对链接（R-19）", () => {
+  it("以当前文件所在目录为基准解析并打开", async () => {
+    const { result } = await setup({
+      "docs/index.md": "跳到 [指南](guide.md)\n",
+      "docs/guide.md": "# 指南\n",
+    });
+    await act(async () => {
+      await result.current.openFile("docs/index.md");
+    });
+
+    await act(async () => {
+      await result.current.openRelativeLink("guide.md");
+    });
+
+    expect(result.current.file?.path).toBe("docs/guide.md");
+  });
+
+  it("`../` 回到上级目录", async () => {
+    const { result } = await setup({
+      "docs/index.md": "跳到 [首页](../README.md)\n",
+      "README.md": "# 首页\n",
+    });
+    await act(async () => {
+      await result.current.openFile("docs/index.md");
+    });
+
+    await act(async () => {
+      await result.current.openRelativeLink("../README.md");
+    });
+
+    expect(result.current.file?.path).toBe("README.md");
+  });
+
+  it("目标不存在时给出可读提示，当前文件保持不变", async () => {
+    const { result } = await setup({ "docs/index.md": "[断链](nope.md)\n" });
+    await act(async () => {
+      await result.current.openFile("docs/index.md");
+    });
+
+    await act(async () => {
+      await result.current.openRelativeLink("nope.md");
+    });
+
+    expect(result.current.file?.path).toBe("docs/index.md");
+    expect(result.current.status).toBe("链接目标不存在：docs/nope.md");
+  });
+
+  it("试图越出工作区的链接被拒绝（与 NFR-03 一致）", async () => {
+    const { result } = await setup({ "docs/index.md": "[逃逸](../../outside.md)\n" });
+    await act(async () => {
+      await result.current.openFile("docs/index.md");
+    });
+
+    await act(async () => {
+      await result.current.openRelativeLink("../../outside.md");
+    });
+
+    expect(result.current.status).toBe("链接越出了工作区范围，已拒绝");
+    expect(result.current.file?.path).toBe("docs/index.md");
+  });
+
+  it("指向目录的链接给出明确提示", async () => {
+    const { result } = await setup({
+      "docs/index.md": "[目录](.)\n",
+      "docs/guide.md": "# 指南\n",
+    });
+    await act(async () => {
+      await result.current.openFile("docs/index.md");
+    });
+
+    await act(async () => {
+      await result.current.openRelativeLink(".");
+    });
+
+    expect(result.current.status).toContain("链接指向的是目录");
+  });
+});

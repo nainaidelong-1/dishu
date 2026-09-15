@@ -5,17 +5,20 @@
  * 整个应用界面会被目标页面替换掉——应用"消失"了，用户只能重开。
  * 因此所有点击都先 `preventDefault`，再按类型分派。
  *
- * 支持三类：
- *   `#anchor`      页内跳转（由调用方滚动到目标）
+ * 四类：
+ *   `#anchor`          页内跳转（由调用方滚动到目标）
  *   http/https/mailto  交给系统默认浏览器（走 opener 插件，浏览器预览模式下退回 `window.open`）
- *   其它（相对路径等）  暂不支持：R-19 要求"指向工作区内其他 md 的相对链接点击即打开"，
- *                     这需要把相对路径解析到工作区（属未完成项），此处明确拒绝而不是假装成功。
+ *   相对路径           指向工作区内其他文件 → 交给上层在当前工作区里打开（R-19）
+ *   其它               暂不支持，明确拒绝而不是假装成功
  */
 
 /** 允许交给系统浏览器的协议 */
 const EXTERNAL_PATTERN = /^(https?:\/\/|mailto:)/i;
 
-export type LinkKind = "anchor" | "external" | "unsupported";
+/** 显式写了协议（任何协议，用于识别"这不是相对路径"） */
+const HAS_SCHEME_PATTERN = /^[a-z][a-z0-9+.-]*:/i;
+
+export type LinkKind = "anchor" | "external" | "relative" | "unsupported";
 
 /**
  * 判断链接该怎么处理。
@@ -23,13 +26,16 @@ export type LinkKind = "anchor" | "external" | "unsupported";
  * **不要把相对路径丢给 `new URL(href, base)` 来判断**：那样 `docs/a.md` 会借用基准地址的协议
  * 变成 `http://.../docs/a.md`，协议是 http，于是被误判成"外部链接"。
  * 一旦误判成 external，点击工作区内的相对链接就会把整个应用界面导航走——这是本模块最危险的失误。
- * 所以这里只认**显式写了协议**的链接，其余一律 unsupported。
+ * 所以这里按"显式写了什么协议"分类，其余一律按工作区内相对路径处理。
  */
 export function classifyLink(href: string): LinkKind {
   const trimmed = href.trim();
   if (trimmed === "") return "unsupported";
   if (trimmed.startsWith("#")) return "anchor";
-  return EXTERNAL_PATTERN.test(trimmed) ? "external" : "unsupported";
+  if (EXTERNAL_PATTERN.test(trimmed)) return "external";
+  // 显式协议但不在白名单（javascript: / data: / file: …），以及协议相对写法（//host）
+  if (HAS_SCHEME_PATTERN.test(trimmed) || trimmed.startsWith("//")) return "unsupported";
+  return "relative";
 }
 
 /** 只有显式写了协议、且协议可安全交给系统的链接才放行 */

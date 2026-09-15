@@ -243,6 +243,7 @@ function App() {
           onOverwrite={() => void workspace.overwrite()}
           onCaretChange={setCaret}
           onNotice={workspace.notice}
+          onOpenRelative={(href) => void workspace.openRelativeLink(href)}
           previewRef={previewRef}
           onHeadings={handleHeadings}
         />

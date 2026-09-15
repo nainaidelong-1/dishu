@@ -32,15 +32,15 @@ describe("classifyLink", () => {
     expect(classifyLink("  #锚点  ")).toBe("anchor");
   });
 
-  it("相对链接判为不支持 —— 绝不能当外部链接放行", () => {
+  it("工作区内的相对路径判为 relative —— 交给上层在工作区里打开（R-19）", () => {
     // 曾经的实现用 `new URL(href, base)` 判断，相对路径会借用基准地址的协议变成 http，
     // 于是被判成 external。那样点击工作区内的链接会把整个应用界面导航走。
     // 这条用例就是那次修正的回归测试。
-    expect(classifyLink("docs/guide.md")).toBe("unsupported");
-    expect(classifyLink("./assets/a.png")).toBe("unsupported");
-    expect(classifyLink("../readme.md")).toBe("unsupported");
-    expect(classifyLink("/absolute/path.md")).toBe("unsupported");
-    expect(classifyLink("img.png")).toBe("unsupported");
+    expect(classifyLink("docs/guide.md")).toBe("relative");
+    expect(classifyLink("./assets/a.png")).toBe("relative");
+    expect(classifyLink("../readme.md")).toBe("relative");
+    expect(classifyLink("/absolute/path.md")).toBe("relative");
+    expect(classifyLink("img.png")).toBe("relative");
   });
 
   it("协议相对地址（//host）也不放行 —— 罕见写法，宁可拒绝", () => {

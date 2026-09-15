@@ -11,9 +11,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type { WorkspaceEnvironment } from "../storage/environment";
-import { isMarkdownPath } from "../storage/paths";
+import {
+  dirnameOf,
+  isMarkdownPath,
+  joinRelPath,
+} from "../storage/paths";
 import {
   ConflictError,
+  OutsideWorkspaceError,
   StorageError,
   type DirEntry,
   type Eol,
@@ -56,10 +61,12 @@ export interface WorkspaceController {
   entriesFor(path: RelPath): DirEntry[];
   isExpanded(path: RelPath): boolean;
 
-  openWorkspace(): Promise<void>;
+  openWorkspace(target?: string): Promise<void>;
   closeWorkspace(): Promise<void>;
   toggleDirectory(path: RelPath): Promise<void>;
   openFile(path: RelPath): Promise<void>;
+  /** 打开预览里指向工作区文件的相对链接（R-19），返回解析出的路径或 null */
+  openRelativeLink(href: string): Promise<RelPath | null>;
   setText(text: string): void;
   save(): Promise<void>;
   /** 冲突时：放弃本地改动，加载磁盘版本 */
@@ -199,35 +206,39 @@ export function useWorkspace(
     };
   }, [workspace, provider, refreshVisibleDirectories, evaluateExternalChange]);
 
-  const openWorkspace = useCallback(async (): Promise<void> => {
-    if (!(await guardDiscard())) {
-      setStatus("已保留未保存的改动");
-      return;
-    }
-
-    setBusy(true);
-    try {
-      const picked = await environment.pickDirectory();
-      if (!picked) {
-        setStatus("已取消选择工作区");
+  const openWorkspace = useCallback(
+    async (picked?: string): Promise<void> => {
+      if (!(await guardDiscard())) {
+        setStatus("已保留未保存的改动");
         return;
       }
 
-      const info = await provider.openWorkspace(picked);
-      setWorkspace(info);
-      setEntries({});
-      setExpanded([]);
-      setFile(null);
-      setExternallyChanged(false);
-      setError(null);
-      setStatus(`已打开 ${info.name}`);
-      await loadDirectory(ROOT);
-    } catch (caught) {
-      setError(messageOf(caught));
-    } finally {
-      setBusy(false);
-    }
-  }, [environment, provider, loadDirectory, guardDiscard]);
+      setBusy(true);
+      try {
+        // 传入了目标就直接打开（R-02 启动恢复上次工作区）；否则走系统的目录选择器
+        const root = picked ?? (await environment.pickDirectory());
+        if (!root) {
+          setStatus("已取消选择工作区");
+          return;
+        }
+
+        const info = await provider.openWorkspace(root);
+        setWorkspace(info);
+        setEntries({});
+        setExpanded([]);
+        setFile(null);
+        setExternallyChanged(false);
+        setError(null);
+        setStatus(`已打开 ${info.name}`);
+        await loadDirectory(ROOT);
+      } catch (caught) {
+        setError(messageOf(caught));
+      } finally {
+        setBusy(false);
+      }
+    },
+    [environment, provider, loadDirectory, guardDiscard],
+  );
 
   const closeWorkspace = useCallback(async (): Promise<void> => {
     if (!(await guardDiscard())) {
@@ -297,6 +308,66 @@ export function useWorkspace(
   const setText = useCallback((text: string): void => {
     setFile((prev) => (prev ? { ...prev, text } : prev));
   }, []);
+
+  /**
+   * 解析并打开预览里的工作区内相对链接（R-19）。
+   * 相对基准是**当前文件所在目录**；`#锚点` 部分剥离（跨文件锚点定位未做）。
+   * 返回解析出的工作区路径；null 表示没有打开（原因已写入 status）。
+   */
+  const openRelativeLink = useCallback(
+    async (href: string): Promise<RelPath | null> => {
+      const current = fileRef.current;
+      if (current === null) {
+        setStatus("没有打开的文档，无法解析相对链接");
+        return null;
+      }
+
+      const hashIndex = href.indexOf("#");
+      const pathPart = hashIndex === -1 ? href : href.slice(0, hashIndex);
+      if (pathPart.trim() === "") return null;
+
+      let target: RelPath;
+      try {
+        target = joinRelPath(dirnameOf(current.path), pathPart);
+      } catch (caught) {
+        // `../..` 试图越出工作区：与 NFR-03 一致，明确拒绝
+        setStatus(
+          caught instanceof OutsideWorkspaceError
+            ? "链接越出了工作区范围，已拒绝"
+            : messageOf(caught),
+        );
+        return null;
+      }
+
+      let exists = false;
+      let isDirectory = false;
+      try {
+        exists = await provider.exists(target);
+      } catch {
+        exists = false;
+      }
+      if (!exists) {
+        setStatus(`链接目标不存在：${target}`);
+        return null;
+      }
+
+      // 指向目录的链接打不开：给一句明确提示，而不是抛"路径类型不符"
+      try {
+        await provider.listDirectory(target);
+        isDirectory = true;
+      } catch {
+        isDirectory = false;
+      }
+      if (isDirectory) {
+        setStatus(`链接指向的是目录：${target}`);
+        return null;
+      }
+
+      await openFile(target);
+      return target;
+    },
+    [provider, openFile],
+  );
 
   /** 保存成功后就地更新基线，避免把"自己写的"误判成外部改动 */
   const applySaved = useCallback((path: RelPath, text: string, mtimeMs: number): void => {
@@ -405,6 +476,7 @@ export function useWorkspace(
     closeWorkspace,
     toggleDirectory,
     openFile,
+    openRelativeLink,
     setText,
     save,
     reloadFromDisk,
