@@ -20,8 +20,19 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 tauri = { version = "2", features = [] }
 tauri-plugin-opener = "2"
+tauri-plugin-dialog = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# 目录监听（R-12 外部改动检测）
+notify = "8"
+# 删除走系统回收站（R-06）
+trash = "5"
+# 编码探测与转换，UTF-8 / UTF-16 / GBK 兜底（R-14）
+encoding_rs = "0.8"
+
+[dev-dependencies]
+# Rust 侧测试用的临时目录
+tempfile = "3"
 
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
