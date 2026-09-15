@@ -3,7 +3,7 @@
 | 项 | 内容 |
 |---|---|
 | 文档性质 | **活文档**：记录「决定过什么」与「已做成什么」 |
-| 当前版本 | **spec v6**（2026-09-15） |
+| 当前版本 | **spec v7**（2026-09-15） |
 | 与需求文档的关系 | [`requirements.md`](requirements.md) 定义**要做什么**（R-xx / NFR-xx 编号为唯一需求标识）；本文档记录**决策轨迹、实现位置、验证方式与缺口** |
 | 更新时机 | **与代码改动同一个 commit 内更新**，不允许事后补 |
 
@@ -556,6 +556,80 @@ Playwright 的 `webServer` 全部起不来，端到端集体 `ERR_CONNECTION_REF
 - 仍未做：括号与引号自动配对（需 `@codemirror/autocomplete` 的 `closeBrackets`）、
   围栏代码块内嵌语言高亮（需 `@codemirror/language-data`）、搜索面板本地化。
 
+#### D25 · 离开保护（R-11）：数据安全优先于流畅
+
+**触发**
+需求方要求"一直做到一个可以的结果为止"。盘点 P0 缺口时，**R-11 被排在第一**：
+此前带着未保存改动点文件树里的另一个文件，改动会被**静默丢弃**——
+对一个以"完整编辑"为定位的工具，这是最不能接受的一类问题。
+
+**权衡**
+- 三条会丢弃当前编辑的路径都要拦：换文件、关闭工作区、重开工作区。同一路径的重开不拦
+  （它本来就是要重新读盘，且冲突检测另有兜底）。
+- 确认入口做成**可注入的 `confirmDiscard`**：Tauri 形态用原生 `ask()`（capabilities 补
+  `dialog:allow-ask` 与 `core:window:allow-destroy`——查证过 dialog:default 只含
+  message/save/open，不含 ask）；浏览器预览形态退回 `window.confirm`；插件调用失败也退回。
+  "拦得住"不能依赖任何一次成功的 IPC。
+- 关窗保护分形态：Tauri 走 `onCloseRequested`（确认后才 `destroy()`）；浏览器走 `beforeunload`
+  （尽力而为，能否触发取决于用户手势）。
+- 替代方案"每文件保留草稿"（VS Code 式）被否：状态机改动大，P0 先把"不丢数据"做对。
+
+**决定与后果**
+`useWorkspace` 增加 `options.confirmDiscard`，`closeWorkspace` 由同步改 Promise；
+App 用 `useCloseGuard` 挂关窗保护。R-11 转为已就绪。
+**测试教训**：`closeWorkspace` 变异步后，旧用例里未 await 的调用把状态更新拖进下一个用例，
+造成 16 例连锁失败——修法是把用例改为 await，而不是放宽断言。
+
+#### D26 · 设置持久化与主题/排版调节（R-02 / R-26 / R-27）
+
+**触发**
+同一轮盘点：应用"用不起来"的另一半原因是每次启动都从零开始——没有上次工作区、
+没有主题偏好、排版不可调。
+
+**权衡**
+1. **存储选 localStorage**：WebView2 按用户数据目录持久化，浏览器预览形态按源持久化，
+   两种形态行为一致，且不需要新增原生能力。真正的"设置文件"（可导出可同步）属后续需求，
+   届时只需替换 `settings.ts` 的读写两处。
+2. **读取逐字段校验**：localStorage 的内容可能来自旧版本、被手改、或被清了一半，
+   直接 `JSON.parse` 后信任是常见事故来源。越界数值夹回范围、非法字段回落默认、坏 JSON 不抛错。
+   踩坑：`Number(null) === 0`，"没存过"会被当成"存了 0"再被夹到下限，须显式排除 null/undefined/""。
+3. **主题机制改用 `light-dark()`**：原来亮暗两套变量靠 `@media (prefers-color-scheme)` 分叉，
+   手动切换就得复制一份暗色变量——必分叉。改成每个颜色写 `light-dark(亮, 暗)` 一次成型，
+   跟随系统由 `color-scheme: light dark` 决定，手动主题只改 `color-scheme`。
+   代价：`light-dark()` 只接受颜色，阴影单独按主题覆盖。要求 Chromium 123+，WebView2 153 满足。
+   跟随系统时挂 matchMedia 监听**实时**重挂（R-26 明确要求，不是启动时读一次）；
+   切手动模式则移除监听——这条也用测试钉住了。
+4. **上次工作区只在 Tauri 形态恢复**：浏览器形态的工作区是内存示例，恢复它没有意义。
+
+**决定与后果**
+`src/settings/`（settings.ts / useSettings.ts）+ `components/SettingsPopover.tsx`
+（主题三选、字号滑杆 14–20px、阅读宽度滑杆 48–88ch）+ App 启动恢复与持久化。
+R-02 转为已就绪（Tauri 形态），R-26/R-27 转为部分（入口与持久化有了，
+行高可调、跟随系统之外的细粒度项未做）。
+**测试教训**：主题用例之间不清 localStorage，上一个用例写入的 theme 会污染下一个用例的初始值。
+
+#### D27 · 编辑器补齐：closeBrackets 留下，language-data 实测后回退（R-09 / R-16）
+
+**触发**
+编辑器补齐项里有两件便宜的：括号引号自动配对（`@codemirror/autocomplete` 的
+`closeBrackets`）、围栏代码块内嵌语言高亮（`@codemirror/language-data`）。
+
+**权衡**
+`closeBrackets` 一个扩展就位，保留。
+`language-data` 接上后**实测发现**：构建产物里多出 311 KB 的语言元数据分块，且被
+index.html 以 `modulepreload` **急加载**（主包静态引用）——冷启动要多解析约 100 KB gzip。
+换来的是"源码视图里围栏代码的内嵌高亮"，而**预览区本来就有高亮**，这笔账不划算。
+
+**决定**
+保留 `closeBrackets`（R-09 补上一块）；回退 `language-data` 并把原因写进 SourceEditor.tsx
+的扩展清单注释——将来要做应改为按需注册少数常用语言，而不是整包引入。
+顺手修掉 index.html 残留的脚手架标题（Tauri 用配置覆盖了窗口标题，
+所以此前没暴露，但网页 `<title>` 一直是错的）。
+
+**后果**
+R-09 全部就绪（高亮/行号/撤销重做/当前行/多选/配对）；R-16 仍差"语言标签与一键复制"。
+包体实测 1,319 KB（gzip 429 KB），NFR-01/NFR-10 的压力持续存在，后续应做按需切分。
+
 ---
 
 ### 2.6 关键发现索引（踩过的坑，避免重复）
@@ -601,10 +675,15 @@ Playwright 的 `webServer` 全部起不来，端到端集体 `ERR_CONNECTION_REF
 | `workspace/useWorkspace.ts` | 工作区状态机：打开/展开/打开文件/编辑/保存/冲突处理 | `useWorkspace.test.ts`（14 例） |
 | `workspace/caret.ts` | 光标行列与字数计算（纯函数） | `caret.test.ts`（9 例） |
 | `components/FileTree.tsx` | 文件树（受控组件，目录展开、只看 .md） | 由 `App.test.tsx` 覆盖 |
-| `components/EditorPane.tsx` | 文档区：三种视图模式（源码/分屏/预览）、脏标记、编码/行尾提示、冲突处理入口 | `EditorPane.test.tsx`（11 例） |
-| `components/SourceEditor.tsx` | **CodeMirror 6 封装**：markdown 高亮、行号、Tab 宽度、自动换行、历史、内置搜索；受控/非受控接缝 | `SourceEditor.test.tsx`（8 例，jsdom 跑真 CodeMirror） |
-| `components/PreviewPane.tsx` | 渲染预览：挂载净化后的 HTML、链接分派（锚点/外链/拒绝）、防抖（R-21） | `PreviewPane.test.tsx`（14 例） |
+| `components/EditorPane.tsx` | 文档区：三种视图模式（源码/分屏/预览，受控）、脏标记、编码/行尾提示、冲突处理入口 | `EditorPane.test.tsx`（11 例） |
+| `components/SourceEditor.tsx` | **CodeMirror 6 封装**：markdown 高亮、行号、Tab 宽度、自动换行、历史、括号配对、内置搜索；受控/非受控接缝 | `SourceEditor.test.tsx`（8 例，jsdom 跑真 CodeMirror） |
+| `components/PreviewPane.tsx` | 渲染预览：挂载净化后的 HTML、链接分派（锚点/外链/相对/拒绝）、防抖（R-21）、大纲数据源（R-22） | `PreviewPane.test.tsx`（15 例） |
+| `components/Outline.tsx` | 大纲：标题列表、层级缩进、点击滚动（R-22） | `Outline.test.tsx`（4 例） |
+| `components/SettingsPopover.tsx` | 设置面板：主题三选、字号/阅读宽度滑杆（R-26/R-27） | `SettingsPopover.test.tsx`（7 例） |
 | `components/StatusBar.tsx` | 状态栏：工作区、路径、光标、字数、保存状态 | 由 `App.test.tsx` 覆盖 |
+| `settings/settings.ts` | 设置类型、默认值、localStorage 读写与**逐字段校验**（R-02/R-26/R-27） | `settings.test.ts`（10 例） |
+| `settings/useSettings.ts` | 设置状态 + 主题应用（light-dark()/color-scheme）+ 阅读排版变量 + 系统主题实时跟随 | `useSettings.test.ts`（7 例） |
+| `test/FakeSourceEditor.tsx` | **编辑器替身**（同接口、行为对齐旧 textarea），供上层逻辑测试使用 | 被 `vi.mock` 引用 |
 | `test/FakeSourceEditor.tsx` | **编辑器替身**（同接口、行为对齐旧 textarea），供上层逻辑测试使用 | 被 `vi.mock` 引用 |
 | `markdown/render.ts` | **Markdown → 安全 HTML**：remark/rehype 管线、净化白名单扩展、表格容器、远程图片拦截、锚点解析 | `render.test.ts`（31 例） |
 | `markdown/links.ts` | 链接分类与外部打开（R-19）；**绝不把相对路径当外链** | `links.test.ts`（14 例） |
@@ -680,29 +759,29 @@ Playwright 的 `webServer` 全部起不来，端到端集体 `ERR_CONNECTION_REF
 | 需求 | 实现位置 | 状态 |
 |---|---|---|
 | R-01 选择工作区 | `commands::open_workspace` + `environment::pickDirectory`（原生对话框）+ 顶栏按钮 | **已就绪**（原生路径的运行时行为未实机验证，见第 7 节） |
-| R-02 记忆上次工作区 | — | 未开始（需要本地设置持久化） |
+| R-02 记忆上次工作区 | `settings/settings.ts`（localStorage）+ App 启动恢复（仅 Tauri 形态） | **已就绪**（浏览器形态恢复内存示例没有意义，刻意跳过） |
 | R-03 文件树展示 | `commands::list_directory` + `components/FileTree.tsx`（目录展开、只看 .md 开关） | **已就绪** |
 | R-04 文件树导航 | 同上（点击打开、当前文件高亮） | **已就绪** |
 | R-05 模糊查找文件 | 前端 `paths.ts` 的路径工具 | **部分**：仅基础设施，`Ctrl+P` UI 未做 |
 | R-06 文件 CRUD | `fsops::create_file` / `create_directory` / `rename` / `remove`（回收站）；适配器已暴露 | **部分**：后端就绪并已测，界面尚无入口 |
-| R-08 源码编辑 | `components/SourceEditor.tsx`（**CodeMirror 6**）：markdown 语法高亮、行号、Tab 宽度 2、自动换行 | **已就绪**（围栏代码内嵌语言高亮未接 `language-data`） |
-| R-09 编辑基础体验 | 撤销/重做（history）、当前行高亮、多选状态已开、搜索替换（内置面板） | **部分**：**括号与引号自动配对未做**（需 `@codemirror/autocomplete`） |
+| R-08 源码编辑 | `components/SourceEditor.tsx`（**CodeMirror 6**）：markdown 语法高亮、行号、Tab 宽度 2、自动换行 | **已就绪**（围栏代码内嵌语言高亮未接，实测 language-data 急加载开销过大被回退，见 D27） |
+| R-09 编辑基础体验 | 撤销/重做、当前行高亮、多选、括号与引号自动配对（closeBrackets）、搜索替换（内置面板） | **已就绪** |
 | R-10 保存到磁盘 | `fsops::write_atomic`（临时文件 + `sync_all` + `rename`）+ 保存按钮与 `Ctrl+S` | **已就绪** |
-| R-11 脏标记与离开保护 | `useWorkspace` 的 `isDirty` + 编辑区脏点 + 状态栏 | **部分**：脏标记已就绪，**切换文件/关窗拦截未做** |
+| R-11 脏标记与离开保护 | `isDirty` + **换文件 / 关工作区 / 关窗口三处确认**（`confirmDiscard` + `useCloseGuard`） | **已就绪** |
 | R-12 外部改动冲突检测 | `fsops` 的 `expected_mtime_ms` + `notify` 监听 + 冲突提示条（加载磁盘版本 / 以我为准） | **已就绪** |
-| R-13 视图模式 | `EditorPane` 的分段控件：源码 / 分屏 / 预览三态；非 Markdown 自动锁到源码 | **已就绪**（快捷键切换未做，属 R-25） |
+| R-13 视图模式 | `EditorPane` 的分段控件：源码 / 分屏 / 预览三态；非 Markdown 自动锁到源码；受控于 App | **已就绪**（快捷键切换未做，属 R-25） |
 | R-14 编码与换行 | `text.rs`（BOM/UTF-8/UTF-16/GBK、行尾保持）+ 编辑区编码与行尾标记、非 UTF-8 提示 | **已就绪** |
 | R-16 代码块高亮 | `markdown/render.ts` 的 `rehype-highlight`（lowlight 本地打包，无 CDN）+ `App.css` 自备亮/暗配色 | **部分**：高亮与语言类名已就绪；**语言标签与一键复制未做** |
 | R-17 表格与宽内容 | `rehypeWrapTables` 插入滚动容器 + `th { position: sticky }`；`pre { overflow-x: auto }` | **已就绪** |
 | R-18 图片渲染 | 相对路径图片会原样输出，但**没有解析到工作区、也没有走自定义协议** | **部分**：远程图片已拦截（见下），工作区内图片仍显示不出来 |
-| R-19 链接行为 | `markdown/links.ts` + `PreviewPane`：`#锚点` 页内滚动、外链交给系统浏览器、其余明确拒绝 | **部分**：**指向工作区内其他 md 的相对链接不做跳转**（会提示"暂不支持"） |
+| R-19 链接行为 | `markdown/links.ts` + `PreviewPane` + `useWorkspace.openRelativeLink`：`#锚点` 页内滚动、外链交给系统浏览器、**工作区内相对链接以当前目录为基准解析并打开**、越界/不存在/目录均有明确提示 | **部分**：**跨文件锚点定位未做**（guide.md#小节 打开后不滚动） |
 | R-20 内容安全（净化） | `markdown/render.ts`：`rehype-sanitize` 白名单为管线最后一步；`render.test.ts` 有 13 例注入用例；远程图片不加载 | **已就绪** |
 | R-21 渲染性能 | `useDebouncedValue`（120 ms）+ `useMemo`；长文档虚拟化未做 | **部分**：防抖已就绪，未做虚拟化，超长文档未实测 |
-| R-22 / R-23 大纲与联动 | — | 未开始 |
+| R-22 大纲 | `components/Outline.tsx`：从预览渲染后的真实 DOM 提取标题（id 天然一致）、层级缩进、点击滚动（源码视图下先切分屏）；**滚动联动高亮（R-23）未做** | **部分** |
 | R-24 文档内查找 | CodeMirror 内置 `search()`：`Ctrl+F` 面板、命中高亮、上/下一个、大小写与正则开关、替换 | **部分**：功能可用且有端到端断言，面板为英文文案、样式未深度定制 |
 | R-25 快捷键体系 | `Ctrl+S` 已实现 | **部分**：查找、视图切换、切文件等未做 |
-| R-26 主题 | `App.css` 全量 CSS 变量 + `prefers-color-scheme`；编辑区与预览区共用同一套变量 | **部分**：无手动切换入口、无设置持久化 |
-| R-27 排版可调 | 字号/行高/阅读宽度已抽成变量（`--reading-size` / `--leading-read` / `--reading-measure`） | **部分**：变量已就位，**尚无调节入口与持久化** |
+| R-26 主题 | 颜色全部 `light-dark()` 变量；**手动三选入口（跟随系统/亮/暗）+ 持久化**；跟随系统时实时响应 | **已就绪**（跟随系统与手动切换均可用） |
+| R-27 排版可调 | 字号/阅读宽度滑杆（14–20px / 48–88ch）+ 持久化；行高仍固定 | **部分**：字号与宽度可调，行高可调未做 |
 | R-28 中文排版 | 字体栈含苹方/微软雅黑；行高 1.75 | **部分**：中英文自动留白与标点挤压未做 |
 | R-29 界面布局 | 侧栏 + 文档区两栏；视图三态 | **部分**：面板收起、专注模式、大纲面板未做 |
 | R-30 状态栏 | `components/StatusBar.tsx`：工作区、路径、光标行列、字数、保存状态 | **已就绪** |
@@ -731,11 +810,11 @@ npm run test:e2e   # 端到端（Playwright，本机 Edge，无头）
 | 类型 | 工具 | 用例数 | 结果 |
 |---|---|---|---|
 | 类型检查 | tsc --noEmit | — | 通过 |
-| 前端单元测试 | Vitest + jsdom | **201**（15 个文件，含 13 例文档一致性检查；含 8 例真 CodeMirror） | 全部通过 |
+| 前端单元测试 | Vitest + jsdom | **241**（19 个文件，含 13 例文档一致性检查；含 8 例真 CodeMirror） | 全部通过 |
 | Rust 单元测试 | cargo test --lib | **47** | 全部通过，零警告 |
 | 端到端 | Playwright + 本机 Edge | **17**（含完整主链路与渲染/视觉断言） | 通过 |
 | 二进制编译 | cargo build | — | 通过（增量约 2 分钟） |
-| 前端包体 | vite build | 见 README 实测 | 通过；接入渲染管线与编辑器内核后明显增长，见 7.3 |
+| 前端包体 | vite build | **1,319 KB**（gzip 429 KB） | 通过；接入渲染管线与编辑器内核后明显增长，见 7.3 |
 
 端到端覆盖的用例：
 
@@ -861,22 +940,20 @@ type OpenDialogReturn<T> = T['directory'] extends true
 
 | 缺口 | 说明 |
 |---|---|
-| 括号与引号自动配对未做（R-09） | 需 `@codemirror/autocomplete` 的 `closeBrackets()`，本轮为控制依赖体量未加 |
 | 围栏代码块内嵌语言不高亮（R-16 一半） | 语言标签与一键复制未做；源码侧内嵌语言高亮需 `@codemirror/language-data` |
 | 搜索面板未本地化（R-24） | 用的是 CodeMirror 内置英文面板；样式未深度定制 |
+| 跨文件锚点定位未做（R-19 一半） | 相对链接能打开目标文档，但 `guide.md#小节` 不会自动滚到小节——预览是防抖渲染的，要等标题真正出现才能定位 |
+| 大纲滚动联动高亮未做（R-23） | 大纲点击可跳转，但滚动时不会反向高亮当前章节 |
 | 工作区内图片显示不出来（R-18） | 相对路径图片会原样输出成 `<img>`，但没有解析到工作区、也没有走自定义协议，因此实际是加载失败的；远程图片已被主动拦截 |
-| 相对链接不跳转（R-19） | 指向工作区内其他 md 的相对链接会提示"暂不支持打开该链接"，而不是打开它——需要把相对路径解析到工作区 |
 | 长文档性能未实测 | 有 120 ms 防抖，但**没有虚拟化**；十万行级文档的渲染与滚动表现未测（R-21 只完成一半）。另：每次击键都把全文提成字符串传给状态机，超长文档需要换方案 |
 | 中文排版未做（R-28） | 字体栈与行高已照顾中文，但中英文自动留白、标点挤压未实现 |
 | 前端包体明显增长 | 接入渲染管线与编辑器内核后持续增长，本地应用无下载成本，但拖慢冷启动，与 NFR-01/NFR-10 相关，后续可考虑切分或裁剪 hljs 语言集 |
 | 外壳级端到端缺失 | 主链路已在浏览器+内存实现上覆盖；真实文件系统那一条需要 `tauri-driver` + 匹配 WebView2 的驱动，属 P1 |
-| R-11 离开保护未做 | 脏标记有了，但**切换文件、关闭窗口时不会拦截**，仍可能丢失未保存改动 |
 | 文件操作无界面入口 | 新建 / 重命名 / 删除后端已就绪，界面上还没有按钮 |
 | 文件监听未做实机压力验证 | `notify` 在大目录、频繁写入下的表现未测；仅完成编译与逻辑实现 |
 | 符号链接防护范围有限 | 只校验"最深已存在祖先"，跨卷挂载点、junction 等特殊情形未测 |
 | 大文件上限硬编码 | `MAX_TEXT_FILE_BYTES = 20 MB` 写在代码里，未做成可配置项 |
 | 删除路径的副作用 | Rust 测试会往系统回收站放临时文件（每次运行 1 个），已知且刻意 |
-| 设置持久化缺失 | 主题、字号、阅读宽度、上次工作区都还没有落盘（R-02/R-27 依赖它）。R-27 的变量已抽好，缺的是入口与持久化 |
 | 视觉系统未做过人工验收 | 端到端只断言了关键几何与计算样式；**"好不好看"没有被验证过**，需需求方实机看一眼 |
 | 安装包体积与内存 | NFR-10 要求实测记录，尚未做（属 P2 阶段） |
 | 应用标识符待确认 | 现为 `com.mdreader.app`（需求文档开放问题 #3） |
@@ -884,6 +961,30 @@ type OpenDialogReturn<T> = T['directory'] extends true
 ---
 
 ## 8. 变更记录
+
+### spec v7（2026-09-15 晚）
+
+需求方要求"一直做到一个可以的结果为止"。据此盘点 P0 缺口并按数据安全 → 日常可用性排序，
+连续落地五批改动（每批独立提交、独立测试）：
+
+- **D25 离开保护（R-11）**：换文件 / 关工作区 / 关窗口三处确认；确认入口可注入
+  （Tauri 原生 ask，浏览器 window.confirm，插件失败也退回）。`closeWorkspace` 由同步改 Promise，
+  由此暴露旧用例未 await 的连锁失败——修用例而非放宽断言。
+- **D26 设置持久化（R-02/R-26/R-27）**：`src/settings/`（localStorage + 逐字段校验，
+  `Number(null)===0` 的坑已记录）；主题机制改用 `light-dark()`，手动主题只改 color-scheme；
+  设置面板（主题三选、字号/阅读宽度滑杆）；启动恢复上次工作区（仅 Tauri 形态）。
+- **R-22 大纲**：标题从预览渲染后的真实 DOM 提取（id 天然一致）；视图模式提升到 App 受控，
+  源码视图下点大纲先切分屏再滚动。
+- **R-19 收尾**：链接分类新增 relative，工作区内相对链接以当前目录为基准解析并打开；
+  越界/不存在/目录分别有明确提示。跨文件锚点定位未做，入缺口。
+- **D27 编辑器补齐**：closeBrackets（R-09）；`language-data` 实测急加载 311 KB 后回退
+  （预览区已有高亮，不值），理由写进 SourceEditor.tsx 注释。
+- 修正两处入库疏漏：confirmDiscard/useCloseGuard 的类型导入路径、Outline.test 缺 level 字段；
+  index.html 的 `<title>` 从脚手架残留改为 mdreader。
+- 第 5 节：R-02/R-11/R-26 转为已就绪，R-09/R-19/R-22/R-24/R-27 更新为部分并写清还差什么。
+- 第 6 节实测：前端 **241** 例（19 文件）、Rust **47** 例、端到端 **17** 例、包体 **1,319 KB**。
+- 第 7.3 节：移除「编辑区未接 CodeMirror 6」「R-11 未做」「相对链接不跳转」「设置持久化缺失」，
+  新增「跨文件锚点定位」「大纲滚动联动（R-23）」。
 
 ### spec v6（2026-09-15）
 
