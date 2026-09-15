@@ -6,7 +6,7 @@
  * 保证"拦得住"这件事不依赖任何一次成功的 IPC。
  */
 
-import type { WorkspaceEnvironment } from "./environment";
+import type { WorkspaceEnvironment } from "../storage/environment";
 
 export const DISCARD_MESSAGE = "当前文档有未保存的改动，要丢弃这些改动并继续吗？";
 

@@ -19,6 +19,10 @@
  * 但 CSS 变量会随变量定义处自动切换——这样暗色主题就"免费"了，且与预览区共用同一套色板。
  */
 
+import {
+  closeBrackets,
+  closeBracketsKeymap,
+} from "@codemirror/autocomplete";
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { HighlightStyle, indentUnit, syntaxHighlighting } from "@codemirror/language";
@@ -158,10 +162,14 @@ const baseExtensions: Extension[] = [
   indentUnit.of(" ".repeat(TAB_SIZE)),
   EditorState.tabSize.of(TAB_SIZE),
   EditorView.lineWrapping,
+  // 刻意不接 @codemirror/language-data：实测它会把 311 KB（gzip ~100 KB）的语言元数据
+  // 变成主包的急加载依赖（modulepreload），换来的是"源码视图里围栏代码的内嵌高亮"——
+  // 预览区本来就有高亮，这笔冷启动开销不值。要做的话应改为按需注册少数常用语言。
   markdown({ base: markdownLanguage }),
+  closeBrackets(),
   syntaxHighlighting(highlight),
   search(),
-  keymap.of([...defaultKeymap, ...historyKeymap, ...searchKeymap, indentWithTab]),
+  keymap.of([...closeBracketsKeymap, ...defaultKeymap, ...historyKeymap, ...searchKeymap, indentWithTab]),
   theme,
 ];
 

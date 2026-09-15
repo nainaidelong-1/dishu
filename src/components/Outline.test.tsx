@@ -33,7 +33,7 @@ describe("Outline", () => {
 
   it("点击回调对应的 id", () => {
     const onSelect = vi.fn();
-    render(<Outline headings={[{ id: "abc", text: "标题" }]} onSelect={onSelect} />);
+    render(<Outline headings={[{ id: "abc", text: "标题", level: 1 }]} onSelect={onSelect} />);
 
     fireEvent.click(screen.getByText("标题"));
     expect(onSelect).toHaveBeenCalledWith("abc");
@@ -45,7 +45,9 @@ describe("Outline", () => {
   });
 
   it("标题过长时截断显示，完整内容放在 title 里", () => {
-    render(<Outline headings={[{ id: "x", text: "很长".repeat(40) }]} onSelect={vi.fn()} />);
+    render(
+      <Outline headings={[{ id: "x", text: "很长".repeat(40), level: 1 }]} onSelect={vi.fn()} />,
+    );
     const item = screen.getByRole("button");
     expect(item).toHaveAttribute("title");
   });
