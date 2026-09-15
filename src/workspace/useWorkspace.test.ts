@@ -1,0 +1,267 @@
+/**
+ * 工作区状态机的测试。
+ *
+ * 用内存版 StorageProvider 驱动，因此覆盖的是**真实的主链路逻辑**：
+ * 打开工作区 → 文件树 → 打开文件 → 编辑 → 保存，
+ * 以及 R-11（脏状态）与 R-12（外部改动冲突）两处保护。
+ * 不需要跑起 Tauri，也不碰真实磁盘。
+ */
+
+import { act, renderHook, waitFor } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+
+import { SAMPLE_WORKSPACE, type WorkspaceEnvironment } from "../storage/environment";
+import { MemoryStorageProvider } from "../storage/memory";
+import { useWorkspace } from "./useWorkspace";
+
+const TEST_ROOT = "memory://test-workspace";
+
+function createTestEnvironment(initial: Record<string, string>) {
+  const provider = new MemoryStorageProvider(initial);
+  const environment: WorkspaceEnvironment = {
+    kind: "browser",
+    createProvider: () => provider,
+    pickDirectory: async () => TEST_ROOT,
+  };
+  return { provider, environment };
+}
+
+async function setup(initial: Record<string, string> = SAMPLE_WORKSPACE) {
+  const { provider, environment } = createTestEnvironment(initial);
+  const view = renderHook(() => useWorkspace(environment));
+
+  await act(async () => {
+    await view.result.current.openWorkspace();
+  });
+  // 让打开工作区后启动的监听器完成注册，避免状态更新跑到 act 之外
+  await act(async () => {});
+
+  return { provider, environment, ...view };
+}
+
+describe("打开工作区与文件树", () => {
+  it("打开后根目录内容就绪，默认只显示 Markdown", async () => {
+    const { result } = await setup();
+
+    expect(result.current.workspace?.name).toBe("test-workspace");
+    expect(result.current.status).toContain("已打开");
+
+    const names = result.current.entriesFor("").map((entry) => entry.name);
+    expect(names).toEqual(["docs", "README.md"]);
+    // notes.txt 是文件但非 .md，被默认过滤掉
+    expect(names).not.toContain("notes.txt");
+  });
+
+  it("关掉「只看 .md」后非 Markdown 文件出现", async () => {
+    const { result } = await setup();
+
+    act(() => result.current.setOnlyMarkdown(false));
+
+    expect(result.current.entriesFor("").map((entry) => entry.name)).toContain("notes.txt");
+    // 目录在任何情况下都不该被过滤掉
+    expect(result.current.entriesFor("").map((entry) => entry.name)).toContain("docs");
+  });
+
+  it("展开与收起目录，并按需加载子目录内容", async () => {
+    const { result } = await setup();
+
+    await act(async () => {
+      await result.current.toggleDirectory("docs");
+    });
+    expect(result.current.isExpanded("docs")).toBe(true);
+    expect(result.current.entriesFor("docs").map((entry) => entry.name)).toEqual([
+      "advanced",
+      "guide.md",
+    ]);
+
+    await act(async () => {
+      await result.current.toggleDirectory("docs");
+    });
+    expect(result.current.isExpanded("docs")).toBe(false);
+  });
+
+  it("用户取消选择时不报错，只更新状态提示", async () => {
+    const provider = new MemoryStorageProvider(SAMPLE_WORKSPACE);
+    const environment: WorkspaceEnvironment = {
+      kind: "tauri",
+      createProvider: () => provider,
+      pickDirectory: async () => null,
+    };
+    const { result } = renderHook(() => useWorkspace(environment));
+
+    await act(async () => {
+      await result.current.openWorkspace();
+    });
+
+    expect(result.current.workspace).toBeNull();
+    expect(result.current.error).toBeNull();
+    expect(result.current.status).toContain("取消");
+  });
+
+  it("关闭工作区后状态复位", async () => {
+    const { result } = await setup();
+    await act(async () => {
+      await result.current.openFile("README.md");
+    });
+
+    act(() => result.current.closeWorkspace());
+
+    expect(result.current.workspace).toBeNull();
+    expect(result.current.file).toBeNull();
+    expect(result.current.isDirty).toBe(false);
+  });
+});
+
+describe("编辑与保存（主链路）", () => {
+  it("打开文件、编辑标记为脏、保存写回磁盘并清除脏状态", async () => {
+    const { result, provider } = await setup();
+
+    await act(async () => {
+      await result.current.openFile("README.md");
+    });
+    expect(result.current.file?.path).toBe("README.md");
+    expect(result.current.isDirty).toBe(false);
+
+    act(() => result.current.setText("# 改过的标题\n"));
+    expect(result.current.isDirty).toBe(true);
+
+    await act(async () => {
+      await result.current.save();
+    });
+
+    expect(result.current.isDirty).toBe(false);
+    expect(result.current.status).toContain("已保存");
+    // 关键断言：内容真的落到了"磁盘"上
+    expect(provider.snapshot()["README.md"]).toBe("# 改过的标题\n");
+  });
+
+  it("保存会把原有的行尾风格一起带上（R-14）", async () => {
+    const { result, provider } = await setup({ "crlf.md": "a\r\nb\r\n" });
+
+    await act(async () => {
+      await result.current.openFile("crlf.md");
+    });
+    expect(result.current.file?.eol).toBe("crlf");
+
+    act(() => result.current.setText("x\ny\n"));
+    await act(async () => {
+      await result.current.save();
+    });
+
+    const disk = await provider.readFile("crlf.md");
+    expect(disk.eol).toBe("crlf");
+  });
+
+  it("没有打开文件时保存是空操作", async () => {
+    const { result } = await setup();
+    await act(async () => {
+      await result.current.save();
+    });
+    expect(result.current.error).toBeNull();
+  });
+
+  it("打开不存在的文件时报出可读错误（R-32）", async () => {
+    const { result } = await setup();
+
+    await act(async () => {
+      await result.current.openFile("nope.md");
+    });
+
+    expect(result.current.error).toContain("不存在");
+  });
+});
+
+describe("外部改动冲突（R-12）", () => {
+  it("自己保存不会被误判为外部改动", async () => {
+    const { result } = await setup();
+
+    await act(async () => {
+      await result.current.openFile("README.md");
+    });
+    act(() => result.current.setText("我自己改的\n"));
+    await act(async () => {
+      await result.current.save();
+    });
+
+    // 监听器会收到我们自己写盘产生的事件，判据是「磁盘内容 ≠ 基线」，因此这里必须保持干净
+    await waitFor(() => expect(result.current.externallyChanged).toBe(false));
+  });
+
+  it("磁盘被外部修改后标记冲突", async () => {
+    const { result, provider } = await setup();
+
+    await act(async () => {
+      await result.current.openFile("README.md");
+    });
+    await act(async () => {
+      await provider.writeFile("README.md", "# 被别人改了\n");
+    });
+
+    await waitFor(() => expect(result.current.externallyChanged).toBe(true));
+  });
+
+  it("冲突时保存被拒，且不覆盖对方内容", async () => {
+    const { result, provider } = await setup();
+
+    await act(async () => {
+      await result.current.openFile("README.md");
+    });
+    await act(async () => {
+      await provider.writeFile("README.md", "# 被别人改了\n");
+    });
+    await waitFor(() => expect(result.current.externallyChanged).toBe(true));
+
+    act(() => result.current.setText("我的改动\n"));
+    await act(async () => {
+      await result.current.save();
+    });
+
+    expect(result.current.error).toContain("已被其他程序修改");
+    expect(result.current.isDirty).toBe(true);
+    expect(provider.snapshot()["README.md"]).toBe("# 被别人改了\n");
+  });
+
+  it("选择「加载磁盘版本」会放弃本地改动", async () => {
+    const { result, provider } = await setup();
+
+    await act(async () => {
+      await result.current.openFile("README.md");
+    });
+    act(() => result.current.setText("我的改动\n"));
+    await act(async () => {
+      await provider.writeFile("README.md", "# 磁盘版本\n");
+    });
+    await waitFor(() => expect(result.current.externallyChanged).toBe(true));
+
+    await act(async () => {
+      await result.current.reloadFromDisk();
+    });
+
+    expect(result.current.file?.text).toBe("# 磁盘版本\n");
+    expect(result.current.isDirty).toBe(false);
+    expect(result.current.externallyChanged).toBe(false);
+    expect(result.current.error).toBeNull();
+  });
+
+  it("选择「以我为准覆盖」会强制写回并清除冲突", async () => {
+    const { result, provider } = await setup();
+
+    await act(async () => {
+      await result.current.openFile("README.md");
+    });
+    await act(async () => {
+      await provider.writeFile("README.md", "# 磁盘版本\n");
+    });
+    await waitFor(() => expect(result.current.externallyChanged).toBe(true));
+
+    act(() => result.current.setText("我的版本\n"));
+    await act(async () => {
+      await result.current.overwrite();
+    });
+
+    expect(provider.snapshot()["README.md"]).toBe("我的版本\n");
+    expect(result.current.externallyChanged).toBe(false);
+    expect(result.current.isDirty).toBe(false);
+    expect(result.current.error).toBeNull();
+  });
+});

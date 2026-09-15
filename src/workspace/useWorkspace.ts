@@ -1,0 +1,365 @@
+/**
+ * 工作区状态：把 `StorageProvider` 变成界面可用的状态机。
+ *
+ * 覆盖 P0 主链路：打开工作区 → 文件树 → 打开文件 → 编辑 → 保存，
+ * 以及 R-11（脏状态）与 R-12（外部改动冲突）两处保护。
+ *
+ * 与存储层的关系：本模块只依赖 `StorageProvider` 接口，因此单元测试里换成内存实现即可，
+ * 不需要跑起 Tauri，也不碰真实磁盘。
+ */
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+
+import type { WorkspaceEnvironment } from "../storage/environment";
+import { isMarkdownPath } from "../storage/paths";
+import {
+  ConflictError,
+  StorageError,
+  type DirEntry,
+  type Eol,
+  type RelPath,
+  type StorageProvider,
+  type Unwatch,
+  type WorkspaceInfo,
+} from "../storage/types";
+
+/** 工作区根目录在工作区相对路径里的表示 */
+const ROOT: RelPath = "";
+
+export interface OpenFileState {
+  path: RelPath;
+  /** 编辑器当前内容 */
+  text: string;
+  /** 上次读取或保存时的内容，用来判断脏状态 */
+  baselineText: string;
+  /** 上次读取或保存时磁盘上的修改时间，保存时用于冲突检测（R-12） */
+  mtimeMs: number;
+  eol: Eol;
+  encoding: string;
+}
+
+export interface WorkspaceController {
+  environmentKind: WorkspaceEnvironment["kind"];
+  workspace: WorkspaceInfo | null;
+  file: OpenFileState | null;
+  /** 有未保存改动（R-11） */
+  isDirty: boolean;
+  /** 磁盘上的内容已被外部修改（R-12） */
+  externallyChanged: boolean;
+  error: string | null;
+  status: string;
+  busy: boolean;
+  /** 文件树是否只显示 Markdown（R-03） */
+  onlyMarkdown: boolean;
+
+  entriesFor(path: RelPath): DirEntry[];
+  isExpanded(path: RelPath): boolean;
+
+  openWorkspace(): Promise<void>;
+  closeWorkspace(): void;
+  toggleDirectory(path: RelPath): Promise<void>;
+  openFile(path: RelPath): Promise<void>;
+  setText(text: string): void;
+  save(): Promise<void>;
+  /** 冲突时：放弃本地改动，加载磁盘版本 */
+  reloadFromDisk(): Promise<void>;
+  /** 冲突时：无视磁盘改动，强制覆盖 */
+  overwrite(): Promise<void>;
+  setOnlyMarkdown(value: boolean): void;
+  dismissError(): void;
+}
+
+function messageOf(error: unknown): string {
+  if (error instanceof StorageError) return error.message;
+  if (error instanceof Error) return error.message;
+  return String(error);
+}
+
+export function useWorkspace(environment: WorkspaceEnvironment): WorkspaceController {
+  const provider: StorageProvider = useMemo(
+    () => environment.createProvider(),
+    [environment],
+  );
+
+  const [workspace, setWorkspace] = useState<WorkspaceInfo | null>(null);
+  const [entries, setEntries] = useState<Record<RelPath, DirEntry[]>>({});
+  const [expanded, setExpanded] = useState<RelPath[]>([]);
+  const [file, setFile] = useState<OpenFileState | null>(null);
+  const [externallyChanged, setExternallyChanged] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [status, setStatus] = useState("尚未打开工作区");
+  const [busy, setBusy] = useState(false);
+  const [onlyMarkdown, setOnlyMarkdown] = useState(true);
+
+  // 事件回调与异步流程需要读到"最新"的打开文件，用 ref 规避闭包捕获旧值
+  const fileRef = useRef<OpenFileState | null>(null);
+  useEffect(() => {
+    fileRef.current = file;
+  }, [file]);
+
+  const expandedRef = useRef<RelPath[]>([]);
+  useEffect(() => {
+    expandedRef.current = expanded;
+  }, [expanded]);
+
+  const loadDirectory = useCallback(
+    async (path: RelPath): Promise<void> => {
+      const list = await provider.listDirectory(path);
+      setEntries((prev) => ({ ...prev, [path]: list }));
+    },
+    [provider],
+  );
+
+  /**
+   * 判断当前打开的文件是否被外部改过（R-12）。
+   * 判据是「磁盘内容 ≠ 我们的基线内容」，而不是「收到过变更事件」——
+   * 否则我们自己每次保存都会把自己判成外部改动。
+   */
+  const evaluateExternalChange = useCallback(
+    async (path: RelPath): Promise<void> => {
+      const current = fileRef.current;
+      if (!current || current.path !== path) return;
+      try {
+        const disk = await provider.readFile(path);
+        setExternallyChanged(disk.text !== current.baselineText);
+      } catch {
+        // 读不到（多半是被删了）也按外部改动处理，让用户看到提示
+        setExternallyChanged(true);
+      }
+    },
+    [provider],
+  );
+
+  const refreshVisibleDirectories = useCallback(async (): Promise<void> => {
+    for (const path of [ROOT, ...expandedRef.current]) {
+      try {
+        await loadDirectory(path);
+      } catch {
+        // 目录可能已被删除，忽略即可
+      }
+    }
+  }, [loadDirectory]);
+
+  // 打开工作区后启动监听：文件树的刷新与外部改动提示都靠它
+  useEffect(() => {
+    if (!workspace) return;
+
+    let disposed = false;
+    const unwatchRef: { current: Unwatch | null } = { current: null };
+
+    void provider
+      .watch(ROOT, (change) => {
+        if (disposed) return;
+        void refreshVisibleDirectories();
+        void evaluateExternalChange(change.path);
+      })
+      .then((unwatch) => {
+        if (disposed) {
+          unwatch();
+          return;
+        }
+        unwatchRef.current = unwatch;
+      })
+      .catch(() => {
+        // 监听不可用不应阻塞使用；界面仍可手动刷新
+      });
+
+    return () => {
+      disposed = true;
+      unwatchRef.current?.();
+      unwatchRef.current = null;
+    };
+  }, [workspace, provider, refreshVisibleDirectories, evaluateExternalChange]);
+
+  const openWorkspace = useCallback(async (): Promise<void> => {
+    setBusy(true);
+    try {
+      const picked = await environment.pickDirectory();
+      if (!picked) {
+        setStatus("已取消选择工作区");
+        return;
+      }
+
+      const info = await provider.openWorkspace(picked);
+      setWorkspace(info);
+      setEntries({});
+      setExpanded([]);
+      setFile(null);
+      setExternallyChanged(false);
+      setError(null);
+      setStatus(`已打开 ${info.name}`);
+      await loadDirectory(ROOT);
+    } catch (caught) {
+      setError(messageOf(caught));
+    } finally {
+      setBusy(false);
+    }
+  }, [environment, provider, loadDirectory]);
+
+  const closeWorkspace = useCallback((): void => {
+    setWorkspace(null);
+    setEntries({});
+    setExpanded([]);
+    setFile(null);
+    setExternallyChanged(false);
+    setError(null);
+    setStatus("尚未打开工作区");
+  }, []);
+
+  const toggleDirectory = useCallback(
+    async (path: RelPath): Promise<void> => {
+      if (expandedRef.current.includes(path)) {
+        setExpanded((prev) => prev.filter((item) => item !== path));
+        return;
+      }
+      setExpanded((prev) => [...prev, path]);
+      try {
+        await loadDirectory(path);
+      } catch (caught) {
+        setError(messageOf(caught));
+      }
+    },
+    [loadDirectory],
+  );
+
+  const openFile = useCallback(
+    async (path: RelPath): Promise<void> => {
+      try {
+        const content = await provider.readFile(path);
+        setFile({
+          path: content.path,
+          text: content.text,
+          baselineText: content.text,
+          mtimeMs: content.mtimeMs,
+          eol: content.eol,
+          encoding: content.encoding,
+        });
+        setExternallyChanged(false);
+        setError(null);
+        setStatus(`已打开 ${content.path}`);
+      } catch (caught) {
+        setError(messageOf(caught));
+      }
+    },
+    [provider],
+  );
+
+  const setText = useCallback((text: string): void => {
+    setFile((prev) => (prev ? { ...prev, text } : prev));
+  }, []);
+
+  /** 保存成功后就地更新基线，避免把"自己写的"误判成外部改动 */
+  const applySaved = useCallback((path: RelPath, text: string, mtimeMs: number): void => {
+    setFile((prev) =>
+      prev && prev.path === path ? { ...prev, baselineText: text, mtimeMs } : prev,
+    );
+    setExternallyChanged(false);
+    setStatus(`已保存 ${path}`);
+    setError(null);
+  }, []);
+
+  const save = useCallback(async (): Promise<void> => {
+    const current = fileRef.current;
+    if (!current) return;
+
+    setBusy(true);
+    try {
+      const { mtimeMs } = await provider.writeFile(current.path, current.text, {
+        eol: current.eol,
+        encoding: current.encoding,
+        expectedMtimeMs: current.mtimeMs,
+      });
+      applySaved(current.path, current.text, mtimeMs);
+    } catch (caught) {
+      if (caught instanceof ConflictError) {
+        setExternallyChanged(true);
+        setError(`磁盘上的内容已被其他程序修改，未覆盖：${current.path}`);
+      } else {
+        setError(messageOf(caught));
+      }
+    } finally {
+      setBusy(false);
+    }
+  }, [provider, applySaved]);
+
+  const overwrite = useCallback(async (): Promise<void> => {
+    const current = fileRef.current;
+    if (!current) return;
+
+    setBusy(true);
+    try {
+      // 刻意不带 expectedMtimeMs：这是"以我为准"的显式选择
+      const { mtimeMs } = await provider.writeFile(current.path, current.text, {
+        eol: current.eol,
+        encoding: current.encoding,
+      });
+      applySaved(current.path, current.text, mtimeMs);
+    } catch (caught) {
+      setError(messageOf(caught));
+    } finally {
+      setBusy(false);
+    }
+  }, [provider, applySaved]);
+
+  const reloadFromDisk = useCallback(async (): Promise<void> => {
+    const current = fileRef.current;
+    if (!current) return;
+
+    try {
+      const content = await provider.readFile(current.path);
+      setFile({
+        path: content.path,
+        text: content.text,
+        baselineText: content.text,
+        mtimeMs: content.mtimeMs,
+        eol: content.eol,
+        encoding: content.encoding,
+      });
+      setExternallyChanged(false);
+      setError(null);
+      setStatus(`已重新载入 ${content.path}`);
+    } catch (caught) {
+      setError(messageOf(caught));
+    }
+  }, [provider]);
+
+  const entriesFor = useCallback(
+    (path: RelPath): DirEntry[] => {
+      const list = entries[path] ?? [];
+      if (!onlyMarkdown) return list;
+      return list.filter(
+        (entry) => entry.kind === "directory" || isMarkdownPath(entry.path),
+      );
+    },
+    [entries, onlyMarkdown],
+  );
+
+  const isExpanded = useCallback(
+    (path: RelPath): boolean => expanded.includes(path),
+    [expanded],
+  );
+
+  return {
+    environmentKind: environment.kind,
+    workspace,
+    file,
+    isDirty: file !== null && file.text !== file.baselineText,
+    externallyChanged,
+    error,
+    status,
+    busy,
+    onlyMarkdown,
+    entriesFor,
+    isExpanded,
+    openWorkspace,
+    closeWorkspace,
+    toggleDirectory,
+    openFile,
+    setText,
+    save,
+    reloadFromDisk,
+    overwrite,
+    setOnlyMarkdown,
+    dismissError: useCallback(() => setError(null), []),
+  };
+}
