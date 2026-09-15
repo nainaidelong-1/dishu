@@ -1,0 +1,154 @@
+/**
+ * 预览面板测试。
+ *
+ * 这一组直接对着"用户看到什么"断言：标题是不是 `<h1>`、列表有没有 `<ul>`、
+ * 代码块有没有高亮——也就是"打开 md 像记事本"这个问题的反面。
+ *
+ * 另有两类不可省的用例：
+ *   - **点击链接不能让 webview 导航走**（预览区最容易踩的坑）；
+ *   - **注入内容不能落到 DOM 里**（R-20，与渲染管线测试形成两层防线）。
+ */
+
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { PreviewPane } from "./PreviewPane";
+
+const { openUrlMock } = vi.hoisted(() => ({ openUrlMock: vi.fn() }));
+
+vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: openUrlMock }));
+
+/** jsdom 没有实现 scrollIntoView */
+let scrollIntoView: ReturnType<typeof vi.fn>;
+
+beforeEach(() => {
+  openUrlMock.mockReset();
+  scrollIntoView = vi.fn();
+  Element.prototype.scrollIntoView = scrollIntoView as unknown as typeof Element.prototype.scrollIntoView;
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe("PreviewPane · 渲染", () => {
+  it("标题渲染为 h1/h2 而不是普通文字", () => {
+    render(<PreviewPane markdown={"# 一级标题\n\n## 二级标题"} debounceMs={0} />);
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("一级标题");
+    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("二级标题");
+  });
+
+  it("无序列表渲染为列表项", () => {
+    render(<PreviewPane markdown={"- 一\n- 二\n- 三"} debounceMs={0} />);
+    expect(screen.getAllByRole("listitem")).toHaveLength(3);
+  });
+
+  it("代码块渲染为 pre/code 并带语言类名", () => {
+    const { container } = render(
+      <PreviewPane markdown={"```ts\nconst a = 1;\n```"} debounceMs={0} />,
+    );
+    const code = container.querySelector("pre code");
+    expect(code).not.toBeNull();
+    expect(code?.className).toContain("language-ts");
+  });
+
+  it("链接渲染为可点击的 a，且带 title", () => {
+    render(<PreviewPane markdown={'[例子](https://example.com "说明")'} debounceMs={0} />);
+    const link = screen.getByRole("link", { name: "例子" });
+    expect(link).toHaveAttribute("href", "https://example.com");
+    expect(link).toHaveAttribute("title", "说明");
+  });
+
+  it("表格渲染为 table（外层带滚动容器）", () => {
+    const { container } = render(
+      <PreviewPane markdown={"| a | b |\n|---|---|\n| 1 | 2 |"} debounceMs={0} />,
+    );
+    expect(container.querySelector(".table-scroll table")).not.toBeNull();
+    expect(screen.getByRole("columnheader", { name: "a" })).toBeInTheDocument();
+  });
+
+  it("空文件给出提示而不是空白", () => {
+    render(<PreviewPane markdown="" debounceMs={0} />);
+    expect(screen.getByText("这个文件是空的。")).toBeInTheDocument();
+  });
+
+  it("注入内容不会进入 DOM（R-20 的第二层防线）", () => {
+    const { container } = render(
+      <PreviewPane
+        markdown={'<script>window.__pwned = true</script>\n\n<img src=x onerror="window.__pwned = true">'}
+        debounceMs={0}
+      />,
+    );
+    expect(container.querySelector("script")).toBeNull();
+    expect(container.innerHTML).not.toContain("onerror");
+    expect((window as unknown as Record<string, unknown>).__pwned).toBeUndefined();
+  });
+});
+
+describe("PreviewPane · 链接点击", () => {
+  it("页内锚点滚动到对应标题，不让页面导航", () => {
+    render(<PreviewPane markdown={"## 用法\n\n[跳过去](#用法)"} debounceMs={0} />);
+
+    const link = screen.getByRole("link", { name: "跳过去" });
+    fireEvent.click(link);
+
+    expect(scrollIntoView).toHaveBeenCalled();
+  });
+
+  it("找不到的锚点只提示，不抛错", () => {
+    const onNotice = vi.fn();
+    render(<PreviewPane markdown={"[断链](#不存在)"} debounceMs={0} onNotice={onNotice} />);
+
+    fireEvent.click(screen.getByRole("link", { name: "断链" }));
+    expect(onNotice).toHaveBeenCalledWith("找不到锚点：#不存在");
+  });
+
+  it("外部链接交给系统浏览器打开", async () => {
+    openUrlMock.mockResolvedValue(undefined);
+    render(<PreviewPane markdown={"[外链](https://example.com)"} debounceMs={0} />);
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("link", { name: "外链" }));
+    });
+    expect(openUrlMock).toHaveBeenCalledWith("https://example.com");
+  });
+
+  it("相对链接明确拒绝并提示，不做任何静默处理", () => {
+    const onNotice = vi.fn();
+    render(<PreviewPane markdown={"[另一个文件](docs/guide.md)"} debounceMs={0} onNotice={onNotice} />);
+
+    fireEvent.click(screen.getByRole("link", { name: "另一个文件" }));
+    expect(onNotice).toHaveBeenCalledWith("暂不支持打开该链接：docs/guide.md");
+    expect(openUrlMock).not.toHaveBeenCalled();
+  });
+
+  it("所有链接点击都被 preventDefault —— 不能让 webview 自己导航走", () => {
+    render(<PreviewPane markdown={"[外链](https://example.com)"} debounceMs={0} />);
+    const link = screen.getByRole("link", { name: "外链" });
+
+    const event = new MouseEvent("click", { bubbles: true, cancelable: true });
+    link.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+  });
+});
+
+describe("PreviewPane · 防抖（R-21）", () => {
+  it("首帧立刻显示内容，不空一帧", () => {
+    render(<PreviewPane markdown={"# 立刻显示"} />);
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("立刻显示");
+  });
+
+  it("连续输入期间不重算，停止后才更新", () => {
+    vi.useFakeTimers();
+    const { rerender } = render(<PreviewPane markdown={"# 旧"} debounceMs={120} />);
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("旧");
+
+    rerender(<PreviewPane markdown={"# 新"} debounceMs={120} />);
+    expect(screen.getByRole("heading", { level: 1 }), "刚变化时不该重算").toHaveTextContent("旧");
+
+    act(() => {
+      vi.advanceTimersByTime(120);
+    });
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("新");
+  });
+});

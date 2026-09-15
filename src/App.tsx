@@ -40,7 +40,10 @@ function App() {
   return (
     <main className="app">
       <header className="app-header">
-        <h1 className="app-title">mdreader</h1>
+        <span className="app-mark" aria-hidden="true" />
+        {/* 刻意不用 h1：标题大纲应当由文档内容独占，
+            否则外壳标题会和文档的一级标题挤在同一层，屏幕阅读器与查询都会变混乱 */}
+        <span className="app-title">mdreader</span>
 
         {workspace.environmentKind === "browser" ? (
           <span className="chip chip-warn" data-testid="browser-badge">
@@ -113,7 +116,11 @@ function App() {
               />
             </>
           ) : (
-            <p className="sidebar-hint">还没有打开工作区。点右上角「打开工作区」开始。</p>
+            <div className="sidebar-empty">
+              <span className="empty-glyph" aria-hidden="true" />
+              <p className="empty-title">还没有打开工作区</p>
+              <p className="empty-hint">点右上角「打开工作区」，选择一个文件夹。</p>
+            </div>
           )}
         </aside>
 
@@ -127,6 +134,7 @@ function App() {
           onReload={() => void workspace.reloadFromDisk()}
           onOverwrite={() => void workspace.overwrite()}
           onCaretChange={setCaret}
+          onNotice={workspace.notice}
         />
       </div>
 

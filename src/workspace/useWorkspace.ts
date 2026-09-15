@@ -67,6 +67,8 @@ export interface WorkspaceController {
   overwrite(): Promise<void>;
   setOnlyMarkdown(value: boolean): void;
   dismissError(): void;
+  /** 中性反馈（不报错，也不改变状态）：例如预览里点到暂不支持的链接 */
+  notice(message: string): void;
 }
 
 function messageOf(error: unknown): string {
@@ -361,5 +363,6 @@ export function useWorkspace(environment: WorkspaceEnvironment): WorkspaceContro
     overwrite,
     setOnlyMarkdown,
     dismissError: useCallback(() => setError(null), []),
+    notice: setStatus,
   };
 }

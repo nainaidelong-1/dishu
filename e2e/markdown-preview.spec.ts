@@ -1,0 +1,169 @@
+import { expect, test } from "@playwright/test";
+
+/**
+ * Markdown 渲染与视觉系统的端到端验证。
+ *
+ * 这份用例存在的理由：用户在真实应用里报告过"打开 md 像记事本"。
+ * 单元测试能证明渲染函数返回了正确 HTML，但证明不了**浏览器里真的把它渲染成了那个样子**
+ * ——样式是否生效、元素是否可见、`#`/`**` 是否真的没露出来，只有真实浏览器能回答。
+ *
+ * 另一半是视觉系统的冒烟：设计重做的风险是"某个元素没样式、布局塌了"，
+ * 因此这里对关键容器的几何与计算样式做断言，而不是只看截图。
+ */
+
+test.beforeEach(async ({ page }) => {
+  await page.goto("/");
+  await page.getByTestId("open-workspace").click();
+  await expect(page.getByTestId("tree-item-README.md")).toBeVisible();
+  await page.getByTestId("tree-item-README.md").click();
+  await expect(page.getByTestId("preview")).toBeVisible();
+});
+
+test("打开 md 文件后渲染出标题、强调等元素，原文记号不露出", async ({ page }) => {
+  const preview = page.getByTestId("preview");
+
+  // 标题是真正的 h1
+  await expect(preview.locator("h1")).toHaveText("示例工作区");
+  // 强调语法变成 strong，而不是留下 ** 号
+  await expect(preview.locator("strong")).toHaveCount(1);
+  await expect(preview).not.toContainText("**");
+  await expect(preview).not.toContainText("# 示例工作区");
+});
+
+test("源码与预览并排，且源码保留 Markdown 原文", async ({ page }) => {
+  await expect(page.getByTestId("doc-body")).toHaveAttribute("data-mode", "split");
+
+  const editor = page.getByTestId("editor");
+  await expect(editor).toHaveValue(/# 示例工作区/);
+
+  // 两者都在视口内且不重叠：源码在左、预览在右
+  const editorBox = await editor.boundingBox();
+  const previewBox = await page.getByTestId("preview").boundingBox();
+  expect(editorBox).not.toBeNull();
+  expect(previewBox).not.toBeNull();
+  expect(editorBox!.x + editorBox!.width).toBeLessThanOrEqual(previewBox!.x + 1);
+});
+
+test("视图切换：预览隐藏源码，源码隐藏预览", async ({ page }) => {
+  await page.getByTestId("view-preview").click();
+  await expect(page.getByTestId("editor")).toHaveCount(0);
+  await expect(page.getByTestId("preview")).toBeVisible();
+
+  await page.getByTestId("view-source").click();
+  await expect(page.getByTestId("editor")).toBeVisible();
+  await expect(page.getByTestId("preview")).toHaveCount(0);
+});
+
+test("编辑后预览跟着更新（防抖之后）", async ({ page }) => {
+  await page.getByTestId("view-preview").click();
+  await page.getByTestId("view-source").click();
+
+  await page.getByTestId("editor").fill("## 新标题\n\n- 列表项\n");
+  await page.getByTestId("view-preview").click();
+
+  const preview = page.getByTestId("preview");
+  await expect(preview.locator("h2")).toHaveText("新标题");
+  await expect(preview.locator("li")).toHaveText(["列表项"]);
+});
+
+test("代码块有语言类名，且语言标记本身不显示在正文里", async ({ page }) => {
+  await page.getByTestId("view-preview").click();
+  await page.getByTestId("view-source").click();
+  await page.getByTestId("editor").fill("```ts\nconst a: number = 1;\n```\n");
+  await page.getByTestId("view-preview").click();
+
+  const code = page.getByTestId("preview").locator("pre code");
+  await expect(code).toHaveClass(/language-ts/);
+  await expect(page.getByTestId("preview")).not.toContainText("```");
+});
+
+test("表格横向可滚动，且表头吸顶（R-17）", async ({ page }) => {
+  await page.getByTestId("view-preview").click();
+  await page.getByTestId("view-source").click();
+  await page
+    .getByTestId("editor")
+    .fill("| 列一 | 列二 | 列三 |\n|---|---|---|\n| a | b | c |\n");
+  await page.getByTestId("view-preview").click();
+
+  const wrapper = page.getByTestId("preview").locator(".table-scroll");
+  await expect(wrapper).toBeVisible();
+
+  const sticky = await wrapper.locator("th").first().evaluate(
+    (element) => getComputedStyle(element).position,
+  );
+  expect(sticky).toBe("sticky");
+});
+
+test("远程图片不发起请求，替换为占位（隐私要求）", async ({ page }) => {
+  const requested: string[] = [];
+  page.on("request", (request) => requested.push(request.url()));
+
+  await page.getByTestId("view-preview").click();
+  await page.getByTestId("view-source").click();
+  await page.getByTestId("editor").fill("![远程图](https://example.com/tracker.png)\n");
+  await page.getByTestId("view-preview").click();
+
+  await expect(page.getByTestId("preview").locator(".md-blocked-image")).toBeVisible();
+  expect(requested.some((url) => url.includes("example.com"))).toBe(false);
+});
+
+test("设计系统：关键结构具备预期样式，而不是一页裸 HTML", async ({ page }) => {
+  // 外壳是网格布局，三行分区
+  const header = page.locator(".app-header");
+  await expect(header).toBeVisible();
+  expect(await header.evaluate((el) => getComputedStyle(el).backdropFilter)).toContain("blur");
+
+  // 预览正文使用阅读字号，而不是网格里的默认字号
+  const body = page.locator(".markdown-body");
+  const fontSize = await body.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+  expect(fontSize, "预览正文应当是可读的正文尺寸").toBeGreaterThanOrEqual(15);
+
+  // 代码块有圆角与底色
+  await page.getByTestId("view-preview").click();
+  await page.getByTestId("view-source").click();
+  await page.getByTestId("editor").fill("```ts\nconst a = 1;\n```\n");
+  await page.getByTestId("view-preview").click();
+
+  const pre = page.getByTestId("preview").locator("pre");
+  const style = await pre.evaluate((el) => {
+    const computed = getComputedStyle(el);
+    return {
+      radius: parseFloat(computed.borderTopLeftRadius),
+      background: computed.backgroundColor,
+      padding: parseFloat(computed.paddingTop),
+    };
+  });
+  expect(style.radius).toBeGreaterThanOrEqual(8);
+  expect(style.padding).toBeGreaterThanOrEqual(8);
+  expect(style.background).not.toBe("rgba(0, 0, 0, 0)");
+});
+
+test("暗色主题下正文颜色与背景仍可读（跟随系统）", async ({ browser }) => {
+  const context = await browser.newContext({ colorScheme: "dark" });
+  const page = await context.newPage();
+  await page.goto("/");
+  await page.getByTestId("open-workspace").click();
+  await expect(page.getByTestId("tree-item-README.md")).toBeVisible();
+  await page.getByTestId("tree-item-README.md").click();
+  await expect(page.getByTestId("preview")).toBeVisible();
+
+  const contrast = await page.locator(".markdown-body").evaluate((el) => {
+    const parse = (value: string) => value.match(/\d+/g)?.map(Number) ?? [];
+    const toLuminance = (rgb: number[]) => {
+      const [r, g, b] = rgb.slice(0, 3).map((channel) => {
+        const c = channel / 255;
+        return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const fg = toLuminance(parse(getComputedStyle(el).color));
+    const bg = toLuminance(parse(getComputedStyle(el).backgroundColor));
+    const lighter = Math.max(fg, bg);
+    const darker = Math.min(fg, bg);
+    return (lighter + 0.05) / (darker + 0.05);
+  });
+
+  // WCAG AA 正文要求 4.5:1
+  expect(contrast).toBeGreaterThanOrEqual(4.5);
+  await context.close();
+});

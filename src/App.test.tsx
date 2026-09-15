@@ -82,4 +82,56 @@ describe("App", () => {
       expect(screen.getByTestId("status-save-state")).toHaveTextContent("已保存"),
     );
   });
+
+  /**
+   * 用户反馈的"打开 md 像记事本"问题的回归测试。
+   *
+   * 断言的是"渲染后的元素存在"以及"`#`、`**` 这些记号没有原样露出"——
+   * 只断言"预览区存在"是不够的，那样把渲染换成把文本塞进 div 也能过。
+   */
+  it("打开 md 文件后看到的是渲染结果，不是 Markdown 原文", async () => {
+    render(<App />);
+
+    fireEvent.click(screen.getByTestId("open-workspace"));
+    await waitFor(() => expect(screen.getByTestId("tree-item-README.md")).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId("tree-item-README.md"));
+
+    await waitFor(() => expect(screen.getByTestId("preview")).toBeInTheDocument());
+
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("示例工作区");
+
+    const preview = screen.getByTestId("preview");
+    // 强调语法变成了 <strong>，而不是留下 ** 号
+    expect(preview.querySelector("strong")).not.toBeNull();
+    expect(preview.textContent ?? "").not.toContain("**");
+    expect(preview.textContent ?? "").not.toContain("# 示例工作区");
+  });
+
+  it("源码视图与预览同时存在，且源码仍是 Markdown 原文", async () => {
+    render(<App />);
+
+    fireEvent.click(screen.getByTestId("open-workspace"));
+    await waitFor(() => expect(screen.getByTestId("tree-item-README.md")).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId("tree-item-README.md"));
+
+    await waitFor(() => expect(screen.getByTestId("preview")).toBeInTheDocument());
+
+    // 默认分屏：左边源码保留记号，右边是渲染结果，两者共用同一份文本
+    const editor = screen.getByTestId("editor") as HTMLTextAreaElement;
+    expect(editor.value).toContain("# 示例工作区");
+    expect(screen.getByTestId("doc-body")).toHaveAttribute("data-mode", "split");
+  });
+
+  it("切到预览模式后源码视图隐藏", async () => {
+    render(<App />);
+
+    fireEvent.click(screen.getByTestId("open-workspace"));
+    await waitFor(() => expect(screen.getByTestId("tree-item-README.md")).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId("tree-item-README.md"));
+    await waitFor(() => expect(screen.getByTestId("preview")).toBeInTheDocument());
+
+    fireEvent.click(screen.getByTestId("view-preview"));
+    expect(screen.queryByTestId("editor")).toBeNull();
+    expect(screen.getByTestId("preview")).toBeInTheDocument();
+  });
 });

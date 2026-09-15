@@ -1,0 +1,130 @@
+/**
+ * 文档区测试：三种视图模式的行为。
+ *
+ * 最要紧的一条是「**默认能看到渲染结果**」——用户反馈的"打开 md 像记事本"，
+ * 根因就是此前只有源码视图。这里把它变成断言，防止将来有人把默认改回源码。
+ */
+
+import { fireEvent, render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+
+import type { OpenFileState } from "../workspace/useWorkspace";
+import { EditorPane, isMarkdownPath } from "./EditorPane";
+
+function file(path: string, text = "# 标题\n\n正文\n"): OpenFileState {
+  return {
+    path,
+    text,
+    baselineText: text,
+    encoding: "utf-8",
+    eol: "lf",
+    mtimeMs: 1,
+  };
+}
+
+function renderPane(overrides: Partial<Parameters<typeof EditorPane>[0]> = {}) {
+  const handlers = {
+    onChange: vi.fn(),
+    onSave: vi.fn(),
+    onReload: vi.fn(),
+    onOverwrite: vi.fn(),
+    onCaretChange: vi.fn(),
+    onNotice: vi.fn(),
+  };
+  const view = render(
+    <EditorPane
+      file={file("README.md")}
+      isDirty={false}
+      externallyChanged={false}
+      busy={false}
+      {...handlers}
+      {...overrides}
+    />,
+  );
+  return { view, handlers };
+}
+
+describe("isMarkdownPath", () => {
+  it("识别常见 Markdown 扩展名，忽略大小写", () => {
+    for (const path of ["a.md", "docs/b.MD", "x.markdown", "y.mkd", "z.Mdown"]) {
+      expect(isMarkdownPath(path), path).toBe(true);
+    }
+  });
+
+  it("非 Markdown 文件返回 false", () => {
+    for (const path of ["a.txt", "a.md.bak", "notes", "a.markdownx"]) {
+      expect(isMarkdownPath(path), path).toBe(false);
+    }
+  });
+});
+
+describe("EditorPane · 视图模式", () => {
+  it("打开 Markdown 文件时默认是分屏：源码与渲染结果同时在", () => {
+    renderPane();
+    expect(screen.getByTestId("editor")).toBeInTheDocument();
+    expect(screen.getByTestId("preview")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("标题");
+  });
+
+  it("切到预览时隐藏源码", () => {
+    renderPane();
+    fireEvent.click(screen.getByTestId("view-preview"));
+
+    expect(screen.queryByTestId("editor")).toBeNull();
+    expect(screen.getByTestId("preview")).toBeInTheDocument();
+    expect(screen.getByTestId("doc-body")).toHaveAttribute("data-mode", "preview");
+  });
+
+  it("切到源码时隐藏预览", () => {
+    renderPane();
+    fireEvent.click(screen.getByTestId("view-source"));
+
+    expect(screen.getByTestId("editor")).toBeInTheDocument();
+    expect(screen.queryByTestId("preview")).toBeNull();
+    expect(screen.getByTestId("doc-body")).toHaveAttribute("data-mode", "source");
+  });
+
+  it("非 Markdown 文件只给源码视图，分屏与预览按钮不可用", () => {
+    renderPane({ file: file("notes.txt", "纯文本") });
+
+    expect(screen.getByTestId("editor")).toBeInTheDocument();
+    expect(screen.queryByTestId("preview")).toBeNull();
+    expect(screen.getByTestId("view-split")).toBeDisabled();
+    expect(screen.getByTestId("view-preview")).toBeDisabled();
+  });
+
+  it("没有打开文件时给出引导而不是空白", () => {
+    renderPane({ file: null });
+    expect(screen.getByText("从左侧文件树里选一个文件开始。")).toBeInTheDocument();
+  });
+});
+
+describe("EditorPane · 既有行为不能被视觉改动破坏", () => {
+  it("脏标记与保存按钮的可用性", () => {
+    renderPane({ isDirty: true });
+    expect(screen.getByTestId("dirty-dot")).toBeInTheDocument();
+    expect(screen.getByTestId("save")).toBeEnabled();
+  });
+
+  it("未改动时保存按钮不可用", () => {
+    renderPane({ isDirty: false });
+    expect(screen.getByTestId("save")).toBeDisabled();
+  });
+
+  it("非 UTF-8 文件给出编码提示", () => {
+    const nonUtf8: OpenFileState = { ...file("gbk.md"), encoding: "gbk" };
+    renderPane({ file: nonUtf8 });
+    expect(screen.getByTestId("encoding-warning")).toBeInTheDocument();
+    expect(screen.getByTestId("encoding-chip")).toHaveTextContent("gbk");
+  });
+
+  it("冲突时给出两种处理入口", () => {
+    const { handlers } = renderPane({ externallyChanged: true });
+    expect(screen.getByTestId("conflict-banner")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId("reload-from-disk"));
+    fireEvent.click(screen.getByTestId("overwrite-disk"));
+    expect(handlers.onReload).toHaveBeenCalled();
+    expect(handlers.onOverwrite).toHaveBeenCalled();
+  });
+});
