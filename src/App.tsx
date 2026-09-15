@@ -5,14 +5,17 @@
  * （注入内存 provider）就能驱动完整主链路，不需要原生层。
  */
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import "./App.css";
-import { EditorPane } from "./components/EditorPane";
+import { EditorPane, type ViewMode } from "./components/EditorPane";
 import { FileTree } from "./components/FileTree";
+import { Outline, type HeadingInfo } from "./components/Outline";
 import { SettingsPopover } from "./components/SettingsPopover";
 import { StatusBar } from "./components/StatusBar";
 import { createEnvironment } from "./storage/environment";
+import { isMarkdownPath } from "./storage/paths";
+import { resolveAnchor } from "./markdown/render";
 import type { CaretPosition } from "./workspace/caret";
 import { createConfirmDiscard } from "./workspace/confirmDiscard";
 import { useCloseGuard } from "./workspace/useCloseGuard";
@@ -26,6 +29,53 @@ function App() {
   const { settings, update: updateSettings } = useSettings();
   const [caret, setCaret] = useState<CaretPosition>({ line: 1, column: 1 });
   const [settingsOpen, setSettingsOpen] = useState(false);
+
+  // 视图模式（R-13）：受控于 App——大纲点击需要跨组件切换视图（R-22）
+  const [mode, setMode] = useState<ViewMode>("split");
+
+  // 换文件时复位视图模式：非 Markdown 直接给源码视图
+  const filePath = workspace.file?.path ?? null;
+  const fileIsMarkdown = filePath !== null && isMarkdownPath(filePath);
+  useEffect(() => {
+    if (filePath === null) return;
+    setMode(isMarkdownPath(filePath) ? "split" : "source");
+  }, [filePath]);
+
+  // 大纲（R-22）：标题来自预览渲染后的真实 DOM
+  const [headings, setHeadings] = useState<HeadingInfo[]>([]);
+  const previewRef = useRef<HTMLDivElement | null>(null);
+  const [pendingAnchor, setPendingAnchor] = useState<string | null>(null);
+
+  const handleHeadings = useCallback((next: HeadingInfo[]) => setHeadings(next), []);
+
+  const scrollToHeading = useCallback((anchor: string): void => {
+    const container = previewRef.current;
+    if (container === null) return;
+    const target = resolveAnchor(container, `#${anchor}`);
+    target?.scrollIntoView({ block: "start", behavior: "smooth" });
+  }, []);
+
+  const handleOutlineSelect = useCallback(
+    (anchor: string): void => {
+      if (mode === "source") {
+        // 源码视图下没有预览可滚：先切到分屏，等预览挂载后再滚过去
+        setMode("split");
+        setPendingAnchor(anchor);
+        return;
+      }
+      scrollToHeading(anchor);
+    },
+    [mode, scrollToHeading],
+  );
+
+  useEffect(() => {
+    if (pendingAnchor === null) return;
+    const container = previewRef.current;
+    if (container === null) return;
+    const target = resolveAnchor(container, `#${pendingAnchor}`);
+    target?.scrollIntoView({ block: "start", behavior: "smooth" });
+    setPendingAnchor(null);
+  }, [pendingAnchor, mode]);
 
   // R-11：脏着关窗口要拦一下。浏览器预览形态走 beforeunload（尽力而为），
   // Tauri 形态用原生对话框，确认后才真正关窗。
@@ -155,13 +205,21 @@ function App() {
               <div className="sidebar-head" title={workspace.workspace.root} data-testid="workspace-name">
                 {workspace.workspace.name}
               </div>
-              <FileTree
-                entriesFor={workspace.entriesFor}
-                isExpanded={workspace.isExpanded}
-                currentPath={workspace.file?.path ?? null}
-                onToggle={(path) => void workspace.toggleDirectory(path)}
-                onOpen={(path) => void workspace.openFile(path)}
-              />
+              <nav className="tree-pane" aria-label="文件树">
+                <FileTree
+                  entriesFor={workspace.entriesFor}
+                  isExpanded={workspace.isExpanded}
+                  currentPath={workspace.file?.path ?? null}
+                  onToggle={(path) => void workspace.toggleDirectory(path)}
+                  onOpen={(path) => void workspace.openFile(path)}
+                />
+              </nav>
+              {fileIsMarkdown && headings.length > 0 ? (
+                <section className="outline-pane" aria-label="大纲">
+                  <div className="sidebar-head">大纲</div>
+                  <Outline headings={headings} onSelect={handleOutlineSelect} />
+                </section>
+              ) : null}
             </>
           ) : (
             <div className="sidebar-empty">
@@ -177,12 +235,16 @@ function App() {
           isDirty={workspace.isDirty}
           externallyChanged={workspace.externallyChanged}
           busy={workspace.busy}
+          mode={mode}
+          onModeChange={setMode}
           onChange={workspace.setText}
           onSave={() => void workspace.save()}
           onReload={() => void workspace.reloadFromDisk()}
           onOverwrite={() => void workspace.overwrite()}
           onCaretChange={setCaret}
           onNotice={workspace.notice}
+          previewRef={previewRef}
+          onHeadings={handleHeadings}
         />
       </div>
 

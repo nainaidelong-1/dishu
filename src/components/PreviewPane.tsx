@@ -9,7 +9,14 @@
  * 注入点，所以净化必须是这条路径上的最后一步——改动管线顺序时务必先看那段注释。
  */
 
-import { useCallback, useMemo, useRef, type MouseEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  type MouseEvent,
+  type MutableRefObject,
+} from "react";
 
 import { classifyLink, openExternalUrl } from "../markdown/links";
 import { normalizeAnchor, renderMarkdown, resolveAnchor } from "../markdown/render";
@@ -18,25 +25,42 @@ import { useDebouncedValue } from "../markdown/useDebouncedValue";
 /** 停止输入多久之后重算预览（R-21）。取值偏小：既避免逐字重算，又不让人觉得预览在迟滞。 */
 export const PREVIEW_DEBOUNCE_MS = 120;
 
+/** 大纲条目（R-22）。id 是净化后 DOM 里真实存在的 id，可直接用于滚动定位 */
+export interface HeadingInfo {
+  id: string;
+  text: string;
+  level: number;
+}
+
 export interface PreviewPaneProps {
   markdown: string;
   /** 防抖时长；测试里可调小以缩短等待 */
   debounceMs?: number;
   /** 链接无法处理时的反馈。走状态栏，不弹窗、不打断阅读。 */
   onNotice?(message: string): void;
+  /** 渲染完成后回调标题列表（R-22 大纲的数据源） */
+  onHeadings?(headings: HeadingInfo[]): void;
+  /**
+   * 外部持有的滚动容器引用。大纲点击（在侧栏里）需要滚动预览，
+   * 而预览容器在本组件内部——让调用方把 ref 传进来即可共享。
+   */
+  containerRef?: MutableRefObject<HTMLDivElement | null>;
 }
 
 export function PreviewPane({
   markdown,
   debounceMs = PREVIEW_DEBOUNCE_MS,
   onNotice,
+  onHeadings,
+  containerRef: externalContainerRef,
 }: PreviewPaneProps) {
   // 防抖在这里而不是在调用方：调用方用 `key={文件路径}` 复用本组件，
   // 于是切换文件会重新挂载、立刻显示新文件内容（防抖 hook 的首帧不延迟），
   // 而"边打字边重算"被节流。两者各自的期望行为都满足。
   const settled = useDebouncedValue(markdown, debounceMs);
   const html = useMemo(() => renderMarkdown(settled), [settled]);
-  const containerRef = useRef<HTMLDivElement>(null);
+  const internalRef = useRef<HTMLDivElement>(null);
+  const containerRef = externalContainerRef ?? internalRef;
 
   const handleClick = useCallback(
     async (event: MouseEvent<HTMLDivElement>): Promise<void> => {
@@ -70,8 +94,26 @@ export function PreviewPane({
 
       onNotice?.(`暂不支持打开该链接：${href}`);
     },
-    [onNotice],
+    [onNotice, containerRef],
   );
+
+  // 大纲数据源（R-22）：直接从渲染结果里取标题，保证 id 与 DOM 完全一致——
+  // 若在源码上自行推 id，得复刻 rehype-slug 的命名规则，CJK/标点的边角很容易对不上。
+  useEffect(() => {
+    const container = containerRef.current;
+    if (container === null) {
+      onHeadings?.([]);
+      return;
+    }
+    const nodes = Array.from(container.querySelectorAll("h1, h2, h3, h4, h5, h6"));
+    onHeadings?.(
+      nodes.map((node) => ({
+        id: node.id,
+        text: node.textContent ?? "",
+        level: Number(node.tagName.slice(1)),
+      })),
+    );
+  }, [html, containerRef, onHeadings]);
 
   return (
     <div

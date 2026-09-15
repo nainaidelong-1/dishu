@@ -7,9 +7,10 @@
 
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { useState } from "react";
 
 import type { OpenFileState } from "../workspace/useWorkspace";
-import { EditorPane, isMarkdownPath } from "./EditorPane";
+import { EditorPane, isMarkdownPath, type EditorPaneProps, type ViewMode } from "./EditorPane";
 
 // 编辑器内核在 jsdom 里跑不起来（缺 ResizeObserver），而本文件验证的是
 // 视图模式 / 脏标记 / 冲突处理这些**上层逻辑**——用同接口的替身替代即可。
@@ -27,7 +28,22 @@ function file(path: string, text = "# 标题\n\n正文\n"): OpenFileState {
   };
 }
 
-function renderPane(overrides: Partial<Parameters<typeof EditorPane>[0]> = {}) {
+/**
+ * 视图模式受控于调用方（与 App 一致），测试里用一个持态壳来模拟：
+ * 点击 view-* 按钮后壳更新 mode，再断言渲染结果。
+ */
+function EditorPaneHarness(
+  props: Omit<EditorPaneProps, "mode" | "onModeChange"> & { initialMode?: ViewMode },
+) {
+  const [mode, setMode] = useState<ViewMode>(props.initialMode ?? "split");
+  return <EditorPane {...props} mode={mode} onModeChange={setMode} />;
+}
+
+function renderPane(
+  overrides: Partial<Omit<EditorPaneProps, "mode" | "onModeChange">> & {
+    initialMode?: ViewMode;
+  } = {},
+) {
   const handlers = {
     onChange: vi.fn(),
     onSave: vi.fn(),
@@ -37,7 +53,7 @@ function renderPane(overrides: Partial<Parameters<typeof EditorPane>[0]> = {}) {
     onNotice: vi.fn(),
   };
   const view = render(
-    <EditorPane
+    <EditorPaneHarness
       file={file("README.md")}
       isDirty={false}
       externallyChanged={false}

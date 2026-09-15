@@ -10,10 +10,10 @@
  * 仍在本组件与状态机里——这也是当初坚持先把主链路跑通的价值所在。
  */
 
-import { useEffect, useState } from "react";
+import { useEffect, type MutableRefObject } from "react";
 
 import type { OpenFileState } from "../workspace/useWorkspace";
-import { PreviewPane } from "./PreviewPane";
+import { PreviewPane, type HeadingInfo } from "./PreviewPane";
 import { SourceEditor } from "./SourceEditor";
 
 export type ViewMode = "source" | "split" | "preview";
@@ -32,6 +32,9 @@ export interface EditorPaneProps {
   /** 磁盘上的内容已被外部修改（R-12） */
   externallyChanged: boolean;
   busy: boolean;
+  /** 视图模式受控于调用方（App）：大纲点击等交互需要跨组件切换视图 */
+  mode: ViewMode;
+  onModeChange(mode: ViewMode): void;
   onChange(text: string): void;
   onSave(): void;
   onReload(): void;
@@ -39,6 +42,10 @@ export interface EditorPaneProps {
   onCaretChange(position: { line: number; column: number }): void;
   /** 预览区里链接相关的中性反馈 */
   onNotice?(message: string): void;
+  /** 预览容器的引用：侧栏大纲点击时要滚动预览（R-22） */
+  previewRef?: MutableRefObject<HTMLDivElement | null>;
+  /** 预览渲染完成后回调标题列表（R-22 大纲的数据源） */
+  onHeadings?(headings: HeadingInfo[]): void;
 }
 
 export function EditorPane({
@@ -46,25 +53,21 @@ export function EditorPane({
   isDirty,
   externallyChanged,
   busy,
+  mode,
+  onModeChange,
   onChange,
   onSave,
   onReload,
   onOverwrite,
   onCaretChange,
   onNotice,
+  previewRef,
+  onHeadings,
 }: EditorPaneProps) {
-  const [mode, setMode] = useState<ViewMode>("split");
-
   // 切换文件时把光标位置复位到开头，避免沿用上一个文档的位置
   useEffect(() => {
     onCaretChange({ line: 1, column: 1 });
   }, [file?.path, onCaretChange]);
-
-  // 换文件时复位视图模式：非 Markdown 直接给源码视图
-  useEffect(() => {
-    if (file === null) return;
-    setMode(isMarkdownPath(file.path) ? "split" : "source");
-  }, [file?.path]);
 
   if (!file) {
     return (
@@ -117,7 +120,7 @@ export function EditorPane({
               type="button"
               className={`segmented-item${mode === value ? " is-active" : ""}`}
               aria-pressed={mode === value}
-              onClick={() => setMode(value)}
+              onClick={() => onModeChange(value)}
               disabled={!markdown && value !== "source"}
               title={!markdown && value !== "source" ? "只有 Markdown 文件有渲染预览" : undefined}
               data-testid={`view-${value}`}
@@ -179,6 +182,8 @@ export function EditorPane({
           <PreviewPane
             key={file.path}
             markdown={file.text}
+            containerRef={previewRef}
+            onHeadings={onHeadings}
             onNotice={onNotice}
           />
         )}
