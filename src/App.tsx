@@ -13,12 +13,19 @@ import { FileTree } from "./components/FileTree";
 import { StatusBar } from "./components/StatusBar";
 import { createEnvironment } from "./storage/environment";
 import type { CaretPosition } from "./workspace/caret";
+import { createConfirmDiscard } from "./workspace/confirmDiscard";
+import { useCloseGuard } from "./workspace/useCloseGuard";
 import { useWorkspace } from "./workspace/useWorkspace";
 
 function App() {
   const environment = useMemo(() => createEnvironment(), []);
-  const workspace = useWorkspace(environment);
+  const confirmDiscard = useMemo(() => createConfirmDiscard(environment.kind), [environment.kind]);
+  const workspace = useWorkspace(environment, { confirmDiscard });
   const [caret, setCaret] = useState<CaretPosition>({ line: 1, column: 1 });
+
+  // R-11：脏着关窗口要拦一下。浏览器预览形态走 beforeunload（尽力而为），
+  // Tauri 形态用原生对话框，确认后才真正关窗。
+  useCloseGuard(workspace.isDirty, environment.kind, confirmDiscard);
 
   // Ctrl+S / Cmd+S 保存。只注册一次监听，用 ref 取到最新的 save，避免每次渲染都重绑。
   const saveRef = useRef(workspace.save);
@@ -77,7 +84,7 @@ function App() {
             <button
               type="button"
               className="btn btn-ghost"
-              onClick={workspace.closeWorkspace}
+              onClick={() => void workspace.closeWorkspace()}
               data-testid="close-workspace"
             >
               关闭

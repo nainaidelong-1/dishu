@@ -8,7 +8,7 @@
  */
 
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { SAMPLE_WORKSPACE, type WorkspaceEnvironment } from "../storage/environment";
 import { MemoryStorageProvider } from "../storage/memory";
@@ -26,9 +26,12 @@ function createTestEnvironment(initial: Record<string, string>) {
   return { provider, environment };
 }
 
-async function setup(initial: Record<string, string> = SAMPLE_WORKSPACE) {
+async function setup(
+  initial: Record<string, string> = SAMPLE_WORKSPACE,
+  options?: { confirmDiscard?: () => Promise<boolean> },
+) {
   const { provider, environment } = createTestEnvironment(initial);
-  const view = renderHook(() => useWorkspace(environment));
+  const view = renderHook(() => useWorkspace(environment, options));
 
   await act(async () => {
     await view.result.current.openWorkspace();
@@ -37,6 +40,18 @@ async function setup(initial: Record<string, string> = SAMPLE_WORKSPACE) {
   await act(async () => {});
 
   return { provider, environment, ...view };
+}
+
+/** 打开一个文件并把它改脏 */
+async function makeDirty(view: {
+  result: { current: ReturnType<typeof useWorkspace> };
+  rerender?: never;
+}): Promise<void> {
+  await act(async () => {
+    await view.result.current.openFile("README.md");
+  });
+  act(() => view.result.current.setText("# 改过的内容\n"));
+  expect(view.result.current.isDirty).toBe(true);
 }
 
 describe("打开工作区与文件树", () => {
@@ -104,7 +119,10 @@ describe("打开工作区与文件树", () => {
       await result.current.openFile("README.md");
     });
 
-    act(() => result.current.closeWorkspace());
+    // closeWorkspace 现在是异步的（R-11 的确认可能要走对话框），必须等它完成
+    await act(async () => {
+      await result.current.closeWorkspace();
+    });
 
     expect(result.current.workspace).toBeNull();
     expect(result.current.file).toBeNull();
@@ -263,5 +281,91 @@ describe("外部改动冲突（R-12）", () => {
     expect(result.current.externallyChanged).toBe(false);
     expect(result.current.isDirty).toBe(false);
     expect(result.current.error).toBeNull();
+  });
+});
+
+describe("离开保护（R-11）", () => {
+  it("没有未保存改动时，换文件不打扰用户", async () => {
+    const confirmDiscard = vi.fn(async () => true);
+    const { result } = await setup(SAMPLE_WORKSPACE, { confirmDiscard });
+
+    await act(async () => {
+      await result.current.openFile("README.md");
+    });
+
+    expect(confirmDiscard).not.toHaveBeenCalled();
+    expect(result.current.file?.path).toBe("README.md");
+  });
+
+  it("脏状态下换文件：用户拒绝则留在原地，改动不丢", async () => {
+    const confirmDiscard = vi.fn(async () => false);
+    const { result } = await setup(SAMPLE_WORKSPACE, { confirmDiscard });
+    await makeDirty({ result });
+
+    await act(async () => {
+      await result.current.openFile("docs/guide.md");
+    });
+
+    expect(confirmDiscard).toHaveBeenCalledTimes(1);
+    expect(result.current.file?.path).toBe("README.md");
+    expect(result.current.file?.text).toBe("# 改过的内容\n");
+    expect(result.current.isDirty).toBe(true);
+    expect(result.current.status).toBe("已保留未保存的改动");
+  });
+
+  it("脏状态下换文件：用户确认则丢弃并打开新文件", async () => {
+    const confirmDiscard = vi.fn(async () => true);
+    const { result } = await setup(SAMPLE_WORKSPACE, { confirmDiscard });
+    await makeDirty({ result });
+
+    await act(async () => {
+      await result.current.openFile("docs/guide.md");
+    });
+
+    expect(result.current.file?.path).toBe("docs/guide.md");
+    expect(result.current.isDirty).toBe(false);
+  });
+
+  it("脏状态下关闭工作区：用户拒绝则一切保持原样", async () => {
+    const confirmDiscard = vi.fn(async () => false);
+    const { result } = await setup(SAMPLE_WORKSPACE, { confirmDiscard });
+    await makeDirty({ result });
+
+    await act(async () => {
+      await result.current.closeWorkspace();
+    });
+
+    expect(confirmDiscard).toHaveBeenCalledTimes(1);
+    expect(result.current.workspace).not.toBeNull();
+    expect(result.current.file?.path).toBe("README.md");
+  });
+
+  it("脏状态下重开工作区也会被拦截", async () => {
+    const confirmDiscard = vi.fn(async () => false);
+    const { result } = await setup(SAMPLE_WORKSPACE, { confirmDiscard });
+    await makeDirty({ result });
+
+    await act(async () => {
+      await result.current.openWorkspace();
+    });
+
+    expect(confirmDiscard).toHaveBeenCalledTimes(1);
+    expect(result.current.workspace).not.toBeNull();
+  });
+
+  it("脏状态下打开同一个文件不拦截（它本来就是要重新读盘）", async () => {
+    const confirmDiscard = vi.fn(async () => false);
+    const { provider, result } = await setup(SAMPLE_WORKSPACE, { confirmDiscard });
+    await makeDirty({ result });
+
+    await act(async () => {
+      await result.current.openFile("README.md");
+    });
+
+    expect(confirmDiscard).not.toHaveBeenCalled();
+    // 重新读盘后回到磁盘版本
+    expect(result.current.isDirty).toBe(false);
+    expect(result.current.file?.text).toBe(SAMPLE_WORKSPACE["README.md"]);
+    void provider;
   });
 });

@@ -22,6 +22,7 @@ import {
   type Unwatch,
   type WorkspaceInfo,
 } from "../storage/types";
+import { DISCARD_MESSAGE, type ConfirmDiscard } from "./confirmDiscard";
 
 /** 工作区根目录在工作区相对路径里的表示 */
 const ROOT: RelPath = "";
@@ -56,7 +57,7 @@ export interface WorkspaceController {
   isExpanded(path: RelPath): boolean;
 
   openWorkspace(): Promise<void>;
-  closeWorkspace(): void;
+  closeWorkspace(): Promise<void>;
   toggleDirectory(path: RelPath): Promise<void>;
   openFile(path: RelPath): Promise<void>;
   setText(text: string): void;
@@ -71,13 +72,25 @@ export interface WorkspaceController {
   notice(message: string): void;
 }
 
+export interface WorkspaceOptions {
+  /**
+   * 有未保存改动时的确认入口（R-11 离开保护）。
+   * 返回 true 表示"丢弃改动，继续"；false 表示"留在原地"。
+   * 缺省用 `window.confirm`；Tauri 形态由 App 传原生 `ask()`。
+   */
+  confirmDiscard?: ConfirmDiscard;
+}
+
 function messageOf(error: unknown): string {
   if (error instanceof StorageError) return error.message;
   if (error instanceof Error) return error.message;
   return String(error);
 }
 
-export function useWorkspace(environment: WorkspaceEnvironment): WorkspaceController {
+export function useWorkspace(
+  environment: WorkspaceEnvironment,
+  options: WorkspaceOptions = {},
+): WorkspaceController {
   const provider: StorageProvider = useMemo(
     () => environment.createProvider(),
     [environment],
@@ -92,6 +105,19 @@ export function useWorkspace(environment: WorkspaceEnvironment): WorkspaceContro
   const [status, setStatus] = useState("尚未打开工作区");
   const [busy, setBusy] = useState(false);
   const [onlyMarkdown, setOnlyMarkdown] = useState(true);
+
+  // R-11：有未保存改动时，所有"会丢弃当前编辑"的路径都要先过这一关。
+  // 回调用 ref 取最新值，避免下游 useCallback 频繁重建。
+  const confirmDiscardRef = useRef<ConfirmDiscard>(
+    options.confirmDiscard ?? (async () => window.confirm(DISCARD_MESSAGE)),
+  );
+  confirmDiscardRef.current = options.confirmDiscard ?? confirmDiscardRef.current;
+
+  const guardDiscard = useCallback(async (): Promise<boolean> => {
+    const current = fileRef.current;
+    if (current === null || current.text === current.baselineText) return true;
+    return confirmDiscardRef.current();
+  }, []);
 
   // 事件回调与异步流程需要读到"最新"的打开文件，用 ref 规避闭包捕获旧值
   const fileRef = useRef<OpenFileState | null>(null);
@@ -174,6 +200,11 @@ export function useWorkspace(environment: WorkspaceEnvironment): WorkspaceContro
   }, [workspace, provider, refreshVisibleDirectories, evaluateExternalChange]);
 
   const openWorkspace = useCallback(async (): Promise<void> => {
+    if (!(await guardDiscard())) {
+      setStatus("已保留未保存的改动");
+      return;
+    }
+
     setBusy(true);
     try {
       const picked = await environment.pickDirectory();
@@ -196,9 +227,13 @@ export function useWorkspace(environment: WorkspaceEnvironment): WorkspaceContro
     } finally {
       setBusy(false);
     }
-  }, [environment, provider, loadDirectory]);
+  }, [environment, provider, loadDirectory, guardDiscard]);
 
-  const closeWorkspace = useCallback((): void => {
+  const closeWorkspace = useCallback(async (): Promise<void> => {
+    if (!(await guardDiscard())) {
+      setStatus("已保留未保存的改动");
+      return;
+    }
     setWorkspace(null);
     setEntries({});
     setExpanded([]);
@@ -206,7 +241,7 @@ export function useWorkspace(environment: WorkspaceEnvironment): WorkspaceContro
     setExternallyChanged(false);
     setError(null);
     setStatus("尚未打开工作区");
-  }, []);
+  }, [guardDiscard]);
 
   const toggleDirectory = useCallback(
     async (path: RelPath): Promise<void> => {
@@ -226,6 +261,19 @@ export function useWorkspace(environment: WorkspaceEnvironment): WorkspaceContro
 
   const openFile = useCallback(
     async (path: RelPath): Promise<void> => {
+      // R-11：换文件会丢弃当前编辑，脏状态下先确认。
+      // 同一路径的重开（如刷新目录后点同一个文件）不拦——它本来就是要重新读盘。
+      const current = fileRef.current;
+      if (
+        current !== null &&
+        current.path !== path &&
+        current.text !== current.baselineText &&
+        !(await confirmDiscardRef.current())
+      ) {
+        setStatus("已保留未保存的改动");
+        return;
+      }
+
       try {
         const content = await provider.readFile(path);
         setFile({

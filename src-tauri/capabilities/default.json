@@ -1,11 +1,13 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "主窗口的权限集：核心能力、打开外部链接、选择本地目录作为工作区",
+  "description": "主窗口的权限集：核心能力、打开外部链接、选择本地目录作为工作区、未保存改动时的确认对话框",
   "windows": ["main"],
   "permissions": [
     "core:default",
+    "core:window:allow-destroy",
     "opener:default",
-    "dialog:default"
+    "dialog:default",
+    "dialog:allow-ask"
   ]
 }
