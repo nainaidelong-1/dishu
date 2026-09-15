@@ -6,7 +6,8 @@
 - 技术栈：**Tauri 2 + React + TypeScript + Vite**（编辑器内核将采用 CodeMirror 6）
 - 需求基线：**[`docs/requirements.md`](docs/requirements.md)**（当前 v0.6）
 - 决策轨迹与实现记录：**[`docs/spec.md`](docs/spec.md)**（活文档，与代码改动同步更新）
-- 当前状态：**存储层两端（TS 契约 + Rust 实现）已就位，但尚未接线；界面仍是脚手架示例**
+- 当前状态：**已完成 P0 主链路**（打开工作区 → 文件树 → 打开文件 → 编辑 → 保存 → 冲突保护），
+  编辑区暂用 `<textarea>`，CodeMirror 6 待接入
 
 > 需求文档是唯一的需求来源。所有开发改动须遵守根目录 [`AGENTS.md`](AGENTS.md) 的两条硬规则：
 > 每次改动建对应 commit；每次改动配套测试，交付前测试与验证全部通过。
@@ -96,13 +97,27 @@ npm run verify      # typecheck + 前端单元测试 + Rust 测试，交付前�
 | 类型 | 工具 | 用例数 | 结果 |
 |---|---|---|---|
 | 类型检查 | tsc | — | 通过 |
-| 前端单元测试 | Vitest + jsdom + Testing Library | **67** | 全绿 |
+| 前端单元测试 | Vitest + jsdom + Testing Library | **115** | 全绿 |
 | Rust 单元测试 | cargo test --lib | **47** | 全绿，零警告 |
-| 端到端 | Playwright（本机 Edge，无头） | 1 | 通过 |
+| 端到端 | Playwright（本机 Edge，无头） | **6** | 通过 |
 
-前端 67 例中，有 **13 例是文档一致性检查**（`src/docs.test.ts`）：它会验证文档自称的版本号与变更记录对应、
+前端 115 例中，有 **13 例是文档一致性检查**（`src/docs.test.ts`）：它会验证文档自称的版本号与变更记录对应、
 需求编号无缺号、`spec.md` 的决策编号连续、**第 7 节的缺口披露未被删除**，以及 README 列出了测试命令。
 换句话说，本文档与 `docs/` 下的两份文档不是"写完就算"，而是有测试盯着的。
+
+端到端包含完整主链路：编辑 → 保存 → 换文件再回来，内容确为保存后的版本。
+
+### 浏览器预览模式
+
+界面在**检测不到 Tauri 运行时时**会自动落到"浏览器预览模式"，用内存实现驱动同一套界面逻辑，
+并在顶栏显式标注"数据仅存于内存"。这不是为了发布，而是为了让主链路能在真实浏览器里被自动化测试覆盖
+（真正的外壳级端到端需要 `tauri-driver`，属 P1）。
+
+因此直接 `npm run dev` 在浏览器里打开也能操作，但**不会碰任何真实文件**。
+
+> ⚠️ 目前**尚未在 Tauri 外壳里运行过一次**（`npm run tauri dev` 从未执行）。
+> 也就是说：真实文件系统那条链路（界面 → 适配器 → invoke → Rust command → 磁盘）还没被运行时验证过。
+> 详见 [`docs/spec.md`](docs/spec.md) 第 7 节。
 
 **几个刻意的取舍**
 
@@ -145,18 +160,28 @@ e2e/*.spec.ts         # 端到端测试
 ├── playwright.config.ts   # 端到端测试配置
 ├── tsconfig.json
 ├── e2e/                   # 端到端测试
-│   └── smoke.spec.ts
+│   ├── smoke.spec.ts      # 外壳加载与控制台报错
+│   └── main-chain.spec.ts # 主链路：打开 → 展开 → 打开文件 → 编辑 → 保存
 ├── src/                   # 前端源码（React）
 │   ├── main.tsx
-│   ├── App.tsx
+│   ├── App.tsx            # 应用外壳：装配环境与状态、组合三个区块
 │   ├── App.test.tsx
 │   ├── App.css
-│   ├── test/setup.ts      # 测试环境初始化
+│   ├── components/
+│   │   ├── FileTree.tsx   # 文件树（受控组件）
+│   │   ├── EditorPane.tsx # 编辑区：脏标记、编码/行尾提示、冲突处理
+│   │   └── StatusBar.tsx  # 状态栏
+│   ├── workspace/
+│   │   ├── useWorkspace.ts# 工作区状态机（打开 / 编辑 / 保存 / 冲突）
+│   │   └── caret.ts       # 光标行列与字数（纯函数）
+│   ├── test/setup.ts      # 测试环境初始化（jest-dom + 手动 cleanup）
 │   └── storage/           # 存储契约层
 │       ├── types.ts       # StorageProvider 接口、类型与错误
 │       ├── paths.ts       # 路径规范化与工作区边界校验
 │       ├── text.ts        # 行尾风格处理
-│       └── memory.ts      # 内存实现（测试替身 / 开发桩）
+│       ├── memory.ts      # 内存实现（测试替身 / 浏览器预览）
+│       ├── tauri.ts       # Tauri 适配器：command 包装 + 错误还原
+│       └── environment.ts # 运行环境探测与装配
 └── src-tauri/             # Rust 原生层
     ├── Cargo.toml
     ├── tauri.conf.json    # 应用配置（标识符、窗口、构建钩子）
@@ -187,18 +212,24 @@ e2e/*.spec.ts         # 端到端测试
 - [x] Tauri 2 脚手架（React + TS + Vite）合并进仓库根
 - [x] 前端构建通过（tsc 无类型错误 + vite build）
 - [x] Rust 侧编译通过（`cargo build`，Tauri 2.11.5，产出 `mdreader.exe`）
-- [x] **测试基线**：前端 67 例 + Rust 47 例单元测试 + 1 例端到端，全部通过
+- [x] **测试基线**：前端 115 例 + Rust 47 例单元测试 + 6 例端到端，全部通过
 - [x] **文档一致性检查**纳入测试（`src/docs.test.ts`），保证文档不脱节、缺口披露不被删
 - [x] **StorageProvider 契约层（前端）**：接口、错误分类、路径边界、内存实现
 - [x] **StorageProvider 实现（Rust）**：路径边界（含符号链接防护）、编码与行尾保持、
       原子写入、回收站删除、外部改动冲突检测、文件监听
+- [x] **接线**：`storage/tauri.ts` 适配器（command 包装 + 错误还原 + 监听器引用计数）与
+      `storage/environment.ts` 运行环境装配
+- [x] **P0 主链路**：打开工作区 → 文件树（展开、只看 .md）→ 打开文件 → 编辑 → `Ctrl+S` 保存
+      → 冲突保护（加载磁盘版本 / 以我为准）；状态栏含路径、光标、字数、保存状态
 
 **待办（P0）**
-- [ ] **把两端接起来**：新增 `src/storage/tauri.ts` 适配器（invoke + 错误还原），这是当前第一优先
-- [ ] 尚**未实际启动过应用窗口**（`npm run tauri dev`）——编译链路已验证，但窗口运行时表现待确认
-- [ ] CodeMirror 6 编辑器接入 + 分屏预览（`remark/rehype` + `rehype-sanitize`）
-- [ ] 文件树、TOC、文档内查找、主题与排版、状态栏
-- [ ] 主链路的端到端测试（打开文件夹 → 编辑 → 保存）——待适配器与 UI 就位后补
+- [ ] **在 Tauri 外壳里跑一次**（`npm run tauri dev`）——真实文件系统那条链路尚未运行时验证，
+      这是当前第一优先，详见 `docs/spec.md` 第 7 节
+- [ ] CodeMirror 6 接入（替换现在的 `<textarea>`）+ 分屏预览（`remark/rehype` + `rehype-sanitize`）
+- [ ] R-11 的离开保护：切换文件与关闭窗口时拦截未保存改动
+- [ ] 文件操作界面入口（新建 / 重命名 / 删除，后端已就绪）
+- [ ] TOC、文档内查找（`Ctrl+F` / `Ctrl+P`）、主题切换入口与排版调节
+- [ ] 设置持久化（上次工作区、主题、字号）
 
 > 完整缺口清单见 [`docs/spec.md`](docs/spec.md) 第 7 节。
 
