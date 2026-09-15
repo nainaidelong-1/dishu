@@ -10,22 +10,43 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import "./App.css";
 import { EditorPane } from "./components/EditorPane";
 import { FileTree } from "./components/FileTree";
+import { SettingsPopover } from "./components/SettingsPopover";
 import { StatusBar } from "./components/StatusBar";
 import { createEnvironment } from "./storage/environment";
 import type { CaretPosition } from "./workspace/caret";
 import { createConfirmDiscard } from "./workspace/confirmDiscard";
 import { useCloseGuard } from "./workspace/useCloseGuard";
 import { useWorkspace } from "./workspace/useWorkspace";
+import { useSettings } from "./settings/useSettings";
 
 function App() {
   const environment = useMemo(() => createEnvironment(), []);
   const confirmDiscard = useMemo(() => createConfirmDiscard(environment.kind), [environment.kind]);
   const workspace = useWorkspace(environment, { confirmDiscard });
+  const { settings, update: updateSettings } = useSettings();
   const [caret, setCaret] = useState<CaretPosition>({ line: 1, column: 1 });
+  const [settingsOpen, setSettingsOpen] = useState(false);
 
   // R-11：脏着关窗口要拦一下。浏览器预览形态走 beforeunload（尽力而为），
   // Tauri 形态用原生对话框，确认后才真正关窗。
   useCloseGuard(workspace.isDirty, environment.kind, confirmDiscard);
+
+  // R-02：启动时恢复上次的工作区。只在 Tauri 形态做——
+  // 浏览器形态的工作区是内存示例，恢复它没有意义。
+  const resumedRef = useRef(false);
+  useEffect(() => {
+    if (environment.kind !== "tauri" || resumedRef.current) return;
+    resumedRef.current = true;
+    if (settings.lastWorkspaceRoot) void workspace.openWorkspace(settings.lastWorkspaceRoot);
+    // 只在首帧恢复一次；依赖刻意留空
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // 记住当前工作区（R-02）：下次启动直接回到这里
+  const workspaceRoot = workspace.workspace?.root ?? null;
+  useEffect(() => {
+    if (workspaceRoot !== null) updateSettings({ lastWorkspaceRoot: workspaceRoot });
+  }, [workspaceRoot, updateSettings]);
 
   // Ctrl+S / Cmd+S 保存。只注册一次监听，用 ref 取到最新的 save，避免每次渲染都重绑。
   const saveRef = useRef(workspace.save);
@@ -59,6 +80,26 @@ function App() {
         ) : null}
 
         <span className="app-spacer" />
+
+        <div className="settings-anchor">
+          <button
+            type="button"
+            className="btn btn-ghost"
+            onClick={() => setSettingsOpen((open) => !open)}
+            aria-expanded={settingsOpen}
+            aria-haspopup="dialog"
+            data-testid="open-settings"
+          >
+            设置
+          </button>
+          {settingsOpen ? (
+            <SettingsPopover
+              settings={settings}
+              onChange={updateSettings}
+              onClose={() => setSettingsOpen(false)}
+            />
+          ) : null}
+        </div>
 
         <button
           type="button"

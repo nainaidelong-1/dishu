@@ -1,7 +1,7 @@
 import "@testing-library/jest-dom/vitest";
 
 import { cleanup } from "@testing-library/react";
-import { afterEach } from "vitest";
+import { afterEach, vi } from "vitest";
 
 /**
  * 每个用例后清理已渲染的 DOM。
@@ -12,4 +12,36 @@ import { afterEach } from "vitest";
  */
 afterEach(() => {
   cleanup();
+});
+
+/**
+ * jsdom 没有实现 matchMedia，而主题逻辑（R-26 跟随系统）依赖它。
+ * 这里给一个默认实现（始终返回"浅色"），个别需要控制系统主题的用例
+ * 可以在文件内用 `vi.stubGlobal("matchMedia", …)` 覆盖。
+ */
+if (typeof window.matchMedia !== "function") {
+  window.matchMedia = ((query: string) => ({
+    matches: false,
+    media: query,
+    onchange: null,
+    addListener: (): void => {},
+    removeListener: (): void => {},
+    addEventListener: (): void => {},
+    removeEventListener: (): void => {},
+    dispatchEvent: (): boolean => false,
+  })) as unknown as typeof window.matchMedia;
+}
+
+/** 与 matchMedia 同理：CodeMirror 的测量逻辑依赖 ResizeObserver（见 SourceEditor.test.tsx） */
+if (typeof globalThis.ResizeObserver !== "function") {
+  globalThis.ResizeObserver = class {
+    observe(): void {}
+    unobserve(): void {}
+    disconnect(): void {}
+  } as unknown as typeof ResizeObserver;
+}
+
+// 让 vi.restoreAllMocks() 一类调用可用（个别用例会 mock localStorage 等浏览器 API）
+afterEach(() => {
+  vi.restoreAllMocks();
 });

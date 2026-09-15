@@ -1,0 +1,98 @@
+/**
+ * 设置读写测试（R-02 / R-26 / R-27 的持久化部分）。
+ *
+ * 重点不是"能存能取"，而是**读取必须经得起脏数据**：
+ * localStorage 里的内容可能来自旧版本、被手改、或被清了一半，
+ * 直接信任是常见的事故来源。这里逐字段校验、非法回落默认值。
+ */
+
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import {
+  DEFAULT_SETTINGS,
+  READING_MEASURE_RANGE,
+  READING_SIZE_RANGE,
+  loadSettings,
+  parseSettings,
+  saveSettings,
+} from "./settings";
+
+describe("parseSettings", () => {
+  it("合法数据原样通过", () => {
+    const settings = parseSettings({
+      theme: "dark",
+      readingSize: 18,
+      readingMeasure: 80,
+      lastWorkspaceRoot: "D:\\docs",
+    });
+    expect(settings).toEqual({
+      theme: "dark",
+      readingSize: 18,
+      readingMeasure: 80,
+      lastWorkspaceRoot: "D:\\docs",
+    });
+  });
+
+  it("未知主题回落跟随系统", () => {
+    expect(parseSettings({ theme: "高对比度" }).theme).toBe("system");
+    expect(parseSettings({ theme: 123 }).theme).toBe("system");
+    expect(parseSettings({}).theme).toBe("system");
+  });
+
+  it("字号越界被夹回范围内，而不是照单全收", () => {
+    expect(parseSettings({ readingSize: 999 }).readingSize).toBe(READING_SIZE_RANGE.max);
+    expect(parseSettings({ readingSize: 1 }).readingSize).toBe(READING_SIZE_RANGE.min);
+    expect(parseSettings({ readingSize: 17.7 }).readingSize).toBe(18);
+    expect(parseSettings({ readingSize: "abc" }).readingSize).toBe(DEFAULT_SETTINGS.readingSize);
+  });
+
+  it("阅读宽度越界被夹回范围内", () => {
+    expect(parseSettings({ readingMeasure: 200 }).readingMeasure).toBe(READING_MEASURE_RANGE.max);
+    expect(parseSettings({ readingMeasure: 10 }).readingMeasure).toBe(READING_MEASURE_RANGE.min);
+    expect(parseSettings({ readingMeasure: null }).readingMeasure).toBe(
+      DEFAULT_SETTINGS.readingMeasure,
+    );
+  });
+
+  it("lastWorkspaceRoot 只接受非空字符串", () => {
+    expect(parseSettings({ lastWorkspaceRoot: "D:\\docs" }).lastWorkspaceRoot).toBe("D:\\docs");
+    expect(parseSettings({ lastWorkspaceRoot: "" }).lastWorkspaceRoot).toBeNull();
+    expect(parseSettings({ lastWorkspaceRoot: 42 }).lastWorkspaceRoot).toBeNull();
+    expect(parseSettings({}).lastWorkspaceRoot).toBeNull();
+  });
+
+  it("null / 非对象输入返回默认值", () => {
+    expect(parseSettings(null)).toEqual(DEFAULT_SETTINGS);
+    expect(parseSettings("垃圾数据")).toEqual(DEFAULT_SETTINGS);
+    expect(parseSettings(undefined)).toEqual(DEFAULT_SETTINGS);
+  });
+});
+
+describe("loadSettings / saveSettings", () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    vi.restoreAllMocks();
+  });
+
+  it("存取一致", () => {
+    saveSettings({ ...DEFAULT_SETTINGS, theme: "dark", readingSize: 19 });
+    expect(loadSettings().theme).toBe("dark");
+    expect(loadSettings().readingSize).toBe(19);
+  });
+
+  it("没有存储时返回默认值", () => {
+    expect(loadSettings()).toEqual(DEFAULT_SETTINGS);
+  });
+
+  it("存储内容损坏时回落默认值，而不是抛错阻塞启动", () => {
+    window.localStorage.setItem("mdreader.settings.v1", "{这不是JSON");
+    expect(loadSettings()).toEqual(DEFAULT_SETTINGS);
+  });
+
+  it("写入失败（如隐私模式）静默放弃，不抛错", () => {
+    vi.spyOn(window.localStorage, "setItem").mockImplementation(() => {
+      throw new Error("QuotaExceededError");
+    });
+    expect(() => saveSettings(DEFAULT_SETTINGS)).not.toThrow();
+  });
+});

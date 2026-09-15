@@ -1,0 +1,97 @@
+/**
+ * 设置（R-02 上次工作区 / R-26 主题 / R-27 排版）。
+ *
+ * 存储选 localStorage：WebView2 的 localStorage 按 WebView2 用户数据目录持久化，
+ * 浏览器预览形态下也按源持久化——两种形态的行为一致，且不需要新增原生能力。
+ * 真正的"设置文件"（可导出、可同步）属后续需求，届时只需替换本模块的读写两处。
+ *
+ * **读取必须做校验**：localStorage 里的东西可能来自旧版本、被手改、或被清了一半，
+ * 直接 `JSON.parse` 后信任是常见的事故来源。这里逐字段校验，非法就回落默认值。
+ */
+
+export type ThemeMode = "system" | "light" | "dark";
+
+export interface Settings {
+  /** 跟随系统 / 亮色 / 暗色（R-26） */
+  theme: ThemeMode;
+  /** 预览正文字号，px（R-27） */
+  readingSize: number;
+  /** 预览阅读宽度，ch（R-27） */
+  readingMeasure: number;
+  /** 上次打开的工作区（R-02），null 表示没有记录 */
+  lastWorkspaceRoot: string | null;
+}
+
+export const SETTINGS_KEY = "mdreader.settings.v1";
+
+export const DEFAULT_SETTINGS: Settings = {
+  theme: "system",
+  readingSize: 16,
+  readingMeasure: 68,
+  lastWorkspaceRoot: null,
+};
+
+/** R-27 的可调范围；滑杆与校验共用这一份 */
+export const READING_SIZE_RANGE = { min: 14, max: 20 } as const;
+export const READING_MEASURE_RANGE = { min: 48, max: 88 } as const;
+
+const THEME_MODES: ThemeMode[] = ["system", "light", "dark"];
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value));
+}
+
+function toInt(value: unknown): number | null {
+  // null/undefined/"" 都会被 Number() 转成 0，必须显式排除，
+  // 否则"没存过"会被当成"存了 0"，再被夹到范围下限
+  if (value === null || value === undefined || value === "") return null;
+  const parsed = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(parsed) ? Math.round(parsed) : null;
+}
+
+/** 把任意来源的数据修整成合法的 Settings；不抛错，非法字段逐个回落默认值 */
+export function parseSettings(raw: unknown): Settings {
+  const source = typeof raw === "object" && raw !== null ? (raw as Record<string, unknown>) : {};
+
+  const theme = THEME_MODES.includes(source.theme as ThemeMode)
+    ? (source.theme as ThemeMode)
+    : DEFAULT_SETTINGS.theme;
+
+  const size = toInt(source.readingSize);
+  const measure = toInt(source.readingMeasure);
+
+  return {
+    theme,
+    readingSize:
+      size === null
+        ? DEFAULT_SETTINGS.readingSize
+        : clamp(size, READING_SIZE_RANGE.min, READING_SIZE_RANGE.max),
+    readingMeasure:
+      measure === null
+        ? DEFAULT_SETTINGS.readingMeasure
+        : clamp(measure, READING_MEASURE_RANGE.min, READING_MEASURE_RANGE.max),
+    lastWorkspaceRoot:
+      typeof source.lastWorkspaceRoot === "string" && source.lastWorkspaceRoot !== ""
+        ? source.lastWorkspaceRoot
+        : null,
+  };
+}
+
+export function loadSettings(): Settings {
+  try {
+    const raw = window.localStorage.getItem(SETTINGS_KEY);
+    if (raw === null) return { ...DEFAULT_SETTINGS };
+    return parseSettings(JSON.parse(raw));
+  } catch {
+    // 读不到 / 解析失败都不该阻塞启动
+    return { ...DEFAULT_SETTINGS };
+  }
+}
+
+export function saveSettings(settings: Settings): void {
+  try {
+    window.localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+  } catch {
+    // 隐私模式或存储被禁用时静默放弃：本次会话内设置仍然生效
+  }
+}

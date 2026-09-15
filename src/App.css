@@ -14,37 +14,40 @@
 /* ============ 设计变量 ============ */
 
 :root {
+  /* 颜色统一用 light-dark()：跟随系统由 color-scheme 决定，
+     手动主题由 .theme-light / .theme-dark 改 color-scheme 实现（R-26）。
+     这样颜色只写一份，不会出现"改了亮色忘了暗色"的分叉 */
   color-scheme: light dark;
 
   /* 灰阶：Apple 的正文黑是 #1d1d1f，次级文字 #6e6e73，标签 #86868b */
-  --bg-app: #f5f5f7;
-  --bg-solid: #ffffff;
-  --bg-translucent: rgba(255, 255, 255, 0.72);
-  --bg-subtle: #f0f0f2;
-  --bg-hover: rgba(0, 0, 0, 0.04);
-  --bg-pressed: rgba(0, 0, 0, 0.07);
-  --bg-code: #f6f6f8;
+  --bg-app: light-dark(#f5f5f7, #1c1c1e);
+  --bg-solid: light-dark(#ffffff, #2c2c2e);
+  --bg-translucent: light-dark(rgba(255, 255, 255, 0.72), rgba(30, 30, 32, 0.72));
+  --bg-subtle: light-dark(#f0f0f2, #2c2c2e);
+  --bg-hover: light-dark(rgba(0, 0, 0, 0.04), rgba(255, 255, 255, 0.06));
+  --bg-pressed: light-dark(rgba(0, 0, 0, 0.07), rgba(255, 255, 255, 0.1));
+  --bg-code: light-dark(#f6f6f8, #242426);
 
-  --fg: #1d1d1f;
-  --fg-secondary: #6e6e73;
-  --fg-tertiary: #86868b;
-  --fg-on-accent: #ffffff;
+  --fg: light-dark(#1d1d1f, #f5f5f7);
+  --fg-secondary: light-dark(#6e6e73, #a1a1a6);
+  --fg-tertiary: light-dark(#86868b, #8e8e93);
+  --fg-on-accent: light-dark(#ffffff, #ffffff);
 
-  --separator: rgba(0, 0, 0, 0.08);
-  --separator-strong: rgba(0, 0, 0, 0.16);
+  --separator: light-dark(rgba(0, 0, 0, 0.08), rgba(255, 255, 255, 0.1));
+  --separator-strong: light-dark(rgba(0, 0, 0, 0.16), rgba(255, 255, 255, 0.2));
 
   /* 单一强调色（Apple 系统蓝），其余颜色只用于语义状态 */
-  --accent: #0071e3;
-  --accent-hover: #0077ed;
-  --accent-soft: rgba(0, 113, 227, 0.1);
-  --accent-ring: rgba(0, 113, 227, 0.35);
+  --accent: light-dark(#0071e3, #0a84ff);
+  --accent-hover: light-dark(#0077ed, #409cff);
+  --accent-soft: light-dark(rgba(0, 113, 227, 0.1), rgba(10, 132, 255, 0.16));
+  --accent-ring: light-dark(rgba(0, 113, 227, 0.35), rgba(10, 132, 255, 0.45));
 
-  --danger: #d70015;
-  --danger-soft: rgba(215, 0, 21, 0.08);
-  --warn-fg: #8a5300;
-  --warn-bg: #fff8e8;
-  --warn-border: rgba(255, 159, 10, 0.4);
-  --success: #1d804a;
+  --danger: light-dark(#d70015, #ff453a);
+  --danger-soft: light-dark(rgba(215, 0, 21, 0.08), rgba(255, 69, 58, 0.14));
+  --warn-fg: light-dark(#8a5300, #ffd60a);
+  --warn-bg: light-dark(#fff8e8, rgba(255, 214, 10, 0.12));
+  --warn-border: light-dark(rgba(255, 159, 10, 0.4), rgba(255, 214, 10, 0.3));
+  --success: light-dark(#1d804a, #32d74b);
 
   --radius-xs: 5px;
   --radius-sm: 7px;
@@ -52,7 +55,8 @@
   --radius-lg: 14px;
   --radius-full: 999px;
 
-  /* 阴影都很轻：层级主要靠留白和底色差，不靠投影 */
+  /* 阴影与明暗相关，但 light-dark() 只接受颜色，
+     所以阴影保留在文件末尾的按主题覆盖块里 */
   --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.04), 0 0 0 0.5px rgba(0, 0, 0, 0.05);
   --shadow-2: 0 6px 20px rgba(0, 0, 0, 0.08), 0 0 0 0.5px rgba(0, 0, 0, 0.06);
   --shadow-inset: inset 0 0.5px 0 rgba(255, 255, 255, 0.6);
@@ -85,7 +89,7 @@
   --leading: 1.5;
   --leading-read: 1.75;
 
-  /* 阅读宽度（R-27 将来直接改这个变量） */
+  /* 阅读排版（R-27：字号 / 阅读宽度可调，值由设置写入） */
   --reading-measure: 68ch;
   --reading-size: 16px;
 
@@ -97,42 +101,47 @@
   --docbar-h: 44px;
   --statusbar-h: 28px;
   --sidebar-w: 272px;
+
+  /* 源码编辑器（CodeMirror）专用：与预览区高亮共用一套色板 */
+  --cm-active-line: light-dark(rgba(0, 0, 0, 0.035), rgba(255, 255, 255, 0.05));
+  --cm-selection: light-dark(rgba(0, 113, 227, 0.16), rgba(10, 132, 255, 0.28));
+  --cm-search-match: light-dark(rgba(255, 159, 10, 0.32), rgba(255, 214, 10, 0.3));
+  --cm-search-match-selected: light-dark(rgba(255, 159, 10, 0.55), rgba(255, 214, 10, 0.55));
+  --cm-keyword: light-dark(#a1329b, #ff7ab2);
+  --cm-string: light-dark(#c0362c, #ff8170);
+  --cm-comment: light-dark(#8a8a8e, #7f8c98);
+  --cm-number: light-dark(#1c00cf, #d9c97c);
+  --cm-function: light-dark(#3e6f8f, #6bdfff);
+  --cm-type: light-dark(#4b21b0, #b281eb);
+  --cm-property: light-dark(#3f6e74, #78c2b3);
+
+  /* 预览区代码高亮：与编辑器同源 */
+  --hl-keyword: light-dark(#a1329b, #ff7ab2);
+  --hl-string: light-dark(#c0362c, #ff8170);
+  --hl-comment: light-dark(#8a8a8e, #7f8c98);
+  --hl-number: light-dark(#1c00cf, #d9c97c);
+  --hl-function: light-dark(#3e6f8f, #6bdfff);
+  --hl-type: light-dark(#4b21b0, #b281eb);
+  --hl-property: light-dark(#3f6e74, #78c2b3);
+  --hl-meta: light-dark(#643820, #d0a8ff);
+
+  /* Markdown 结构在源码视图里的着色 */
+  --cm-heading1: var(--fg);
+  --cm-heading2: var(--fg);
+  --cm-heading3: var(--fg);
+  --cm-heading4: var(--fg);
+  --cm-code: var(--accent);
+  --cm-quote: var(--fg-secondary);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg-app: #1c1c1e;
-    --bg-solid: #2c2c2e;
-    --bg-translucent: rgba(30, 30, 32, 0.72);
-    --bg-subtle: #2c2c2e;
-    --bg-hover: rgba(255, 255, 255, 0.06);
-    --bg-pressed: rgba(255, 255, 255, 0.1);
-    --bg-code: #242426;
+/* 手动主题（R-26）：只改 color-scheme，light-dark() 会自己跟着变。
+   JS 依据设置在 <html> 上挂这两个类之一；跟随系统时两个都不挂 */
+:root.theme-light {
+  color-scheme: light;
+}
 
-    --fg: #f5f5f7;
-    --fg-secondary: #a1a1a6;
-    --fg-tertiary: #8e8e93;
-    --fg-on-accent: #ffffff;
-
-    --separator: rgba(255, 255, 255, 0.1);
-    --separator-strong: rgba(255, 255, 255, 0.2);
-
-    --accent: #0a84ff;
-    --accent-hover: #409cff;
-    --accent-soft: rgba(10, 132, 255, 0.16);
-    --accent-ring: rgba(10, 132, 255, 0.45);
-
-    --danger: #ff453a;
-    --danger-soft: rgba(255, 69, 58, 0.14);
-    --warn-fg: #ffd60a;
-    --warn-bg: rgba(255, 214, 10, 0.12);
-    --warn-border: rgba(255, 214, 10, 0.3);
-    --success: #32d74b;
-
-    --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.4), 0 0 0 0.5px rgba(255, 255, 255, 0.06);
-    --shadow-2: 0 8px 24px rgba(0, 0, 0, 0.5), 0 0 0 0.5px rgba(255, 255, 255, 0.08);
-    --shadow-inset: inset 0 0.5px 0 rgba(255, 255, 255, 0.08);
-  }
+:root.theme-dark {
+  color-scheme: dark;
 }
 
 /* ============ 基础 ============ */
@@ -986,48 +995,8 @@ body {
 
 /* ============ 源码编辑器（CodeMirror 6） ============ */
 
-/* 编辑器的颜色走 JS 主题里的 var(--cm-*)，变量在此定义——
-   这样亮暗主题自动切换，且与预览区的高亮共用同一套色板（同一份文档，两个视图颜色应当一致） */
-:root {
-  --cm-active-line: rgba(0, 0, 0, 0.035);
-  --cm-selection: rgba(0, 113, 227, 0.16);
-  --cm-search-match: rgba(255, 159, 10, 0.32);
-  --cm-search-match-selected: rgba(255, 159, 10, 0.55);
-
-  /* Markdown 结构 */
-  --cm-heading1: var(--fg);
-  --cm-heading2: var(--fg);
-  --cm-heading3: var(--fg);
-  --cm-heading4: var(--fg);
-  --cm-code: var(--accent);
-  --cm-quote: var(--fg-secondary);
-
-  /* 围栏代码块内嵌语言（与预览区 hljs 色板一致） */
-  --cm-keyword: #a1329b;
-  --cm-string: #c0362c;
-  --cm-comment: #8a8a8e;
-  --cm-number: #1c00cf;
-  --cm-function: #3e6f8f;
-  --cm-type: #4b21b0;
-  --cm-property: #3f6e74;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --cm-active-line: rgba(255, 255, 255, 0.05);
-    --cm-selection: rgba(10, 132, 255, 0.28);
-    --cm-search-match: rgba(255, 214, 10, 0.3);
-    --cm-search-match-selected: rgba(255, 214, 10, 0.55);
-
-    --cm-keyword: #ff7ab2;
-    --cm-string: #ff8170;
-    --cm-comment: #7f8c98;
-    --cm-number: #d9c97c;
-    --cm-function: #6bdfff;
-    --cm-type: #b281eb;
-    --cm-property: #78c2b3;
-  }
-}
+/* 编辑器颜色来自 var(--cm-*)（在设计变量块里定义，light-dark() 一份两用）。
+   Markdown 结构类（标题/行内代码/引用）引用主题变量，因此天然跟随亮暗 */
 
 .source-editor {
   min-width: 0;
@@ -1041,13 +1010,11 @@ body {
   border-right: 1px solid var(--separator);
 }
 
-/* 之前 textarea 的占位样式不再需要，但保留同等留白节奏由 SourceEditor 的主题承担 */
-
 /* ============ 代码高亮（本地配色，不引任何主题 CSS） ============ */
 
 .markdown-body .hljs-comment,
 .markdown-body .hljs-quote {
-  color: #8a8a8e;
+  color: var(--hl-comment);
   font-style: italic;
 }
 
@@ -1056,32 +1023,32 @@ body {
 .markdown-body .hljs-literal,
 .markdown-body .hljs-doctag,
 .markdown-body .hljs-name {
-  color: #a1329b;
+  color: var(--hl-keyword);
 }
 
 .markdown-body .hljs-string,
 .markdown-body .hljs-regexp,
 .markdown-body .hljs-addition,
 .markdown-body .hljs-meta .hljs-string {
-  color: #c0362c;
+  color: var(--hl-string);
 }
 
 .markdown-body .hljs-number,
 .markdown-body .hljs-symbol,
 .markdown-body .hljs-bullet {
-  color: #1c00cf;
+  color: var(--hl-number);
 }
 
 .markdown-body .hljs-title,
 .markdown-body .hljs-section,
 .markdown-body .hljs-title.function_ {
-  color: #3e6f8f;
+  color: var(--hl-function);
 }
 
 .markdown-body .hljs-built_in,
 .markdown-body .hljs-type,
 .markdown-body .hljs-class .hljs-title {
-  color: #4b21b0;
+  color: var(--hl-type);
 }
 
 .markdown-body .hljs-attr,
@@ -1089,13 +1056,13 @@ body {
 .markdown-body .hljs-variable,
 .markdown-body .hljs-template-variable,
 .markdown-body .hljs-property {
-  color: #3f6e74;
+  color: var(--hl-property);
 }
 
 .markdown-body .hljs-meta,
 .markdown-body .hljs-selector-id,
 .markdown-body .hljs-selector-class {
-  color: #643820;
+  color: var(--hl-meta);
 }
 
 .markdown-body .hljs-emphasis {
@@ -1108,60 +1075,6 @@ body {
 
 .markdown-body .hljs-deletion {
   color: var(--danger);
-}
-
-@media (prefers-color-scheme: dark) {
-  .markdown-body .hljs-comment,
-  .markdown-body .hljs-quote {
-    color: #7f8c98;
-  }
-
-  .markdown-body .hljs-keyword,
-  .markdown-body .hljs-selector-tag,
-  .markdown-body .hljs-literal,
-  .markdown-body .hljs-doctag,
-  .markdown-body .hljs-name {
-    color: #ff7ab2;
-  }
-
-  .markdown-body .hljs-string,
-  .markdown-body .hljs-regexp,
-  .markdown-body .hljs-addition,
-  .markdown-body .hljs-meta .hljs-string {
-    color: #ff8170;
-  }
-
-  .markdown-body .hljs-number,
-  .markdown-body .hljs-symbol,
-  .markdown-body .hljs-bullet {
-    color: #d9c97c;
-  }
-
-  .markdown-body .hljs-title,
-  .markdown-body .hljs-section,
-  .markdown-body .hljs-title.function_ {
-    color: #6bdfff;
-  }
-
-  .markdown-body .hljs-built_in,
-  .markdown-body .hljs-type,
-  .markdown-body .hljs-class .hljs-title {
-    color: #b281eb;
-  }
-
-  .markdown-body .hljs-attr,
-  .markdown-body .hljs-attribute,
-  .markdown-body .hljs-variable,
-  .markdown-body .hljs-template-variable,
-  .markdown-body .hljs-property {
-    color: #78c2b3;
-  }
-
-  .markdown-body .hljs-meta,
-  .markdown-body .hljs-selector-id,
-  .markdown-body .hljs-selector-class {
-    color: #d0a8ff;
-  }
 }
 
 /* ============ 状态栏 ============ */
@@ -1197,6 +1110,112 @@ body {
 .status-message {
   margin-left: auto;
   color: var(--fg-secondary);
+}
+
+/* ============ 手动主题下的阴影（light-dark() 只接受颜色，阴影单独覆盖） ============ */
+
+@media (prefers-color-scheme: dark) {
+  :root:not(.theme-light) {
+    --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.4), 0 0 0 0.5px rgba(255, 255, 255, 0.06);
+    --shadow-2: 0 8px 24px rgba(0, 0, 0, 0.5), 0 0 0 0.5px rgba(255, 255, 255, 0.08);
+    --shadow-inset: inset 0 0.5px 0 rgba(255, 255, 255, 0.08);
+  }
+}
+
+:root.theme-dark {
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.4), 0 0 0 0.5px rgba(255, 255, 255, 0.06);
+  --shadow-2: 0 8px 24px rgba(0, 0, 0, 0.5), 0 0 0 0.5px rgba(255, 255, 255, 0.08);
+  --shadow-inset: inset 0 0.5px 0 rgba(255, 255, 255, 0.08);
+}
+
+:root.theme-light {
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.04), 0 0 0 0.5px rgba(0, 0, 0, 0.05);
+  --shadow-2: 0 6px 20px rgba(0, 0, 0, 0.08), 0 0 0 0.5px rgba(0, 0, 0, 0.06);
+  --shadow-inset: inset 0 0.5px 0 rgba(255, 255, 255, 0.6);
+}
+
+/* ============ 设置面板（R-26 / R-27） ============ */
+
+.settings-anchor {
+  position: relative;
+  display: inline-flex;
+}
+
+.settings-popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 30;
+  width: 288px;
+  padding: var(--space-4);
+  background: var(--bg-solid);
+  border: 1px solid var(--separator);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-2);
+  animation: popover-in var(--dur) var(--ease-out);
+}
+
+@keyframes popover-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.settings-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+}
+
+.settings-row:last-child {
+  margin-bottom: 0;
+}
+
+.settings-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: var(--text-sm);
+  font-weight: 500;
+  color: var(--fg-secondary);
+}
+
+.settings-label output {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--fg);
+}
+
+/* 滑杆：细轨道 + 强调色圆点 */
+.settings-slider {
+  width: 100%;
+  height: 4px;
+  margin: var(--space-2) 0;
+  appearance: none;
+  background: var(--separator-strong);
+  border-radius: var(--radius-full);
+}
+
+.settings-slider::-webkit-slider-thumb {
+  width: 16px;
+  height: 16px;
+  appearance: none;
+  background: var(--accent);
+  border: 2px solid var(--bg-solid);
+  border-radius: 50%;
+  box-shadow: var(--shadow-1);
+  cursor: default;
+}
+
+.settings-slider:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
 }
 
 /* ============ 无障碍：尊重"减少动态效果" ============ */
