@@ -4,8 +4,9 @@
 用来浏览并直接编辑代码库/文档仓库里的 `.md` 文件。
 
 - 技术栈：**Tauri 2 + React + TypeScript + Vite**（编辑器内核将采用 CodeMirror 6）
-- 需求基线：**[`docs/requirements.md`](docs/requirements.md)**（当前 v0.4）
-- 当前状态：**脚手架已跑通，P0 功能尚未实现**
+- 需求基线：**[`docs/requirements.md`](docs/requirements.md)**（当前 v0.6）
+- 决策轨迹与实现记录：**[`docs/spec.md`](docs/spec.md)**（活文档，与代码改动同步更新）
+- 当前状态：**存储层两端（TS 契约 + Rust 实现）已就位，但尚未接线；界面仍是脚手架示例**
 
 > 需求文档是唯一的需求来源。所有开发改动须遵守根目录 [`AGENTS.md`](AGENTS.md) 的两条硬规则：
 > 每次改动建对应 commit；每次改动配套测试，交付前测试与验证全部通过。
@@ -80,18 +81,23 @@ npm run tauri build  # 打包发布版（安装包；签名与安装器属 P2）
 
 ```bash
 npm run typecheck   # TypeScript 类型检查（tsc --noEmit）
-npm run test        # 单元测试（Vitest + jsdom），一次跑完退出
-npm run test:watch  # 单元测试（监听模式，开发时用）
+npm run test        # 前端单元测试（Vitest + jsdom），一次跑完退出
+npm run test:watch  # 前端单元测试（监听模式，开发时用）
+npm run test:rust   # Rust 单元测试（cargo test）
 npm run test:e2e    # 端到端测试（Playwright）
-npm run verify      # typecheck + 单元测试，交付前的合并校验
+npm run verify      # typecheck + 前端单元测试 + Rust 测试，交付前的合并闸口
 ```
 
-**当前状态**（2026-09-14 实测）：
+> `npm run test:rust` 与 `npm run verify` 需要 `cargo` 在 PATH 中
+> （Rust 工具链位于 `C:\Users\86159\.cargo\bin`）。
+
+**当前状态**（2026-09-15 实测）：
 
 | 类型 | 工具 | 用例数 | 结果 |
 |---|---|---|---|
 | 类型检查 | tsc | — | 通过 |
-| 单元测试 | Vitest + jsdom + Testing Library | **54** | 全绿 |
+| 前端单元测试 | Vitest + jsdom + Testing Library | 54 | 全绿 |
+| Rust 单元测试 | cargo test --lib | **47** | 全绿，零警告 |
 | 端到端 | Playwright（本机 Edge，无头） | 1 | 通过 |
 
 **几个刻意的取舍**
@@ -122,7 +128,8 @@ e2e/*.spec.ts         # 端到端测试
 ├── README.md              # 本文件
 ├── .gitattributes         # 行尾策略：仓库内 LF；.bat/.ps1 强制 CRLF
 ├── docs/
-│   └── requirements.md    # 需求基线（v0.5）
+│   ├── requirements.md    # 需求基线（v0.6）
+│   └── spec.md            # 决策轨迹与实现记录（活文档，须随改动更新）
 ├── scripts/
 │   ├── setup-tauri-toolchain.ps1   # 工具链自检 / 安装（带 BOM 的 UTF-8，CRLF）
 │   └── setup-tauri-toolchain.bat   # 双击入口（纯 ASCII，CRLF，优先调用 pwsh 7）
@@ -148,11 +155,18 @@ e2e/*.spec.ts         # 端到端测试
 └── src-tauri/             # Rust 原生层
     ├── Cargo.toml
     ├── tauri.conf.json    # 应用配置（标识符、窗口、构建钩子）
-    ├── capabilities/      # 权限配置
+    ├── capabilities/      # 权限配置（已加 dialog:default）
     ├── icons/
     └── src/
         ├── main.rs        # 二进制入口
-        └── lib.rs         # 应用逻辑（后续文件读写命令放这里）
+        ├── lib.rs         # 入口：插件、全局状态、command 注册
+        └── storage/       # 存储层实现
+            ├── mod.rs     # 模块组织 + 契约测试
+            ├── err.rs     # 错误类型（与前端错误类一一对应）
+            ├── paths.rs   # 路径规范化与工作区边界（防逃逸）
+            ├── text.rs    # 编码探测与行尾保持
+            ├── fsops.rs   # 文件操作：原子写、回收站删除、冲突检测
+            └── commands.rs# Tauri command + 文件监听
 ```
 
 **关于行尾**：仓库内统一存 LF；但 `.bat` / `.ps1` 强制 CRLF（批处理在 LF 行尾下部分语法会失效）。
@@ -163,20 +177,24 @@ e2e/*.spec.ts         # 端到端测试
 ## 已完成 / 待办
 
 **已完成**
-- [x] 需求基线文档 `docs/requirements.md` v0.4
+- [x] 需求基线文档 `docs/requirements.md` v0.6；`docs/spec.md` 决策轨迹与实现记录
 - [x] Rust 工具链安装并通过端到端验证（`cargo new` → `cargo build` → 运行产物输出）
 - [x] Tauri 2 脚手架（React + TS + Vite）合并进仓库根
 - [x] 前端构建通过（tsc 无类型错误 + vite build）
 - [x] Rust 侧编译通过（`cargo build`，Tauri 2.11.5，产出 `mdreader.exe`）
-- [x] **测试基线建立**：Vitest 单元测试 54 个用例 + Playwright 端到端冒烟用例，全部通过
-- [x] **`StorageProvider` 契约层**：类型与接口定义、路径安全边界、内存实现（可作测试替身与开发桩）
+- [x] **测试基线**：前端 54 例 + Rust 47 例单元测试 + 1 例端到端，全部通过
+- [x] **StorageProvider 契约层（前端）**：接口、错误分类、路径边界、内存实现
+- [x] **StorageProvider 实现（Rust）**：路径边界（含符号链接防护）、编码与行尾保持、
+      原子写入、回收站删除、外部改动冲突检测、文件监听
 
 **待办（P0）**
-- [ ] 尚**未实际启动过应用窗口**（`npm run tauri dev`）——编译链路已验证，但窗口图标、标题等运行时表现待确认
-- [ ] Rust 侧实现 `StorageProvider`（文件读写 command，写盘用「临时文件 + 原子替换」）
-- [ ] CodeMirror 6 编辑器接入 + 分屏预览
+- [ ] **把两端接起来**：新增 `src/storage/tauri.ts` 适配器（invoke + 错误还原），这是当前第一优先
+- [ ] 尚**未实际启动过应用窗口**（`npm run tauri dev`）——编译链路已验证，但窗口运行时表现待确认
+- [ ] CodeMirror 6 编辑器接入 + 分屏预览（`remark/rehype` + `rehype-sanitize`）
 - [ ] 文件树、TOC、文档内查找、主题与排版、状态栏
-- [ ] 主链路的端到端测试（打开文件夹 → 编辑 → 保存）——待 UI 接上存储层后补
+- [ ] 主链路的端到端测试（打开文件夹 → 编辑 → 保存）——待适配器与 UI 就位后补
+
+> 完整缺口清单见 [`docs/spec.md`](docs/spec.md) 第 7 节。
 
 **已知待决事项**
 - 应用标识符当前为 `com.mdreader.app`（脚手架默认值 `com.tauri-app.mdreader` 已替换）。
