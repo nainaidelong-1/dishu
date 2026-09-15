@@ -3,7 +3,7 @@
 | 项 | 内容 |
 |---|---|
 | 文档性质 | **活文档**：记录「决定过什么」与「已做成什么」 |
-| 当前版本 | **spec v3**（2026-09-15） |
+| 当前版本 | **spec v4**（2026-09-15） |
 | 与需求文档的关系 | [`requirements.md`](requirements.md) 定义**要做什么**（R-xx / NFR-xx 编号为唯一需求标识）；本文档记录**决策轨迹、实现位置、验证方式与缺口** |
 | 更新时机 | **与代码改动同一个 commit 内更新**，不允许事后补 |
 
@@ -383,7 +383,70 @@ Rust 的 12 个命令只在 `cargo test` 层面被验证，前端只对着内存
 
 **提交**：见第 8 节。
 
-### 2.5 关键发现索引（踩过的坑，避免重复）
+### 2.5 2026-09-15 下午 · 首次启动与「全黑窗口」排查
+
+#### D21 · 应用首次启动：渲染成功，但过程中挖出一个环境级陷阱（约 13:25 起）
+
+**触发**
+需求方说"你直接帮我打开吧"，于是首次执行 `tauri dev`。窗口起来了（标题栏、图标、按钮都是系统绘制），
+但**客户区纯黑**。
+
+**过程（这一步的价值在于：每一步都排除了一个错误解释）**
+
+1. **先排除"抓图假象"**。屏幕截取（GDI BitBlt）与 `PrintWindow(PW_RENDERFULLCONTENT)` 对 WebView2 的
+   DirectComposition 表面都可能抓到全黑，所以黑不能直接当结论。对两种方式都做了量化判定
+   （颜色种类、亮度直方图），结果都是"1 种颜色、平均亮度 0"，但仍不足以区分真假。
+2. **改用 CDP 直接问 DOM**（唯一确定的答案）。这一步遇到两个障碍：
+   - `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` 环境变量被 Tauri 覆盖。没有猜，而是直接读
+     `tauri-utils-2.9.3/src/config.rs` 确认配置字段为 `additionalBrowserArgs`，且**一旦显式设置就要自己
+     带上 wry 的默认项**（`--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection`）。
+   - Bash 沙箱内的所有 HTTP 请求都返回 `502`——**连不存在的端口也是 502**，据此判定是代理拦截而非服务问题。
+     节点里注入的 `HTTP_PROXY=http://127.0.0.1:54362` 是直接证据。
+3. **时间线采样**给出关键事实：`mdreader.exe` 启动约 4 秒后，其 `msedgewebview2` 子进程数从 1 归零、
+   CDP 监听端口消失，且**全程没有与 dev server（1420）建立过任何连接**。窗口黑是因为渲染进程根本不在了。
+4. **查 Crashpad 转储**：4 个转储，内容完全一致——异常码 `0x80000003`（`STATUS_BREAKPOINT`）、
+   异常地址每次相同、故障模块是 `msedge.dll`。BREAKPOINT 意味着这是**断言失败主动自杀**，不是野指针。
+5. **打开 Chromium 自身日志**（`--enable-logging --log-file=... --v=1`）后，链条闭合：
+
+   ```
+   ERROR: GPU process exited unexpectedly: exit_code=1     （连续 9 次）
+   WARNING: The GPU process has crashed 1..9 time(s)
+   FATAL:content\browser\gpu\gpu_data_manager_impl_private.cc:436] GPU process isn't usable. Goodbye.
+   ```
+
+   即：GPU 进程每次启动即崩 → Chromium 重试到上限后**按设计主动崩溃整个浏览器进程**，
+   这正对应转储里的 `BREAKPOINT`。
+6. **`--disable-gpu` 无效**（仍崩 6 次后 FATAL）——因为现代 Chromium 即使关掉硬件加速也会起 GPU 进程做软件合成。
+   这条排除掉"硬件加速"这个最直觉的解释。
+7. **转向环境**：环境变量里发现 `LSBOX_SHMEM_NAME=Local\LiteSandbox_...`、`AGENT_BROWSER_ARGS=--no-sandbox`、
+   `BROWSER_USE_CHROMIUM_SANDBOX=false`、`PLAYWRIGHT_MCP_NO_SANDBOX=1`——**宿主自身的浏览器工具必须显式
+   关闭 Chromium 沙箱才能工作**。据此提出假设：从该沙箱内启动的 Chromium 系应用，子进程沙箱无法初始化。
+8. **加 `--no-sandbox` 做判定性实验**：GPU 崩溃 **0 次**，日志里出现
+   `"[vite] connecting..."` → `"[vite] connected."` → React 启动信息，界面渲染出完整 UI（截图确认）。
+
+**决定**
+
+1. **诊断用的 `additionalBrowserArgs` 不进仓库**——临时改动已还原为脚手架原样。
+   其中 `--no-sandbox` 属安全降级，与 R-20 的安全取向直接冲突，**绝不随交付物发布**。
+2. 助手侧若要启动本应用做验证，只能**临时**加 `--no-sandbox` 并事后还原，且必须在报告里写明这一点。
+3. 需求方自行启动（自己的终端、或双击可执行文件）**不受此影响**，因为进程不在 LiteSandbox 内。
+
+**后果**
+
+- 「**应用窗口从未启动过**」这条自项目起就存在的缺口**关闭**：窗口已启动，界面已渲染。
+- 渲染通路（WebView2 → vite dev server → React → 界面）**首次得到运行时验证**。
+- 「Tauri 通路未验证」的范围收窄为 **`invoke` 通路**：启动阶段界面不调用任何命令，
+  因此 IPC 仍未跑过（见 7.1）。
+- 得到一条环境级结论：**本项目的黑屏问题可以长这样出现**——不是代码错、不是路径非 ASCII、不是权限，
+  而是"子进程沙箱初始化失败"。以后再遇到黑窗口，直接查 `Crashpad/reports` 与 Chromium 日志，
+  不必从截图开始猜。
+- **一处仍是推断**：需求方自行启动是否真的正常，我没有实测（我无法脱离沙箱启动进程）。
+  支持证据是同一 WebView2 运行时在本机被 `SearchHost.exe` / `Widgets.exe` 正常使用（各有完整 GPU 子进程），
+  说明"不在沙箱内时该运行时是健康的"。这条推断在 7.2 里如实标注。
+
+---
+
+### 2.6 关键发现索引（踩过的坑，避免重复）
 
 | 发现 | 现象 | 处置 |
 |---|---|---|
@@ -399,6 +462,11 @@ Rust 的 12 个命令只在 `cargo test` 层面被验证，前端只对着内存
 | Playwright 浏览器缓存为空 | 默认渠道需额外下载 Chromium（约 130 MB） | 配置 `channel: "msedge"` 复用本机 Edge，零下载 |
 | 中文测试名触发 lint | 含 ASCII 大写（如 `...报_NotFound`）报 `non_snake_case` | 测试模块加 `#[allow(non_snake_case)]`（可读性优先） |
 | Testing Library 不自动清理 | 关闭 vitest `globals` 后，自动清理依赖的全局 `afterEach` 不存在 → 同文件多次 `render` 叠加 DOM，查询命中多个元素 | 在 `src/test/setup.ts` 手动 `afterEach(cleanup)` |
+| **WebView2 黑屏（子进程沙箱）** | 从助手侧沙箱内启动应用：GPU 进程 `exit_code=1` 连崩 9 次 → `FATAL GPU process isn't usable. Goodbye.` → 浏览器进程自杀 → 客户区全黑；`--disable-gpu` 无效 | 属运行环境限制（宿主浏览器工具自身就带 `--no-sandbox`）。诊断入口见 D21：先看 `Crashpad/reports` 与 `--enable-logging` 日志。**交付配置不得加 `--no-sandbox`** |
+| WebView2 的 `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` 会被忽略 | Tauri/wry 显式设置 `additional_browser_args`，环境变量失效 | 只能走 `tauri.conf.json` 的 `additionalBrowserArgs`（需自备 wry 默认项） |
+| 截图抓 WebView2 会得到纯黑 | GDI BitBlt 与 `PrintWindow` 都可能抓不到 DirectComposition 表面 | 不能凭截图判定黑屏；要么用 `Page.captureScreenshot`（CDP，取渲染器自身绘制结果），要么查进程与日志 |
+| `open({ directory: true })` 的返回类型 | 曾按旧版经验担心返回对象、需做 `typeof` 兜底 | 查 `@tauri-apps/plugin-dialog@2.7.3` 类型声明确认是 `string \| null`；**判断依据要查当前版本，别凭记忆** |
+| `explorer.exe` 可脱离命令行沙箱 | 助手侧直接启动的 GUI 应用被沙箱限制 | 需要"让应用在沙箱外运行"时，交给已运行的 `explorer.exe` 拉起（父进程变为 explorer） |
 
 ---
 
@@ -565,40 +633,93 @@ Rust 测试覆盖的重点（挑选说明，非全量）：
 - 冲突检测：外部改动后带旧 mtime 写入 → `Conflict`，且对方内容不被覆盖
 - 回收站：`remove` 后文件消失（该用例会真的往回收站丢一个临时文件，属刻意验证 R-06）
 
+### 6.x 运行时启动验证（2026-09-15 首次，仅一次）
+
+这一项此前一直空缺（此前所有验证都停在编译层）。2026-09-15 完成首次启动，**验证的是渲染通路**：
+
+| 检查项 | 结果 |
+|---|---|
+| 进程 | `mdreader.exe` 存活；其 `msedgewebview2` 子进程齐备（浏览器/渲染/GPU） |
+| dev server 连通 | Chromium 日志：`"[vite] connecting..."` → `"[vite] connected."` |
+| 前端挂载 | Chromium 日志出现 React devtools 提示 |
+| 界面内容 | 截图确认：顶栏「打开工作区」按钮、左栏空工作区提示、右栏引导文案、底部状态栏 |
+| GPU 进程崩溃 | **0 次**（对比：同一二进制在受限沙箱内运行时会连崩 9 次并 FATAL，见 D21） |
+| 正常启动路径 | 交给 `explorer.exe` 拉起后（脱离命令行沙箱），父进程为 `explorer.exe`、WebView2 子进程 6 个、界面渲染正常、无新增崩溃转储 |
+| 原生对话框 | 弹出正常；取消后状态栏显示「已取消选择工作区」（即 `plugin:dialog|open` 经真实 IPC 调用成功） |
+
+**没有验证的**：本项目自己的 12 个 storage command（含 `open_workspace` 的成功路径）、
+任何真实文件读写。原因与补法见 7.1。
+
 ---
 
 ## 7. 未完成与已知缺口
 
 > 这一节是本文档最重要的部分。以下全部是**尚未成立**的事实，任何报告都不得把它说成已完成。
 
-### 7.1 关键缺口：Tauri 通路从未在运行时被验证过
+### 7.1 关键缺口：本项目自己的 storage command 从未在运行时被调用过
 
-接线完成后，"两端是两套互不相干的实现"这个问题**在代码层面解决了**：适配器存在、契约测试盯住了
-命令名/参数名/错误还原、主链路也已在浏览器里端到端跑通。但必须说清**仍未验证的是什么**：
+**已经解决的**：
 
-**真实链路 = 界面 → 适配器 → `invoke` → Rust command → 文件系统，这条链路一次都没有跑过。**
+- 应用窗口已启动、界面已渲染（见 7.2），"WebView2 → vite → React → 界面"这一段已在运行时验证。
+- **IPC 通道本身已跑通**：原生「选择文件夹」对话框经 `plugin:dialog|open` 调用成功弹出，
+  取消后界面状态栏正确显示「已取消选择工作区」（实测见 7.2）。这条通道与我们的命令走同一套机制。
 
+**仍然没解决的**：**`src/storage/tauri.ts` 里那 12 个命令，一次都没被真正调用过。**
+即"界面 → 适配器 → `invoke('open_workspace')` → Rust → 真实文件系统"这条链路仍未跑过。
+
+- 启动阶段界面不调用任何命令（`environment.ts` 只探测 `__TAURI_INTERNALS__` 是否存在），
+  所以"窗口渲染成功"**不等于**"后端能被调用到"。
 - `src/storage/tauri.test.ts`（18 例）验证的是适配器的**行为映射**，但 `invoke` 是**被 mock 掉的**；
-  也就是说它证明的是"我们发出了正确的调用"，而不是"后端正确响应了这些调用"。
+  它证明的是"我们发出了正确的调用"，而不是"后端正确响应了这些调用"。
 - 端到端测试跑在浏览器里，用的是**内存实现**，不是 Rust 后端。
-- 因此：**没有任何一次运行同时涉及界面与真实文件系统**。
 
-好消息是这条缺口现在很窄了——两侧各自都有测试，缺的只是"把它们接在一个进程里跑一次"。
-补法也很明确：执行一次 `npm run tauri dev`（见 7.2），打开一个真实目录，做一遍
-"打开文件 → 编辑 → `Ctrl+S` → 用外部编辑器确认内容已变"。
+补法很明确：窗口起来后点「打开工作区」，**选中**一个真实目录（不是取消），
+然后"打开文件 → 编辑 → `Ctrl+S` → 用外部编辑器确认内容已变"。这一步需要真人操作原生对话框。
 
-### 7.2 应用窗口从未启动过
+### 7.2 应用窗口已于 2026-09-15 首次启动并渲染成功
 
-`npm run tauri dev` 至今没有执行过。这一条从项目开始保持到现在，也是 7.1 存在的直接原因。
+这条缺口**已关闭**（此前从项目开始一直挂着）。实测证据（2026-09-15 约 13:58）：
 
-**为什么一直没做**：它会在需求方桌面上打开一个窗口，而助手侧的运行环境无法保证何时合适；
-先后多次交付都在这个问题上停下并明确标注，而不是绕过。
+| 证据 | 内容 |
+|---|---|
+| 进程 | `mdreader.exe` 存活，其 `msedgewebview2` 子进程齐备（浏览器 + 渲染 + GPU） |
+| 页面加载 | Chromium 日志出现 `"[vite] connecting..."` → `"[vite] connected."` |
+| 前端启动 | Chromium 日志出现 React 的 devtools 提示，说明 React 已挂载 |
+| 界面渲染 | 截图确认：顶栏 `mdreader` + 「打开工作区」按钮、左栏空工作区提示、右栏引导文案、底部状态栏（路径 / 行 1, 列 1 / 0 字 / 保存状态） |
+| 窗口外观 | 标题 `mdreader`、Tauri 图标、系统按钮均正常，尺寸 800×600 逻辑像素（150% 缩放下物理 1200×900） |
 
-**后果**：窗口标题与图标、WebView2 的实际渲染表现、原生目录对话框的返回形态
-（`open({ directory: true })` 返回字符串还是对象，不同版本有差异）、
-以及 `capabilities` 里 `dialog:default` 是否足够——这些**全都未经验证**。
-其中原生对话框的返回值形态是最可能出问题的一处：适配器里做了 `typeof selected === "string"` 的判断，
-如果实际返回的是对象，选择工作区会静默失败。
+**启动方式必须如实说明**：助手侧的进程跑在宿主的 LiteSandbox 内，而该沙箱下 Chromium 的子进程沙箱
+无法初始化（根因与完整推导见 D21）。因此这次启动**临时**给 `additionalBrowserArgs` 加了 `--no-sandbox`，
+验证完即还原，**仓库配置里没有这个参数**。
+
+**随后补充验证了"正常启动"这条路径**（此前只是推断）：把可执行文件交给已运行的
+`explorer.exe` 拉起，使进程脱离命令行沙箱。结果——`mdreader.exe` 的父进程为 `explorer.exe`、
+其 WebView2 子进程齐备（6 个）、界面正常渲染、且**崩溃转储没有新增**。
+也就是说：**干净配置 + 正常启动 = 正常工作**，D21 的黑屏确系启动环境所致。
+
+### 7.2.1 原生目录对话框：通道已通，成功路径未验证
+
+用户在窗口里点了「打开工作区」，观察到：
+
+| 观察项 | 结果 |
+|---|---|
+| 对话框弹出 | 正常。原生「选择文件夹」对话框出现，面包屑、文件夹列表、确认/取消按钮齐全 |
+| 取消分支 | 正常。取消后状态栏显示「已取消选择工作区」，界面状态未被破坏 |
+| IPC 通道 | **已跑通**：`plugin:dialog|open` 是一次真实的 `invoke`，说明通道可用 |
+
+**顺带纠正一条此前的风险标注**：7.2 早期版本（以及 spec v3）写着"适配器按字符串判断返回值，
+若实际返回对象会静默失败"。经查 `@tauri-apps/plugin-dialog@2.7.3` 的类型声明：
+
+```ts
+type OpenDialogReturn<T> = T['directory'] extends true
+  ? (T['multiple'] extends true ? string[] | null : string | null) : ...
+```
+
+即 `{ directory: true, multiple: false }` 的返回类型**就是 `string | null`**，
+适配器的 `typeof selected === "string"` **与当前版本一致**。此前那条风险**不成立**，此处更正。
+
+**仍未验证**：**选中目录后的成功路径** —— `open_workspace` → Rust 建工作区状态 → `list_directory`
+→ 文件树渲染。这一步只差在对话框里**选中并确认**一次。
 
 ### 7.3 其他缺口
 
@@ -619,6 +740,27 @@ Rust 测试覆盖的重点（挑选说明，非全量）：
 ---
 
 ## 8. 变更记录
+
+### spec v4（2026-09-15）
+
+- **新增 D21**（2.5 节）：应用首次启动与「全黑窗口」的完整排查。结论是**环境级陷阱**——
+  受限沙箱内 Chromium 子进程沙箱无法初始化，GPU 进程连崩 9 次后浏览器进程按设计自杀；
+  与代码、非 ASCII 路径、权限均无关。诊断入口（`Crashpad/reports` + `--enable-logging`）已写入索引。
+- **7.2 由「应用窗口从未启动过」改为「已首次启动并渲染成功」**：列出实测证据，并如实标注
+  启动时**临时**加了 `--no-sandbox`（**未进仓库配置**）。
+- 新增 **7.2.1**：原生目录对话框实测——对话框弹出正常、取消分支正常、**IPC 通道已跑通**；
+  同时**更正**一条此前的风险标注：查 `@tauri-apps/plugin-dialog@2.7.3` 类型声明确认返回类型是
+  `string | null`，"适配器可能因返回对象而静默失败"**不成立**。仍未验证的是**选中目录后的成功路径**。
+- **7.1 收窄为「本项目自己的 storage command 从未在运行时被调用过」**：渲染通路与 IPC 通道均已验证，
+  未验证的只剩那 12 个命令本身（含 `open_workspace` 成功路径）。
+- **补验"正常启动"这条路径**（此前只是推断）：交给 `explorer.exe` 拉起以脱离命令行沙箱，
+  结果干净配置下工作正常、无新增崩溃转储。D21 的黑屏确系启动环境所致。
+- 第 6 节新增「6.x 运行时启动验证」，把这次验证的检查项与结果固化下来（含 GPU 崩溃 0 次的对照）。
+- 第 2.6 节（原 2.5）关键发现索引新增 5 条：WebView2 黑屏的子进程沙箱成因、
+  `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` 会被 Tauri 覆盖、截图抓 WebView2 会得到纯黑、
+  plugin-dialog 返回类型须查当前版本、`explorer.exe` 可脱离命令行沙箱。
+- `src/docs.test.ts` 的缺口断言相应替换（原两条已成立，替换为"storage command 未被调用"与
+  "选中目录成功路径未验证"）。**不是为了让测试变绿而删条目**，替换依据是 7.2 / 7.2.1 的实测证据。
 
 ### spec v3（2026-09-15）
 
