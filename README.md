@@ -96,9 +96,13 @@ npm run verify      # typecheck + 前端单元测试 + Rust 测试，交付前�
 | 类型 | 工具 | 用例数 | 结果 |
 |---|---|---|---|
 | 类型检查 | tsc | — | 通过 |
-| 前端单元测试 | Vitest + jsdom + Testing Library | 54 | 全绿 |
+| 前端单元测试 | Vitest + jsdom + Testing Library | **67** | 全绿 |
 | Rust 单元测试 | cargo test --lib | **47** | 全绿，零警告 |
 | 端到端 | Playwright（本机 Edge，无头） | 1 | 通过 |
+
+前端 67 例中，有 **13 例是文档一致性检查**（`src/docs.test.ts`）：它会验证文档自称的版本号与变更记录对应、
+需求编号无缺号、`spec.md` 的决策编号连续、**第 7 节的缺口披露未被删除**，以及 README 列出了测试命令。
+换句话说，本文档与 `docs/` 下的两份文档不是"写完就算"，而是有测试盯着的。
 
 **几个刻意的取舍**
 
@@ -114,6 +118,7 @@ npm run verify      # typecheck + 前端单元测试 + Rust 测试，交付前�
 
 ```
 src/**/*.test.ts(x)   # 单元测试，与被测代码同目录
+src/docs.test.ts      # 文档一致性检查（读入 docs/ 与 README 做断言）
 src/test/setup.ts     # 单元测试环境初始化
 e2e/*.spec.ts         # 端到端测试
 ```
@@ -182,7 +187,8 @@ e2e/*.spec.ts         # 端到端测试
 - [x] Tauri 2 脚手架（React + TS + Vite）合并进仓库根
 - [x] 前端构建通过（tsc 无类型错误 + vite build）
 - [x] Rust 侧编译通过（`cargo build`，Tauri 2.11.5，产出 `mdreader.exe`）
-- [x] **测试基线**：前端 54 例 + Rust 47 例单元测试 + 1 例端到端，全部通过
+- [x] **测试基线**：前端 67 例 + Rust 47 例单元测试 + 1 例端到端，全部通过
+- [x] **文档一致性检查**纳入测试（`src/docs.test.ts`），保证文档不脱节、缺口披露不被删
 - [x] **StorageProvider 契约层（前端）**：接口、错误分类、路径边界、内存实现
 - [x] **StorageProvider 实现（Rust）**：路径边界（含符号链接防护）、编码与行尾保持、
       原子写入、回收站删除、外部改动冲突检测、文件监听
