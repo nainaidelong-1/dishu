@@ -1,0 +1,182 @@
+/**
+ * StorageProvider 的 Tauri 实现：把 Rust 侧的 command 包装成前端契约。
+ *
+ * 这一层是"接线"的关键，职责只有两件：
+ * 1. **命令名的映射**——与后端函数同名，参数名由 Tauri 自动做 snake_case → camelCase 转换；
+ * 2. **错误的还原**——后端返回 `{ kind, path, message }`，这里还原成对应的错误类，
+ *    让上层可以 `instanceof ConflictError` 这样判断，而不用去比对字符串。
+ *
+ * 契约的细节（命令名、入参、枚举取值）记录在 `docs/spec.md` 第 4 节；
+ * 本文件的单元测试逐条盯着这些名字，改名会被立刻发现。
+ */
+
+import { invoke } from "@tauri-apps/api/core";
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+
+import { isUnderPath, normalizeRelPath } from "./paths";
+import {
+  AlreadyExistsError,
+  ConflictError,
+  NotFoundError,
+  OutsideWorkspaceError,
+  StorageError,
+  WrongKindError,
+  type DirEntry,
+  type FileChange,
+  type FileContent,
+  type RelPath,
+  type StorageProvider,
+  type Unwatch,
+  type WorkspaceInfo,
+  type WriteOptions,
+} from "./types";
+
+/** 后端推送变更的事件名；必须与 `src-tauri/src/storage/commands.rs` 的 `CHANGE_EVENT` 一致 */
+export const CHANGE_EVENT = "storage://change";
+
+/** 后端错误的序列化形态 */
+interface BackendErrorPayload {
+  kind?: unknown;
+  path?: unknown;
+  message?: unknown;
+}
+
+/**
+ * 把后端错误还原成前端错误类。
+ *
+ * 后端的 `kind` 取值与错误类同名（见 `src-tauri/src/storage/err.rs`）。
+ * 未知 kind 一律降级为 `StorageError` 而不是抛异常——后端将来新增错误类型时，
+ * 前端只会提示得不够具体，而不会整个崩掉。
+ */
+export function toStorageError(raw: unknown): StorageError {
+  const payload: BackendErrorPayload =
+    typeof raw === "object" && raw !== null ? (raw as BackendErrorPayload) : {};
+
+  const path = typeof payload.path === "string" ? payload.path : "";
+  const message =
+    typeof payload.message === "string" && payload.message !== "" ? payload.message : String(raw);
+
+  switch (payload.kind) {
+    case "NotFound":
+      return new NotFoundError(path, message);
+    case "AlreadyExists":
+      return new AlreadyExistsError(path, message);
+    case "Conflict":
+      return new ConflictError(path, message);
+    case "OutsideWorkspace":
+      return new OutsideWorkspaceError(path, message);
+    case "WrongKind":
+      // 后端只在 message 里说明了期望的类型，按关键字还原成契约里的枚举
+      return new WrongKindError(
+        path,
+        message.includes("directory") ? "directory" : "file",
+        message,
+      );
+    default:
+      return new StorageError(message);
+  }
+}
+
+export class TauriStorageProvider implements StorageProvider {
+  /**
+   * 变更订阅者计数：后端只有一个全局监听器，
+   * 所以第一个订阅者才真正开始监听，最后一个退订时才真正停掉。
+   */
+  private watcherConsumers = 0;
+
+  private async call<T>(command: string, args: Record<string, unknown> = {}): Promise<T> {
+    try {
+      return await invoke<T>(command, args);
+    } catch (raw) {
+      throw toStorageError(raw);
+    }
+  }
+
+  async openWorkspace(root: string): Promise<WorkspaceInfo> {
+    return this.call<WorkspaceInfo>("open_workspace", { root });
+  }
+
+  async listDirectory(path: RelPath): Promise<DirEntry[]> {
+    return this.call<DirEntry[]>("list_directory", { path });
+  }
+
+  async readFile(path: RelPath): Promise<FileContent> {
+    return this.call<FileContent>("read_file", { path });
+  }
+
+  async writeFile(
+    path: RelPath,
+    text: string,
+    options: WriteOptions = {},
+  ): Promise<{ mtimeMs: number }> {
+    // 显式传 null：后端的 Option<T> 遇到 null 即为 None，比省略字段更明确
+    return this.call<{ mtimeMs: number }>("write_file", {
+      path,
+      text,
+      eol: options.eol ?? null,
+      encoding: options.encoding ?? null,
+      expectedMtimeMs: options.expectedMtimeMs ?? null,
+    });
+  }
+
+  async createFile(path: RelPath, text?: string): Promise<void> {
+    await this.call<void>("create_file", { path, text: text ?? null });
+  }
+
+  async createDirectory(path: RelPath): Promise<void> {
+    await this.call<void>("create_directory", { path });
+  }
+
+  async rename(from: RelPath, to: RelPath): Promise<void> {
+    await this.call<void>("rename", { from, to });
+  }
+
+  async remove(path: RelPath): Promise<void> {
+    await this.call<void>("remove", { path });
+  }
+
+  async exists(path: RelPath): Promise<boolean> {
+    return this.call<boolean>("exists", { path });
+  }
+
+  async watch(path: RelPath, onChange: (change: FileChange) => void): Promise<Unwatch> {
+    const scope = normalizeRelPath(path);
+
+    const unlisten: UnlistenFn = await listen<FileChange>(CHANGE_EVENT, (event) => {
+      const change = event.payload;
+      if (!change || typeof change.path !== "string") return;
+      // 后端推送工作区内全部变更，具体的监听范围由前端按路径前缀过滤
+      if (!isUnderPath(change.path, scope)) return;
+      onChange(change);
+    });
+
+    this.watcherConsumers += 1;
+    if (this.watcherConsumers === 1) {
+      try {
+        await this.call<void>("watch_workspace", {});
+      } catch (error) {
+        // 监听器启动失败要把刚注册的订阅回滚，否则计数会永远偏高
+        this.watcherConsumers -= 1;
+        unlisten();
+        throw error;
+      }
+    }
+
+    let stopped = false;
+    return () => {
+      if (stopped) return;
+      stopped = true;
+      unlisten();
+      this.watcherConsumers = Math.max(0, this.watcherConsumers - 1);
+      if (this.watcherConsumers === 0) {
+        void this.call<void>("unwatch_workspace", {}).catch(() => {
+          // 停止监听失败不该抛给调用方：最坏情况只是多收几条事件
+        });
+      }
+    };
+  }
+}
+
+export function createTauriStorageProvider(): StorageProvider {
+  return new TauriStorageProvider();
+}

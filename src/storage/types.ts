@@ -110,7 +110,12 @@ export interface StorageProvider {
   exists(path: RelPath): Promise<boolean>;
 }
 
-/** 存储层错误的共同基类，便于上层统一处理（R-32） */
+/**
+ * 存储层错误的共同基类，便于上层统一处理（R-32）。
+ *
+ * 各子类都支持可选传入 `message` 覆盖默认文案。跨进程调用（Tauri）时后端给的说明更精确
+ * ——例如"期望 directory"、具体的 IO 原因——直接采用比在本地再拼一套更好。
+ */
 export class StorageError extends Error {
   constructor(message: string) {
     super(message);
@@ -119,28 +124,40 @@ export class StorageError extends Error {
 }
 
 export class NotFoundError extends StorageError {
-  constructor(public readonly path: string) {
-    super(`路径不存在：${path}`);
+  constructor(
+    public readonly path: string,
+    message?: string,
+  ) {
+    super(message ?? `路径不存在：${path}`);
   }
 }
 
 export class AlreadyExistsError extends StorageError {
-  constructor(public readonly path: string) {
-    super(`路径已存在：${path}`);
+  constructor(
+    public readonly path: string,
+    message?: string,
+  ) {
+    super(message ?? `路径已存在：${path}`);
   }
 }
 
 /** 外部改动冲突（R-12）：磁盘上的内容在读取之后被其他程序改过 */
 export class ConflictError extends StorageError {
-  constructor(public readonly path: string) {
-    super(`文件已被外部修改，未覆盖：${path}`);
+  constructor(
+    public readonly path: string,
+    message?: string,
+  ) {
+    super(message ?? `文件已被外部修改，未覆盖：${path}`);
   }
 }
 
 /** 路径逃逸：绝对路径或 `..` 试图越出工作区（NFR-03） */
 export class OutsideWorkspaceError extends StorageError {
-  constructor(public readonly input: string) {
-    super(`路径超出工作区范围，已拒绝：${input}`);
+  constructor(
+    public readonly input: string,
+    message?: string,
+  ) {
+    super(message ?? `路径超出工作区范围，已拒绝：${input}`);
   }
 }
 
@@ -149,7 +166,8 @@ export class WrongKindError extends StorageError {
   constructor(
     public readonly path: string,
     public readonly expected: "file" | "directory",
+    message?: string,
   ) {
-    super(`路径类型不符（期望 ${expected}）：${path}`);
+    super(message ?? `路径类型不符（期望 ${expected}）：${path}`);
   }
 }
