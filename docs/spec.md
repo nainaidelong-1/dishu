@@ -3,7 +3,7 @@
 | 项 | 内容 |
 |---|---|
 | 文档性质 | **活文档**：记录「决定过什么」与「已做成什么」 |
-| 当前版本 | **spec v5**（2026-09-15） |
+| 当前版本 | **spec v6**（2026-09-15） |
 | 与需求文档的关系 | [`requirements.md`](requirements.md) 定义**要做什么**（R-xx / NFR-xx 编号为唯一需求标识）；本文档记录**决策轨迹、实现位置、验证方式与缺口** |
 | 更新时机 | **与代码改动同一个 commit 内更新**，不允许事后补 |
 
@@ -511,6 +511,51 @@ Rust 的 12 个命令只在 `cargo test` 层面被验证，前端只对着内存
 **后果**
 四条都已落地在测试里：递归与误判各有一条专门的回归用例，标题层级由端到端断言守住。
 
+#### D24 · 接入 CodeMirror 6：受控状态机与非受控编辑器的接缝（同日晚间）
+
+**触发**
+需求方要求接入 CodeMirror 6（R-08）。这一步的核心难点不是装依赖，而是把两个世界粘起来：
+**CodeMirror 是非受控的（自己管文档），工作区状态机是受控的（`file.text` 是唯一事实来源）**。
+
+**权衡与决定**
+
+1. **双向绑定怎么做**：文档变化 → `updateListener` → `onChange` 往上抛（这条简单）；
+   反向（打开另一个文件 / 加载磁盘版本 / 以我为准覆盖）用 `view.setState(EditorState.create(...))`
+   **整体重建状态**，而不是 `dispatch` 一笔替换。理由：`dispatch` 的替换会进撤销历史，
+   用户随后按 Ctrl+Z 会退回**上一个文件的内容**而界面还停在新文件上——这种错位比"不能撤销"更糟。
+   重建后历史从零开始，"放弃本地改动"的语义也更干净。查证方式是直接读
+   `@codemirror/commands` 的 history 实现（它按 `time`/`userEvent`/`isolate` 记录，没有跳过外部替换的通道）。
+2. **正常打字不能打断光标**：判断"这次 `value` 变化是不是外部造成的"靠字符串比对——
+   打字后父组件状态与编辑器文档一致，什么都不做。于是光标稳如老狗。这条有专门用例。
+3. **单元测试跑不了 CodeMirror**：jsdom 没有 ResizeObserver。处理是**两层的**——
+   `EditorPane`/`App` 层用同接口的替身（`src/test/FakeSourceEditor.tsx`，行为对齐旧 textarea），
+   上层逻辑测试一行不改；真编辑器的粘合规则由 `SourceEditor.test.tsx` 用
+   `vi.stubGlobal("ResizeObserver", …)` + `EditorView.findFromDOM` 在 jsdom 里实测。
+   换句话说：**替身的存在本身就是"上层不依赖内核"这条架构约定的证据**（NFR-09）。
+4. **搜索（R-24）**：直接启用 CodeMirror 内置的 `search()`——高亮、上一个/下一个、
+   大小写、正则、替换都有，代价是面板是英文文案且样式未深度定制。先要功能，界面后补。
+5. **主题**：`EditorView.theme` 与 `HighlightStyle` 里的颜色**全部写成 `var(--cm-*)`**——
+   JS 注入的样式没法写 `@media (prefers-color-scheme)`，但 CSS 变量可以随定义处切换，
+   于是暗色主题"免费"，且与预览区共用同一套色板。
+
+**过程中撞上的环境坑（与代码无关，但会反复咬人）**
+
+给依赖清单加了新包后，Vite 会重新预打包依赖；提交缓存的清理动作触发了宿主
+**safe-delete 批量删除保护**（91 个文件 > 阈值 50）而崩溃，于是 `npm run dev` 与
+Playwright 的 `webServer` 全部起不来，端到端集体 `ERR_CONNECTION_REFUSED`。
+**绕行**：`vite build`（不走依赖预打包）+ `vite preview`（纯静态服务）顶上 1420 端口再跑端到端。
+清理 `node_modules/.vite` 缓存的请求被需求方拒绝，因此**在需求方的终端里 `npm run dev` 前，
+先删一次该缓存目录**（或接受首次启动时它自己清理）。
+
+**后果**
+
+- R-08 的"语法高亮、行号、Tab 宽度"与 R-09 的"撤销/重做、当前行高亮"落地；
+  R-24 的查找有了功能基座（内置面板 + 端到端断言）。
+- 源码视图不再是"记事本感"的最后一处来源。
+- 包体进一步增长（见 6 节实测），换编辑器内核的代价已如实入账。
+- 仍未做：括号与引号自动配对（需 `@codemirror/autocomplete` 的 `closeBrackets`）、
+  围栏代码块内嵌语言高亮（需 `@codemirror/language-data`）、搜索面板本地化。
+
 ---
 
 ### 2.6 关键发现索引（踩过的坑，避免重复）
@@ -557,8 +602,10 @@ Rust 的 12 个命令只在 `cargo test` 层面被验证，前端只对着内存
 | `workspace/caret.ts` | 光标行列与字数计算（纯函数） | `caret.test.ts`（9 例） |
 | `components/FileTree.tsx` | 文件树（受控组件，目录展开、只看 .md） | 由 `App.test.tsx` 覆盖 |
 | `components/EditorPane.tsx` | 文档区：三种视图模式（源码/分屏/预览）、脏标记、编码/行尾提示、冲突处理入口 | `EditorPane.test.tsx`（11 例） |
+| `components/SourceEditor.tsx` | **CodeMirror 6 封装**：markdown 高亮、行号、Tab 宽度、自动换行、历史、内置搜索；受控/非受控接缝 | `SourceEditor.test.tsx`（8 例，jsdom 跑真 CodeMirror） |
 | `components/PreviewPane.tsx` | 渲染预览：挂载净化后的 HTML、链接分派（锚点/外链/拒绝）、防抖（R-21） | `PreviewPane.test.tsx`（14 例） |
 | `components/StatusBar.tsx` | 状态栏：工作区、路径、光标、字数、保存状态 | 由 `App.test.tsx` 覆盖 |
+| `test/FakeSourceEditor.tsx` | **编辑器替身**（同接口、行为对齐旧 textarea），供上层逻辑测试使用 | 被 `vi.mock` 引用 |
 | `markdown/render.ts` | **Markdown → 安全 HTML**：remark/rehype 管线、净化白名单扩展、表格容器、远程图片拦截、锚点解析 | `render.test.ts`（31 例） |
 | `markdown/links.ts` | 链接分类与外部打开（R-19）；**绝不把相对路径当外链** | `links.test.ts`（14 例） |
 | `markdown/useDebouncedValue.ts` | 防抖取值（R-21），首帧不延迟 | `useDebouncedValue.test.ts`（5 例） |
@@ -638,8 +685,8 @@ Rust 的 12 个命令只在 `cargo test` 层面被验证，前端只对着内存
 | R-04 文件树导航 | 同上（点击打开、当前文件高亮） | **已就绪** |
 | R-05 模糊查找文件 | 前端 `paths.ts` 的路径工具 | **部分**：仅基础设施，`Ctrl+P` UI 未做 |
 | R-06 文件 CRUD | `fsops::create_file` / `create_directory` / `rename` / `remove`（回收站）；适配器已暴露 | **部分**：后端就绪并已测，界面尚无入口 |
-| R-08 源码编辑 | `components/EditorPane.tsx`（原生 `<textarea>`） | **部分**：可编辑，但**未接 CodeMirror 6**（无语法高亮/行号/括号配对） |
-| R-09 编辑基础体验 | 浏览器原生撤销/重做可用 | **部分**：括号配对、当前行高亮等未做 |
+| R-08 源码编辑 | `components/SourceEditor.tsx`（**CodeMirror 6**）：markdown 语法高亮、行号、Tab 宽度 2、自动换行 | **已就绪**（围栏代码内嵌语言高亮未接 `language-data`） |
+| R-09 编辑基础体验 | 撤销/重做（history）、当前行高亮、多选状态已开、搜索替换（内置面板） | **部分**：**括号与引号自动配对未做**（需 `@codemirror/autocomplete`） |
 | R-10 保存到磁盘 | `fsops::write_atomic`（临时文件 + `sync_all` + `rename`）+ 保存按钮与 `Ctrl+S` | **已就绪** |
 | R-11 脏标记与离开保护 | `useWorkspace` 的 `isDirty` + 编辑区脏点 + 状态栏 | **部分**：脏标记已就绪，**切换文件/关窗拦截未做** |
 | R-12 外部改动冲突检测 | `fsops` 的 `expected_mtime_ms` + `notify` 监听 + 冲突提示条（加载磁盘版本 / 以我为准） | **已就绪** |
@@ -652,7 +699,7 @@ Rust 的 12 个命令只在 `cargo test` 层面被验证，前端只对着内存
 | R-20 内容安全（净化） | `markdown/render.ts`：`rehype-sanitize` 白名单为管线最后一步；`render.test.ts` 有 13 例注入用例；远程图片不加载 | **已就绪** |
 | R-21 渲染性能 | `useDebouncedValue`（120 ms）+ `useMemo`；长文档虚拟化未做 | **部分**：防抖已就绪，未做虚拟化，超长文档未实测 |
 | R-22 / R-23 大纲与联动 | — | 未开始 |
-| R-24 文档内查找 | — | 未开始 |
+| R-24 文档内查找 | CodeMirror 内置 `search()`：`Ctrl+F` 面板、命中高亮、上/下一个、大小写与正则开关、替换 | **部分**：功能可用且有端到端断言，面板为英文文案、样式未深度定制 |
 | R-25 快捷键体系 | `Ctrl+S` 已实现 | **部分**：查找、视图切换、切文件等未做 |
 | R-26 主题 | `App.css` 全量 CSS 变量 + `prefers-color-scheme`；编辑区与预览区共用同一套变量 | **部分**：无手动切换入口、无设置持久化 |
 | R-27 排版可调 | 字号/行高/阅读宽度已抽成变量（`--reading-size` / `--leading-read` / `--reading-measure`） | **部分**：变量已就位，**尚无调节入口与持久化** |
@@ -684,11 +731,11 @@ npm run test:e2e   # 端到端（Playwright，本机 Edge，无头）
 | 类型 | 工具 | 用例数 | 结果 |
 |---|---|---|---|
 | 类型检查 | tsc --noEmit | — | 通过 |
-| 前端单元测试 | Vitest + jsdom | **193**（14 个文件，含 13 例文档一致性检查） | 全部通过 |
+| 前端单元测试 | Vitest + jsdom | **201**（15 个文件，含 13 例文档一致性检查；含 8 例真 CodeMirror） | 全部通过 |
 | Rust 单元测试 | cargo test --lib | **47** | 全部通过，零警告 |
-| 端到端 | Playwright + 本机 Edge | **15**（含完整主链路与渲染/视觉断言） | 通过 |
+| 端到端 | Playwright + 本机 Edge | **17**（含完整主链路与渲染/视觉断言） | 通过 |
 | 二进制编译 | cargo build | — | 通过（增量约 2 分钟） |
-| 前端包体 | vite build | 752 KB（gzip 235 KB） | 通过；较接入渲染管线前的 240 KB 增长明显，见 7.3 |
+| 前端包体 | vite build | 见 README 实测 | 通过；接入渲染管线与编辑器内核后明显增长，见 7.3 |
 
 端到端覆盖的用例：
 
@@ -814,12 +861,14 @@ type OpenDialogReturn<T> = T['directory'] extends true
 
 | 缺口 | 说明 |
 |---|---|
-| 编辑区未接 CodeMirror 6 | 源码视图仍是原生 `<textarea>`，**没有语法高亮、行号、括号配对、多光标**（R-08/R-09 只到"能编辑"）。视觉重做只让它的排版更舒服，没有改变这一点 |
+| 括号与引号自动配对未做（R-09） | 需 `@codemirror/autocomplete` 的 `closeBrackets()`，本轮为控制依赖体量未加 |
+| 围栏代码块内嵌语言不高亮（R-16 一半） | 语言标签与一键复制未做；源码侧内嵌语言高亮需 `@codemirror/language-data` |
+| 搜索面板未本地化（R-24） | 用的是 CodeMirror 内置英文面板；样式未深度定制 |
 | 工作区内图片显示不出来（R-18） | 相对路径图片会原样输出成 `<img>`，但没有解析到工作区、也没有走自定义协议，因此实际是加载失败的；远程图片已被主动拦截 |
 | 相对链接不跳转（R-19） | 指向工作区内其他 md 的相对链接会提示"暂不支持打开该链接"，而不是打开它——需要把相对路径解析到工作区 |
-| 长文档性能未实测 | 有 120 ms 防抖，但**没有虚拟化**；十万行级文档的渲染与滚动表现未测（R-21 只完成一半） |
+| 长文档性能未实测 | 有 120 ms 防抖，但**没有虚拟化**；十万行级文档的渲染与滚动表现未测（R-21 只完成一半）。另：每次击键都把全文提成字符串传给状态机，超长文档需要换方案 |
 | 中文排版未做（R-28） | 字体栈与行高已照顾中文，但中英文自动留白、标点挤压未实现 |
-| 前端包体明显增长 | 接入渲染管线后 240 KB → **752 KB**（gzip 235 KB）。本地应用无下载成本，但拖慢冷启动，与 NFR-01/NFR-10 相关，后续可考虑切分或裁剪 hljs 语言集 |
+| 前端包体明显增长 | 接入渲染管线与编辑器内核后持续增长，本地应用无下载成本，但拖慢冷启动，与 NFR-01/NFR-10 相关，后续可考虑切分或裁剪 hljs 语言集 |
 | 外壳级端到端缺失 | 主链路已在浏览器+内存实现上覆盖；真实文件系统那一条需要 `tauri-driver` + 匹配 WebView2 的驱动，属 P1 |
 | R-11 离开保护未做 | 脏标记有了，但**切换文件、关闭窗口时不会拦截**，仍可能丢失未保存改动 |
 | 文件操作无界面入口 | 新建 / 重命名 / 删除后端已就绪，界面上还没有按钮 |
@@ -835,6 +884,23 @@ type OpenDialogReturn<T> = T['directory'] extends true
 ---
 
 ## 8. 变更记录
+
+### spec v6（2026-09-15）
+
+- **新增 D24**：接入 CodeMirror 6。核心是"受控状态机 × 非受控编辑器"的接缝——
+  外部改文档用 `setState` 重建（而非 `dispatch`，避免撤销键退回上一个文件），
+  打字路径靠字符串比对做到"不打断光标"；单元测试采用**替身 + 真内核**两层策略；
+  主题全部走 `var(--cm-*)` 与预览区共用色板。
+- **记录一个环境坑**：给依赖加新包后，Vite 重新预打包提交缓存时触发宿主
+  safe-delete 批量删除保护而崩溃，导致 `npm run dev` 与端到端的 webServer 全部起不来；
+  绕行是 `vite build` + `vite preview` 顶上 1420（清理 `node_modules/.vite` 的请求已被需求方拒绝，
+  需求方在自己终端里启动前需先删一次该缓存）。
+- 第 3.1 节补入 `components/SourceEditor.tsx` 与 `test/FakeSourceEditor.tsx`。
+- 第 5 节：R-08（语法高亮/行号/Tab 宽度）与 R-09（撤销重做/当前行高亮）转为已就绪或部分；
+  R-24 查找从「未开始」改为「部分」（内置面板可用，未本地化）。
+- 第 6 节更新实测：前端 **201** 例（15 文件，含 8 例真 CodeMirror）、端到端 **17** 例。
+- 第 7.3 节：移除「编辑区未接 CodeMirror 6」，新增括号配对、内嵌语言高亮、搜索面板本地化三条；
+  长文档条目补充"每次击键提取全文传给状态机"的具体瓶颈。
 
 ### spec v5（2026-09-15）
 
