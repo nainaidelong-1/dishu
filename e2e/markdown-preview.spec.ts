@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test";
 
+import { expectEditorContains, replaceEditorText } from "./helpers";
+
 /**
  * Markdown 渲染与视觉系统的端到端验证。
  *
@@ -9,6 +11,8 @@ import { expect, test } from "@playwright/test";
  *
  * 另一半是视觉系统的冒烟：设计重做的风险是"某个元素没样式、布局塌了"，
  * 因此这里对关键容器的几何与计算样式做断言，而不是只看截图。
+ *
+ * 编辑器交互统一走 helpers.ts 的真实键盘事件（CodeMirror 不支持 fill/toHaveValue）。
  */
 
 test.beforeEach(async ({ page }) => {
@@ -34,7 +38,7 @@ test("源码与预览并排，且源码保留 Markdown 原文", async ({ page })
   await expect(page.getByTestId("doc-body")).toHaveAttribute("data-mode", "split");
 
   const editor = page.getByTestId("editor");
-  await expect(editor).toHaveValue(/# 示例工作区/);
+  await expectEditorContains(page, "# 示例工作区");
 
   // 两者都在视口内且不重叠：源码在左、预览在右
   const editorBox = await editor.boundingBox();
@@ -58,7 +62,7 @@ test("编辑后预览跟着更新（防抖之后）", async ({ page }) => {
   await page.getByTestId("view-preview").click();
   await page.getByTestId("view-source").click();
 
-  await page.getByTestId("editor").fill("## 新标题\n\n- 列表项\n");
+  await replaceEditorText(page, "## 新标题\n\n- 列表项");
   await page.getByTestId("view-preview").click();
 
   const preview = page.getByTestId("preview");
@@ -69,7 +73,7 @@ test("编辑后预览跟着更新（防抖之后）", async ({ page }) => {
 test("代码块有语言类名，且语言标记本身不显示在正文里", async ({ page }) => {
   await page.getByTestId("view-preview").click();
   await page.getByTestId("view-source").click();
-  await page.getByTestId("editor").fill("```ts\nconst a: number = 1;\n```\n");
+  await replaceEditorText(page, "```ts\nconst a: number = 1;\n```\n");
   await page.getByTestId("view-preview").click();
 
   const code = page.getByTestId("preview").locator("pre code");
@@ -80,9 +84,7 @@ test("代码块有语言类名，且语言标记本身不显示在正文里", as
 test("表格横向可滚动，且表头吸顶（R-17）", async ({ page }) => {
   await page.getByTestId("view-preview").click();
   await page.getByTestId("view-source").click();
-  await page
-    .getByTestId("editor")
-    .fill("| 列一 | 列二 | 列三 |\n|---|---|---|\n| a | b | c |\n");
+  await replaceEditorText(page, "| 列一 | 列二 | 列三 |\n|---|---|---|\n| a | b | c |\n");
   await page.getByTestId("view-preview").click();
 
   const wrapper = page.getByTestId("preview").locator(".table-scroll");
@@ -100,7 +102,7 @@ test("远程图片不发起请求，替换为占位（隐私要求）", async ({
 
   await page.getByTestId("view-preview").click();
   await page.getByTestId("view-source").click();
-  await page.getByTestId("editor").fill("![远程图](https://example.com/tracker.png)\n");
+  await replaceEditorText(page, "![远程图](https://example.com/tracker.png)\n");
   await page.getByTestId("view-preview").click();
 
   await expect(page.getByTestId("preview").locator(".md-blocked-image")).toBeVisible();
@@ -121,7 +123,7 @@ test("设计系统：关键结构具备预期样式，而不是一页裸 HTML", 
   // 代码块有圆角与底色
   await page.getByTestId("view-preview").click();
   await page.getByTestId("view-source").click();
-  await page.getByTestId("editor").fill("```ts\nconst a = 1;\n```\n");
+  await replaceEditorText(page, "```ts\nconst a = 1;\n```\n");
   await page.getByTestId("view-preview").click();
 
   const pre = page.getByTestId("preview").locator("pre");

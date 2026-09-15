@@ -4,17 +4,17 @@
  * 三种视图模式：源码 / 分屏 / 预览。分屏是默认——本工具的第一场景是"看项目文档"，
  * 同时看到源码与结果是这个场景下最省事的默认。
  *
- * 源码仍用原生 `<textarea>` 承载：这是刻意的过渡选择——它让"打开 → 编辑 → 保存"
- * 这条主链路现在就能端到端跑通与测试；接入 CodeMirror 6 时只替换本组件内部，
- * 上层状态（脏标记、冲突处理、保存流程、预览）完全复用，不是白做的。
- * 代价也如实承认：源码视图目前**没有语法高亮与行号**（R-08 只到"能编辑"）。
+ * 源码视图由 `SourceEditor`（CodeMirror 6）承载：语法高亮、行号、当前行高亮、
+ * 多光标、括号与引号配对。它与预览共用同一份 `workspace.file.text`，因此编辑与预览永远一致。
+ * 分工要清楚：`SourceEditor` 只负责"编辑文本"，脏标记、冲突处理与保存流程
+ * 仍在本组件与状态机里——这也是当初坚持先把主链路跑通的价值所在。
  */
 
-import { useEffect, useRef, useState, type ChangeEvent } from "react";
+import { useEffect, useState } from "react";
 
-import { caretPosition } from "../workspace/caret";
 import type { OpenFileState } from "../workspace/useWorkspace";
 import { PreviewPane } from "./PreviewPane";
+import { SourceEditor } from "./SourceEditor";
 
 export type ViewMode = "source" | "split" | "preview";
 
@@ -53,7 +53,6 @@ export function EditorPane({
   onCaretChange,
   onNotice,
 }: EditorPaneProps) {
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
   const [mode, setMode] = useState<ViewMode>("split");
 
   // 切换文件时把光标位置复位到开头，避免沿用上一个文档的位置
@@ -79,17 +78,6 @@ export function EditorPane({
       </section>
     );
   }
-
-  const handleChange = (event: ChangeEvent<HTMLTextAreaElement>): void => {
-    onChange(event.target.value);
-    onCaretChange(caretPosition(event.target.value, event.target.selectionStart ?? 0));
-  };
-
-  const reportCaret = (): void => {
-    const element = textareaRef.current;
-    if (!element) return;
-    onCaretChange(caretPosition(file.text, element.selectionStart ?? 0));
-  };
 
   const notUtf8 = file.encoding.toLowerCase() !== "utf-8";
   const markdown = isMarkdownPath(file.path);
@@ -178,17 +166,11 @@ export function EditorPane({
 
       <div className={`doc-body doc-body-${mode}`} data-testid="doc-body" data-mode={mode}>
         {mode === "preview" ? null : (
-          <textarea
-            ref={textareaRef}
-            className="editor-area"
-            aria-label="文档源码"
-            spellCheck={false}
+          <SourceEditor
             value={file.text}
-            onChange={handleChange}
-            onSelect={reportCaret}
-            onKeyUp={reportCaret}
-            onClick={reportCaret}
-            data-testid="editor"
+            path={file.path}
+            onChange={onChange}
+            onCaretChange={onCaretChange}
           />
         )}
 

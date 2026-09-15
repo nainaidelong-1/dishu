@@ -11,6 +11,11 @@ import { describe, expect, it, vi } from "vitest";
 import type { OpenFileState } from "../workspace/useWorkspace";
 import { EditorPane, isMarkdownPath } from "./EditorPane";
 
+// 编辑器内核在 jsdom 里跑不起来（缺 ResizeObserver），而本文件验证的是
+// 视图模式 / 脏标记 / 冲突处理这些**上层逻辑**——用同接口的替身替代即可。
+// 真编辑器的行为由 SourceEditor.test.tsx 与端到端覆盖。
+vi.mock("./SourceEditor", () => import("../test/FakeSourceEditor"));
+
 function file(path: string, text = "# 标题\n\n正文\n"): OpenFileState {
   return {
     path,

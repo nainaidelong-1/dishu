@@ -984,6 +984,65 @@ body {
   border-radius: var(--radius-xs);
 }
 
+/* ============ 源码编辑器（CodeMirror 6） ============ */
+
+/* 编辑器的颜色走 JS 主题里的 var(--cm-*)，变量在此定义——
+   这样亮暗主题自动切换，且与预览区的高亮共用同一套色板（同一份文档，两个视图颜色应当一致） */
+:root {
+  --cm-active-line: rgba(0, 0, 0, 0.035);
+  --cm-selection: rgba(0, 113, 227, 0.16);
+  --cm-search-match: rgba(255, 159, 10, 0.32);
+  --cm-search-match-selected: rgba(255, 159, 10, 0.55);
+
+  /* Markdown 结构 */
+  --cm-heading1: var(--fg);
+  --cm-heading2: var(--fg);
+  --cm-heading3: var(--fg);
+  --cm-heading4: var(--fg);
+  --cm-code: var(--accent);
+  --cm-quote: var(--fg-secondary);
+
+  /* 围栏代码块内嵌语言（与预览区 hljs 色板一致） */
+  --cm-keyword: #a1329b;
+  --cm-string: #c0362c;
+  --cm-comment: #8a8a8e;
+  --cm-number: #1c00cf;
+  --cm-function: #3e6f8f;
+  --cm-type: #4b21b0;
+  --cm-property: #3f6e74;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --cm-active-line: rgba(255, 255, 255, 0.05);
+    --cm-selection: rgba(10, 132, 255, 0.28);
+    --cm-search-match: rgba(255, 214, 10, 0.3);
+    --cm-search-match-selected: rgba(255, 214, 10, 0.55);
+
+    --cm-keyword: #ff7ab2;
+    --cm-string: #ff8170;
+    --cm-comment: #7f8c98;
+    --cm-number: #d9c97c;
+    --cm-function: #6bdfff;
+    --cm-type: #b281eb;
+    --cm-property: #78c2b3;
+  }
+}
+
+.source-editor {
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+  user-select: text;
+}
+
+.doc-body-split .source-editor {
+  border-right: 1px solid var(--separator);
+}
+
+/* 之前 textarea 的占位样式不再需要，但保留同等留白节奏由 SourceEditor 的主题承担 */
+
 /* ============ 代码高亮（本地配色，不引任何主题 CSS） ============ */
 
 .markdown-body .hljs-comment,
