@@ -47,6 +47,8 @@ export interface EditorPaneProps {
   onNotice?(message: string): void;
   /** 工作区内相对链接：交给上层解析为工作区路径并打开（R-19） */
   onOpenRelative?(href: string): void;
+  /** 工作区内图片的 URL 解析器（R-18） */
+  imageSrc?(src: string): string | null;
   /** 预览容器的引用：侧栏大纲点击时要滚动预览（R-22） */
   previewRef?: MutableRefObject<HTMLDivElement | null>;
   /** 预览渲染完成后回调标题列表（R-22 大纲的数据源） */
@@ -70,6 +72,7 @@ export function EditorPane({
   onCaretChange,
   onNotice,
   onOpenRelative,
+  imageSrc,
   previewRef,
   onHeadings,
   splitRatio,
@@ -243,6 +246,7 @@ export function EditorPane({
             onHeadings={onHeadings}
             onNotice={onNotice}
             onOpenRelative={onOpenRelative}
+            imageSrc={imageSrc}
           />
         )}
       </div>

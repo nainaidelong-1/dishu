@@ -17,8 +17,10 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke: invokeMock }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: listenMock }));
 
 import {
+  ASSET_SCHEME,
   CHANGE_EVENT,
   TauriStorageProvider,
+  assetUrlFor,
   toStorageError,
 } from "./tauri";
 import {
@@ -302,5 +304,30 @@ describe("TauriStorageProvider · 变更监听", () => {
     expect(
       invokeMock.mock.calls.filter((call) => call[0] === "watch_workspace"),
     ).toHaveLength(2);
+  });
+});
+
+describe("图片资源 URL（R-18）", () => {
+  it("拼成自定义协议 URL，并按段做百分号编码", () => {
+    const url = assetUrlFor("assets/demo.png");
+
+    expect(url).toContain("assets/demo.png");
+    // Windows 用 http://<scheme>.localhost 形态，其它平台用标准自定义协议；
+    // 协议名必须与 Rust 侧注册的一致，所以这里直接引用常量而不是硬编码字符串
+    const matchesPlatformForm =
+      url.startsWith(`${ASSET_SCHEME}://`) || url.includes(`${ASSET_SCHEME}.localhost`);
+    expect(matchesPlatformForm).toBe(true);
+  });
+
+  it("中文与空格目录名被正确编码", () => {
+    const url = assetUrlFor("图 片/a b.png");
+
+    expect(url).toContain("%E5%9B%BE%20%E7%89%87/a%20b.png");
+    expect(url).not.toContain(" ");
+  });
+
+  it("越界路径拿不到 URL（返回 null，而不是抛给渲染管线）", () => {
+    const provider = new TauriStorageProvider();
+    expect(provider.resolveAssetUrl("../../etc/passwd")).toBeNull();
   });
 });

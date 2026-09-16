@@ -34,6 +34,28 @@ import {
 /** 后端推送变更的事件名；必须与 `src-tauri/src/storage/commands.rs` 的 `CHANGE_EVENT` 一致 */
 export const CHANGE_EVENT = "storage://change";
 
+/**
+ * 图片自定义协议名。必须与 `src-tauri/src/assets.rs` 的 `ASSET_SCHEME` 一致。
+ *
+ * Windows 上 WebView 只认 `http://<scheme>.localhost/...` 这种形态，
+ * 其它平台用标准自定义协议形式。这是 Tauri 自定义协议的平台差异，
+ * 前端不拼绝对路径——协议处理函数本身就只接受**工作区相对路径**。
+ */
+export const ASSET_SCHEME = "mdasset";
+
+/** 每段单独编码：`assets/图 1.png` → `assets/%E5%9B%BE%201.png`（斜杠保持分隔语义） */
+export function assetUrlFor(relPath: RelPath): string {
+  const normalized = normalizeRelPath(relPath);
+  const encoded = normalized
+    .split("/")
+    .map((segment) => encodeURIComponent(segment))
+    .join("/");
+  const host = typeof navigator !== "undefined" && /Windows/i.test(navigator.userAgent)
+    ? `http://${ASSET_SCHEME}.localhost`
+    : `${ASSET_SCHEME}://localhost`;
+  return `${host}/${encoded}`;
+}
+
 /** 后端错误的序列化形态 */
 interface BackendErrorPayload {
   kind?: unknown;
@@ -133,6 +155,16 @@ export class TauriStorageProvider implements StorageProvider {
 
   async remove(path: RelPath): Promise<void> {
     await this.call<void>("remove", { path });
+  }
+
+  resolveAssetUrl(path: RelPath): string | null {
+    // 只做 URL 拼装，不碰磁盘：真正的读取发生在 WebView 请求这个 URL 时，
+    // 由 Rust 侧的协议处理函数做边界校验（越界、非图片、超大一律拒绝）
+    try {
+      return assetUrlFor(path);
+    } catch {
+      return null;
+    }
   }
 
   async exists(path: RelPath): Promise<boolean> {

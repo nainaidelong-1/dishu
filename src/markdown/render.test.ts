@@ -171,10 +171,11 @@ describe("renderMarkdown · 图片策略", () => {
     expect(html).toContain('title="https://example.com/a.png"');
   });
 
-  it("data: 图片同样不加载", () => {
+  it("data: 图片放行——它不产生网络请求，而浏览器预览模式的内联图就靠它（R-18）", () => {
     const html = renderMarkdown("![x](data:image/png;base64,AAAA)");
-    expect(html).not.toContain("<img");
-    expect(html).toContain("md-blocked-image");
+    expect(html).toContain("<img");
+    expect(html).toContain("src=\"data:image/png;base64,AAAA\"");
+    expect(html).not.toContain("md-blocked-image");
   });
 });
 
@@ -316,5 +317,56 @@ describe("scrubStyleValue", () => {
   it("全部被过滤时返回 null（调用方据此删除 style）", () => {
     expect(scrubStyleValue("color: red")).toBeNull();
     expect(scrubStyleValue("")).toBeNull();
+  });
+});
+
+describe("工作区图片（R-18）", () => {
+  const resolver = (src: string): string | null =>
+    src === "assets/demo.png" ? "mdasset://localhost/assets/demo.png" : null;
+
+  it("相对路径图片会被替换成解析出的 URL", () => {
+    const html = renderMarkdown("![图](assets/demo.png)", { imageSrc: resolver });
+
+    expect(html).toContain('src="mdasset://localhost/assets/demo.png"');
+    expect(html).toContain('alt="图"');
+  });
+
+  it("解析不出时保留原始 src——加载失败由界面显示占位", () => {
+    const html = renderMarkdown("![图](assets/missing.png)", { imageSrc: resolver });
+
+    expect(html).toContain('src="assets/missing.png"');
+  });
+
+  it("百分号编码的路径先解码再交给解析器（中文/空格的图片名）", () => {
+    const seen: string[] = [];
+    renderMarkdown("![图](assets/%E5%9B%BE%201.png)", {
+      imageSrc: (src) => {
+        seen.push(src);
+        return null;
+      },
+    });
+
+    expect(seen).toEqual(["assets/图 1.png"]);
+  });
+
+  it("带协议的图片不交给解析器：远程仍被拦截，data: 原样保留", () => {
+    const seen: string[] = [];
+    const html = renderMarkdown("![远程](https://example.com/a.png)", {
+      imageSrc: (src) => {
+        seen.push(src);
+        return "should-not-be-used";
+      },
+    });
+
+    expect(seen).toEqual([]);
+    expect(html).toContain("md-blocked-image");
+    expect(html).not.toContain("<img");
+
+    const inline = renderMarkdown("![内联](data:image/png;base64,AAAA)", { imageSrc: resolver });
+    expect(inline).toContain("data:image/png;base64,AAAA");
+  });
+
+  it("不传解析器时保持旧行为（相对图片原样输出）", () => {
+    expect(renderMarkdown("![图](assets/demo.png)")).toContain('src="assets/demo.png"');
   });
 });

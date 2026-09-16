@@ -29,6 +29,21 @@ export interface WorkspaceEnvironment {
 /** 浏览器形态下的虚拟工作区根路径 */
 export const SAMPLE_WORKSPACE_ROOT = "memory://sample-workspace";
 
+/** 示例图片：160×72 的渐变 PNG（很小，直接内联，避免示例工作区依赖外部文件） */
+const DEMO_PNG_BASE64 =
+  "iVBORw0KGgoAAAANSUhEUgAAAKAAAABICAIAAAD+ummVAAAD30lEQVR42u3a5VIiCgAF4H2cu93d3btnu7u7d6+KNKh4FFGQEBQVFUSwABFU0nis+xY7c2fOM3x/v3X/YG091jZgdSNWN2FlM1a2YHkrlrehvh31HajtRG0XqrtR3YPKXlT2obwf5QMoHUTpEJYOY+kIFo9i8RgWjmPhBIonUTyFwmkUzmD+LObPIX8e+QuYu4i5S8hdRu4KsleRBTLXkLmO2RuYvYmZW5i5jek7mL6LqXuYuo/JB5h8iPQjpB8j9QSpp5h4honnSL5A8iXGX2H8NRJvkHiL+DvE32PsA8Y+YvQTRj9j5AtGviL2DbHvGP6B4Z8Y+oWh3xj8g8F/EW1AtBEDTRgwoL8Z/UZETIiYEbYgbEWfDX12hBwIORFsQbAVgTYEXPC3w0/0dqC3Ez43fF3weuDtRk8Perzo9qG7Fx4/PAF0BdEVgrsP7jA6I+jsR8cAOqLgIDiE9mG0x+AagWsUbWNoi6M1gdZxtCTRMgFnCs40HJNwTME+DfsMbLOwZWDNwpqDZQ6WPMzzMBdgKsK0AOMijEtoLqG5DEMFhiqaamiqo3EZjStoWEXDOgELWMACFrCABSxgAQtYwAIWsIAFLGABC1jAAhawgAUsYAELWMACFrCABSxgAQtYwH8XmGvrubaBqxu5uokrm7myhctbubyN9e2s72BtJ2u7WN3N6h5W9rKyj+X9LB9g6SBLh7h0mEtHuHiUi8e4cJwLJ1g8yeIpFk6zcIbzZzl/jvnzzF/g3EXOXWLuMnNXmL3KLJi5xsx1zt7g7E3O3OLMbU7f4fRdTt3j1H1OPuDkQ6YfMf2YqSdMPeXEM048Z/IFky85/orjr5l4w8Rbxt8x/p5jHzj2kaOfOPqZI1848pWxb4x95/APDv/k0C8O/ebgHw7+y2gDo40caOKAgf3N7DcyYmLEzLCFYSv7bOyzM+RgyMlgC4OtDLQx4KK/nX6yt4O9nfS56eui10NvN3t62ONlt4/dvfT46QmwK8iuEN19dIfZGWFnPzsG2BElB8khtg+zPUbXCF2jbBtjW5ytCbaOsyXJlgk6U3Sm6ZikY4r2adpnaJulLUNrltYcLXO05Gmep7lAU5GmBRoXaVxic4nNZRoqNFTZVGNTnY3LbFxhwyoFLGABC1jAAhawgAUsYAELWMACFrCABSxgAQtYwAIWsIAFLGABC1jAAhawgAUsYAH/bWClO61KAQtYwAIWsIAFLGABC1jAAhawgAUsYAELWMACFrCABSxgAQtYwAIWsIAFLGABC1jAAhawgAUsYAELWMACFrCABSxgAQtYwAIWsIAFLGAB/1+A/wO6xjnfLhM0pwAAAABJRU5ErkJggg==";
+
+/**
+ * 浏览器预览模式的内置图片资源（R-18）。
+ *
+ * 内存形态没有磁盘可读，但图片这条链路仍然要能在浏览器里被端到端覆盖，
+ * 所以示例工作区带一张真的图片（一张 160×72 的渐变 PNG，直接内联成 data URL）。
+ * Tauri 形态走自定义协议，不走这里。
+ */
+export const SAMPLE_ASSETS: Record<string, string> = {
+  "assets/demo.png": `data:image/png;base64,${DEMO_PNG_BASE64}`,
+};
+
 /**
  * 浏览器预览模式的内置示例内容。
  * 目录结构刻意做出一层以上嵌套，好在自动化测试里验证文件树的展开行为。
@@ -41,6 +56,16 @@ export const SAMPLE_WORKSPACE: Record<string, string> = {
     "",
     "在 Tauri 外壳里运行时，同一套界面操作的是真实文件系统。",
     "",
+    "## 图片渲染",
+    "",
+    "工作区内的相对路径图片按当前文档所在目录解析，点击可放大：",
+    "",
+    "![示例图片](assets/demo.png)",
+    "",
+    "找不到的图片会显示占位，而不是破图标：",
+    "",
+    "![缺失的图片](assets/missing.png)",
+    "",
   ].join("\n"),
   "docs/guide.md": [
     "# 使用说明",
@@ -52,6 +77,12 @@ export const SAMPLE_WORKSPACE: Record<string, string> = {
     "## 保存",
     "",
     "按 `Ctrl+S`，或点工具栏的保存按钮。",
+    "",
+    "## 图片路径以本文档为基准",
+    "",
+    "这里用 `../assets/demo.png` 回到上一级去取图片：",
+    "",
+    "![示例图片](../assets/demo.png)",
     "",
   ].join("\n"),
   "docs/advanced/tips.md": [
@@ -85,7 +116,7 @@ export function createEnvironment(): WorkspaceEnvironment {
 
   return {
     kind: "browser",
-    createProvider: () => new MemoryStorageProvider(SAMPLE_WORKSPACE),
+    createProvider: () => new MemoryStorageProvider(SAMPLE_WORKSPACE, SAMPLE_ASSETS),
     async pickDirectory() {
       return SAMPLE_WORKSPACE_ROOT;
     },

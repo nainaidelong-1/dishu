@@ -108,6 +108,18 @@ export interface StorageProvider {
 
   /** 路径是否存在 */
   exists(path: RelPath): Promise<boolean>;
+
+  /**
+   * 把工作区内的图片解析成**可直接放进 `<img src>` 的 URL**（R-18）。
+   *
+   * 必须是同步的：渲染管线是同步函数，拿不到 await 的机会；
+   * 而"能不能取到"要么是已知的（内存替身的固定资源），要么由后端协议在浏览器侧异步完成
+   * （Tauri 形态返回自定义协议 URL，真正读盘发生在 WebView 请求它的时候）。
+   *
+   * 返回 `null` 表示这个路径拿不到资源——比如文件不存在、或不是图片。
+   * 此时渲染结果保留原始 src，浏览器会加载失败，由界面统一显示占位（R-18）。
+   */
+  resolveAssetUrl(path: RelPath): string | null;
 }
 
 /**

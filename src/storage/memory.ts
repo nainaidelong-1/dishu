@@ -53,7 +53,14 @@ export class MemoryStorageProvider implements StorageProvider {
   /**
    * @param initial 预置内容，键为工作区相对路径（含必要父目录，会自动补齐）
    */
-  constructor(initial: Record<string, string> = {}) {
+  /**
+   * @param initial 文本文件（路径 → 内容）
+   * @param assets  图片等二进制资源（路径 → data URL），供 R-18 的图片渲染使用。
+   *                内存形态没有磁盘可读，所以资源也是"直接给现成的 URL"。
+   */
+  private readonly assets = new Map<RelPath, string>();
+
+  constructor(initial: Record<string, string> = {}, assets: Record<string, string> = {}) {
     for (const [path, text] of Object.entries(initial)) {
       const normalized = assertInsideWorkspace(path);
       this.ensureDirectoryChain(dirnameOf(normalized));
@@ -63,6 +70,10 @@ export class MemoryStorageProvider implements StorageProvider {
         encoding: "utf-8",
         mtimeMs: this.tick(),
       });
+    }
+
+    for (const [path, url] of Object.entries(assets)) {
+      this.assets.set(assertInsideWorkspace(path), url);
     }
   }
 
@@ -306,6 +317,18 @@ export class MemoryStorageProvider implements StorageProvider {
     return () => {
       this.watchers.delete(watcher);
     };
+  }
+
+  resolveAssetUrl(path: RelPath): string | null {
+    // 两个契约点：
+    // 1. 资源表里没有就返回 null——界面会退化成"加载失败占位"，而不是请求一个必然 404 的地址；
+    // 2. 越界路径同样返回 null 而不是抛错——两个实现（内存/Tauri）行为一致，
+    //    调用方（App 的解析器）就不必各写一份 try/catch。
+    try {
+      return this.assets.get(assertInsideWorkspace(path)) ?? null;
+    } catch {
+      return null;
+    }
   }
 
   async exists(path: RelPath): Promise<boolean> {

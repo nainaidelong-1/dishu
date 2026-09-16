@@ -45,6 +45,8 @@ export interface OpenFileState {
 }
 
 export interface WorkspaceController {
+  /** 底层存储实现：图片 URL 解析等需要与工作区同一实例（R-18） */
+  provider: StorageProvider;
   environmentKind: WorkspaceEnvironment["kind"];
   workspace: WorkspaceInfo | null;
   file: OpenFileState | null;
@@ -461,6 +463,7 @@ export function useWorkspace(
   );
 
   return {
+    provider,
     environmentKind: environment.kind,
     workspace,
     file,

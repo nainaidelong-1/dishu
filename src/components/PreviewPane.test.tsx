@@ -168,3 +168,72 @@ describe("PreviewPane · 防抖（R-21）", () => {
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("新");
   });
 });
+
+describe("工作区图片（R-18）", () => {
+  it("相对路径图片被替换成解析出的 URL，并用上 alt", () => {
+    render(
+      <PreviewPane
+        markdown="![示意图](assets/a.png)"
+        debounceMs={0}
+        imageSrc={(src) => (src === "assets/a.png" ? "mdasset://localhost/assets/a.png" : null)}
+      />,
+    );
+
+    const image = screen.getByAltText("示意图") as HTMLImageElement;
+    expect(image.getAttribute("src")).toBe("mdasset://localhost/assets/a.png");
+  });
+
+  it("加载失败时换成可读占位，并说明是哪张图", () => {
+    render(<PreviewPane markdown="![示意图](assets/missing.png)" debounceMs={0} />);
+
+    const image = screen.getByAltText("示意图");
+    // jsdom 不会真的加载图片，手动触发一次 error 事件（capture 阶段能收到）
+    image.dispatchEvent(new Event("error"));
+
+    const placeholder = document.querySelector(".md-image-missing");
+    expect(placeholder).not.toBeNull();
+    expect(placeholder?.textContent).toContain("图片无法加载");
+    expect(placeholder?.textContent).toContain("assets/missing.png");
+    expect(document.querySelector("img")).toBeNull();
+  });
+
+  it("点击图片打开放大层，点击任意处关闭（R-18）", () => {
+    render(
+      <PreviewPane
+        markdown="![示意图](assets/a.png)"
+        debounceMs={0}
+        imageSrc={() => "data:image/png;base64,AAAA"}
+      />,
+    );
+
+    fireEvent.click(screen.getByAltText("示意图"));
+    const lightbox = screen.getByTestId("image-lightbox");
+    expect(lightbox).toBeInTheDocument();
+
+    fireEvent.click(lightbox);
+    expect(screen.queryByTestId("image-lightbox")).toBeNull();
+  });
+
+  it("按 Esc 关闭放大层（R-18）", () => {
+    render(
+      <PreviewPane
+        markdown="![示意图](assets/a.png)"
+        debounceMs={0}
+        imageSrc={() => "data:image/png;base64,AAAA"}
+      />,
+    );
+
+    fireEvent.click(screen.getByAltText("示意图"));
+    expect(screen.getByTestId("image-lightbox")).toBeInTheDocument();
+
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByTestId("image-lightbox")).toBeNull();
+  });
+
+  it("点击普通文本不会误开放大层", () => {
+    render(<PreviewPane markdown="只有文字" debounceMs={0} />);
+
+    fireEvent.click(screen.getByText("只有文字"));
+    expect(screen.queryByTestId("image-lightbox")).toBeNull();
+  });
+});

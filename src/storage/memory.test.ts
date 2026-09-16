@@ -269,3 +269,20 @@ describe("MemoryStorageProvider", () => {
     });
   });
 });
+
+describe("图片资源解析（R-18）", () => {
+  it("资源表里有就返回 URL", () => {
+    const provider = new MemoryStorageProvider({}, { "assets/a.png": "data:image/png;base64,AA" });
+    expect(provider.resolveAssetUrl("assets/a.png")).toBe("data:image/png;base64,AA");
+  });
+
+  it("没有就返回 null（界面据此显示占位）", () => {
+    const provider = new MemoryStorageProvider({}, { "assets/a.png": "data:image/png;base64,AA" });
+    expect(provider.resolveAssetUrl("assets/missing.png")).toBeNull();
+  });
+
+  it("越界路径返回 null 而不是抛错（与 Tauri 实现行为一致）", () => {
+    const provider = new MemoryStorageProvider({}, {});
+    expect(provider.resolveAssetUrl("../../secret.png")).toBeNull();
+  });
+});

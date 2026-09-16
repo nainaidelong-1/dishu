@@ -14,9 +14,11 @@ import {
   useEffect,
   useMemo,
   useRef,
+  useState,
   type MouseEvent,
   type MutableRefObject,
 } from "react";
+import { createPortal } from "react-dom";
 
 import { classifyLink, openExternalUrl } from "../markdown/links";
 import { normalizeAnchor, renderMarkdown, resolveAnchor } from "../markdown/render";
@@ -40,6 +42,8 @@ export interface PreviewPaneProps {
   onNotice?(message: string): void;
   /** 工作区内相对链接：由上层解析为工作区路径并打开（R-19） */
   onOpenRelative?(href: string): void;
+  /** 工作区内图片的 URL 解析器（R-18）；由上层按"当前文件所在目录"提供 */
+  imageSrc?(src: string): string | null;
   /** 渲染完成后回调标题列表（R-22 大纲的数据源） */
   onHeadings?(headings: HeadingInfo[]): void;
   /**
@@ -54,6 +58,7 @@ export function PreviewPane({
   debounceMs = PREVIEW_DEBOUNCE_MS,
   onNotice,
   onOpenRelative,
+  imageSrc,
   onHeadings,
   containerRef: externalContainerRef,
 }: PreviewPaneProps) {
@@ -61,13 +66,26 @@ export function PreviewPane({
   // 于是切换文件会重新挂载、立刻显示新文件内容（防抖 hook 的首帧不延迟），
   // 而"边打字边重算"被节流。两者各自的期望行为都满足。
   const settled = useDebouncedValue(markdown, debounceMs);
-  const html = useMemo(() => renderMarkdown(settled), [settled]);
+  const html = useMemo(() => renderMarkdown(settled, { imageSrc }), [settled, imageSrc]);
   const internalRef = useRef<HTMLDivElement>(null);
   const containerRef = externalContainerRef ?? internalRef;
+  /** 点击放大中的图片（R-18）；null 表示没有 */
+  const [zoom, setZoom] = useState<{ src: string; alt: string } | null>(null);
 
   const handleClick = useCallback(
     async (event: MouseEvent<HTMLDivElement>): Promise<void> => {
-      const anchor = (event.target as HTMLElement | null)?.closest("a");
+      const target = event.target as HTMLElement | null;
+
+      // 图片点击放大（R-18）：放大层是界面自己的东西，不碰文档内容
+      if (target?.tagName === "IMG") {
+        const element = target as HTMLImageElement;
+        if (!element.classList.contains("md-image-missing")) {
+          setZoom({ src: element.currentSrc || element.src, alt: element.alt });
+        }
+        return;
+      }
+
+      const anchor = target?.closest("a");
       if (anchor === null || anchor === undefined) return;
 
       const href = anchor.getAttribute("href") ?? "";
@@ -106,6 +124,38 @@ export function PreviewPane({
     [onNotice, onOpenRelative, containerRef],
   );
 
+  // 图片加载失败 → 换成占位（R-18）。
+  // 用**捕获阶段**监听：`error` 事件不冒泡，只有在捕获阶段才能委托到容器上。
+  // 直接替换 DOM 节点而不是走 React 状态：这块 HTML 是 dangerouslySetInnerHTML 注入的，
+  // React 并不管理这些节点；替换后下次渲染会自然重建。
+  useEffect(() => {
+    const container = containerRef.current;
+    if (container === null) return;
+
+    const onError = (event: Event): void => {
+      const element = event.target as HTMLElement | null;
+      if (element === null || element.tagName !== "IMG") return;
+
+      const image = element as HTMLImageElement;
+      if (image.dataset.mdFailed === "1") return;
+      image.dataset.mdFailed = "1";
+
+      const placeholder = document.createElement("span");
+      placeholder.className = "md-image-missing";
+      placeholder.setAttribute("role", "img");
+      placeholder.textContent = "图片无法加载";
+      const path = document.createElement("code");
+      // 用 textContent 而不是 innerHTML：路径来自文档，不能当 HTML 解析
+      path.textContent = image.getAttribute("src") ?? "";
+      placeholder.append("：", path);
+
+      image.replaceWith(placeholder);
+    };
+
+    container.addEventListener("error", onError, true);
+    return () => container.removeEventListener("error", onError, true);
+  }, [html, containerRef]);
+
   // 大纲数据源（R-22）：直接从渲染结果里取标题，保证 id 与 DOM 完全一致——
   // 若在源码上自行推 id，得复刻 rehype-slug 的命名规则，CJK/标点的边角很容易对不上。
   useEffect(() => {
@@ -123,6 +173,15 @@ export function PreviewPane({
       })),
     );
   }, [html, containerRef, onHeadings]);
+
+  useEffect(() => {
+    if (zoom === null) return;
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === "Escape") setZoom(null);
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [zoom]);
 
   return (
     <div
@@ -144,6 +203,25 @@ export function PreviewPane({
           dangerouslySetInnerHTML={{ __html: html }}
         />
       )}
+
+      {zoom === null
+        ? null
+        : createPortal(
+            // 挂在 body 上而不是预览容器里：否则点击放大层会先冒泡到预览的点击处理，
+            // 又被"点图片就放大"这一支重新打开（关不掉的 bug，被端到端抓出来）
+            <div
+              className="image-lightbox"
+              role="dialog"
+              aria-modal="true"
+              aria-label={zoom.alt === "" ? "图片预览" : `图片预览：${zoom.alt}`}
+              data-testid="image-lightbox"
+              onClick={() => setZoom(null)}
+            >
+              <img src={zoom.src} alt={zoom.alt} />
+              <p className="image-lightbox-hint">点击任意处或按 Esc 关闭</p>
+            </div>,
+            document.body,
+          )}
     </div>
   );
 }

@@ -97,6 +97,7 @@
   --dur-fast: 120ms;
   --dur: 200ms;
 
+  --overlay: light-dark(rgba(0, 0, 0, 0.55), rgba(0, 0, 0, 0.72));
   --split-handle-w: 6px;
   --toolbar-h: 52px;
   --docbar-h: 44px;
@@ -1258,6 +1259,69 @@ body {
   background: var(--bg-subtle);
   border: 1px solid var(--separator);
   border-radius: var(--radius-xs);
+}
+
+/* ============ 工作区图片（R-18） ============ */
+
+.markdown-body img {
+  max-width: 100%;
+  height: auto;
+  border-radius: var(--radius-sm);
+  cursor: zoom-in;
+}
+
+/* 加载失败占位：说清"哪张图、为什么"，而不是留一个破图标 */
+.md-image-missing {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  max-width: 100%;
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--text-sm);
+  color: var(--fg-tertiary);
+  background: var(--bg-subtle);
+  border: 1px dashed var(--separator-strong);
+  border-radius: var(--radius-sm);
+}
+
+.md-image-missing code {
+  overflow: hidden;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--fg-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 点击放大层 */
+.image-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-4);
+  padding: var(--space-7);
+  background: var(--overlay);
+  backdrop-filter: blur(6px);
+  cursor: zoom-out;
+  animation: popover-in var(--dur-fast) var(--ease-out);
+}
+
+.image-lightbox img {
+  max-width: 100%;
+  max-height: 84vh;
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-2);
+  cursor: zoom-out;
+}
+
+.image-lightbox-hint {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--fg-secondary);
 }
 
 /* ============ 数学公式（R-37） ============ */

@@ -14,7 +14,7 @@ import { Outline, type HeadingInfo } from "./components/Outline";
 import { SettingsPopover } from "./components/SettingsPopover";
 import { StatusBar } from "./components/StatusBar";
 import { createEnvironment } from "./storage/environment";
-import { isMarkdownPath } from "./storage/paths";
+import { dirnameOf, isMarkdownPath, joinRelPath } from "./storage/paths";
 import { resolveAnchor } from "./markdown/render";
 import type { CaretPosition } from "./workspace/caret";
 import { createConfirmDiscard } from "./workspace/confirmDiscard";
@@ -47,6 +47,23 @@ function App() {
   const [pendingAnchor, setPendingAnchor] = useState<string | null>(null);
 
   const handleHeadings = useCallback((next: HeadingInfo[]) => setHeadings(next), []);
+
+  /**
+   * 图片解析（R-18）：以**当前文件所在目录**为基准，把文档里的相对路径解析成工作区路径，
+   * 再交给存储实现换成可加载的 URL。越界（`../../`）或解析不出时返回 null——
+   * 渲染层会保留原 src，浏览器加载失败后界面显示占位。
+   */
+  const imageSrc = useCallback(
+    (src: string): string | null => {
+      if (filePath === null) return null;
+      try {
+        return workspace.provider.resolveAssetUrl(joinRelPath(dirnameOf(filePath), src));
+      } catch {
+        return null;
+      }
+    },
+    [filePath, workspace.provider],
+  );
 
   const scrollToHeading = useCallback((anchor: string): void => {
     const container = previewRef.current;
@@ -244,6 +261,7 @@ function App() {
           onCaretChange={setCaret}
           onNotice={workspace.notice}
           onOpenRelative={(href) => void workspace.openRelativeLink(href)}
+          imageSrc={imageSrc}
           previewRef={previewRef}
           onHeadings={handleHeadings}
           splitRatio={settings.splitRatio}

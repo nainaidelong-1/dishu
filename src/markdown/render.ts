@@ -124,6 +124,13 @@ const schema = {
     // MathML：KaTeX 的语义层（辅助技术读的是这一层）
     ...Object.fromEntries(MATHML_TAGS.map((tag) => [tag, MATHML_ATTRIBUTES])),
   },
+  // img 的 src：默认 schema 只放行 http/https，
+  // 而我们要放行 `data:`（浏览器预览模式的内联图）与自定义协议 `mdasset:`
+  // （Tauri 形态的工作区图片，R-18）。两者都不产生外部网络请求。
+  protocols: {
+    ...defaultSchema.protocols,
+    src: ["http", "https", "data", "mdasset"],
+  },
   clobberPrefix: HEADING_ID_PREFIX,
 } as typeof defaultSchema;
 
@@ -273,6 +280,9 @@ function rehypeBlockRemoteImages() {
       const properties = (node.properties ?? {}) as Record<string, unknown>;
       const src = properties.src;
       if (typeof src !== "string" || !hasScheme(src)) return;
+      // `data:` 不产生任何网络请求，而且**我们自己的图片解析器就用它**
+      // （浏览器预览模式的资源就是内联 data URL），不能拦。
+      if (/^data:/i.test(src)) return;
 
       const alt = properties.alt;
       node.tagName = "span";
@@ -327,6 +337,48 @@ function rehypeWrapTables() {
   };
 }
 
+/**
+ * 把工作区内的相对路径图片换成**可加载的 URL**（R-18）。
+ *
+ * 解析器由调用方注入（见 `RenderOptions.imageSrc`），理由：渲染层不该知道
+ * "工作区在哪、用什么协议取图"——那是存储层的事。渲染层只负责把"文档里的写法"
+ * 交给一个纯函数，拿回一个 URL 或 null。
+ *
+ * 三类 src 分得很清楚：
+ *   - **带协议的**（http/https/data:）不动：远程图片由 `rehypeBlockRemoteImages` 处理（R-20），
+ *     `data:` 是安全的（不产生网络请求）；
+ *   - **相对路径**：交给解析器；解析成功就替换，失败**保持原样**——
+ *     浏览器会加载失败，界面统一显示占位（R-18 要求的"加载失败显示占位"），
+ *     这比在渲染层伪造一个占位元素更诚实：源码里写的什么，失败时也照实提示什么。
+ *   - 解析器返回的 URL 若与原文相同（内联 data URL 等），不做无谓赋值。
+ */
+function rehypeWorkspaceImages() {
+  return (tree: unknown, file: { data?: Record<string, unknown> }): void => {
+    const resolver = file.data?.imageSrc;
+    if (typeof resolver !== "function") return;
+    const resolve = resolver as (src: string) => string | null;
+
+    walk(tree, (node) => {
+      if (node.tagName !== "img") return;
+      const properties = (node.properties ?? {}) as Record<string, unknown>;
+      const src = properties.src;
+      if (typeof src !== "string" || src === "" || hasScheme(src)) return;
+
+      // Markdown 里写 `![x](我 的图.png)` 时，src 可能是百分号编码的；
+      // 解码后再交给解析器，避免把 `%20` 当成文件名的一部分。
+      let decoded = src;
+      try {
+        decoded = decodeURIComponent(src);
+      } catch {
+        decoded = src;
+      }
+
+      const resolved = resolve(decoded);
+      if (typeof resolved === "string" && resolved !== src) properties.src = resolved;
+    });
+  };
+}
+
 const processor = unified()
   .use(remarkParse)
   .use(remarkGfm)
@@ -339,16 +391,26 @@ const processor = unified()
   .use(rehypeSlug)
   // ignoreMissing：文档里写了不认识的语言时要照常显示，不能抛错把整篇预览打掉
   .use(rehypeHighlight, { detect: false, ignoreMissing: true })
+  // 顺序很重要：**先**拦远程图片（处理文档里原本写的 http(s)），**再**重写工作区相对路径。
+  // 反过来的话，重写产生的 `mdasset://` 会被拦截器当成"远程图片"替换成占位——
+  // 这个 bug 是被 render.test.ts 抓出来的。
   .use(rehypeBlockRemoteImages)
+  .use(rehypeWorkspaceImages)
   .use(rehypeWrapTables)
   .use(rehypeScrubKatexStyles)
   .use(rehypeSanitize, schema)
   .use(rehypeStringify);
 
+/** 渲染选项（每次调用传入，插件通过 vfile 的 data 读取，避免为每种上下文重建管线） */
+export interface RenderOptions {
+  /** 工作区内图片的 URL 解析器（R-18）；不传则相对图片保持原样 */
+  imageSrc?: (src: string) => string | null;
+}
+
 /** 把 Markdown 渲染成**已经过白名单净化**的 HTML 片段。 */
-export function renderMarkdown(source: string): string {
+export function renderMarkdown(source: string, options: RenderOptions = {}): string {
   if (source.trim() === "") return "";
-  return String(processor.processSync(source));
+  return String(processor.processSync({ value: source, data: { imageSrc: options.imageSrc } }));
 }
 
 /** 转义成可安全放进 `[id="..."]` 选择器的形式（不依赖 `CSS.escape`，jsdom 下更稳） */
