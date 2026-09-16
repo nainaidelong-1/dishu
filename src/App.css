@@ -1269,6 +1269,14 @@ body {
   cursor: default;
 }
 
+.settings-slider:disabled {
+  opacity: 0.45;
+}
+
+.settings-slider:disabled::-webkit-slider-thumb {
+  background: var(--fg-tertiary);
+}
+
 .settings-slider:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 4px;

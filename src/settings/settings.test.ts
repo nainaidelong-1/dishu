@@ -22,15 +22,27 @@ describe("parseSettings", () => {
     const settings = parseSettings({
       theme: "dark",
       readingSize: 18,
+      readingWidthMode: "fixed",
       readingMeasure: 80,
       lastWorkspaceRoot: "D:\\docs",
     });
     expect(settings).toEqual({
       theme: "dark",
       readingSize: 18,
+      readingWidthMode: "fixed",
       readingMeasure: 80,
       lastWorkspaceRoot: "D:\\docs",
     });
+  });
+
+  it("阅读宽度模式只接受 auto / fixed，其余回落默认（自适应）", () => {
+    expect(parseSettings({ readingWidthMode: "fixed" }).readingWidthMode).toBe("fixed");
+    expect(parseSettings({ readingWidthMode: "自适应" }).readingWidthMode).toBe("auto");
+    expect(parseSettings({ readingWidthMode: 1 }).readingWidthMode).toBe("auto");
+    // 旧版本存的数据里没有这个字段 → 用默认值，不能算非法
+    expect(parseSettings({ readingSize: 16 }).readingWidthMode).toBe(
+      DEFAULT_SETTINGS.readingWidthMode,
+    );
   });
 
   it("未知主题回落跟随系统", () => {

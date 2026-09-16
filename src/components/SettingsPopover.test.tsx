@@ -47,15 +47,37 @@ describe("SettingsPopover", () => {
     expect(handlers.onChange).toHaveBeenCalledWith({ readingSize: 19 });
   });
 
-  it("拖动阅读宽度滑杆抛出数值", () => {
-    const { handlers } = setup();
+  it("切到「固定」后才拖动阅读宽度滑杆（自适应下滑杆禁用）", () => {
+    const { handlers } = setup({
+      settings: { ...DEFAULT_SETTINGS, readingWidthMode: "fixed" },
+    });
     fireEvent.change(screen.getByTestId("reading-measure"), { target: { value: "82" } });
     expect(handlers.onChange).toHaveBeenCalledWith({ readingMeasure: 82 });
   });
 
+  it("阅读宽度两种模式可切换；自适应下滑杆禁用并显示上限", () => {
+    const { handlers } = setup();
+    expect(screen.getByTestId("reading-measure")).toBeDisabled();
+    expect(screen.getByTestId("reading-measure-value")).toHaveTextContent("自适应");
+
+    fireEvent.click(screen.getByTestId("reading-width-fixed"));
+    expect(handlers.onChange).toHaveBeenCalledWith({ readingWidthMode: "fixed" });
+  });
+
+  it("固定模式下显示具体字符宽度且滑杆可用", () => {
+    setup({ settings: { ...DEFAULT_SETTINGS, readingWidthMode: "fixed", readingMeasure: 74 } });
+    expect(screen.getByTestId("reading-measure")).toBeEnabled();
+    expect(screen.getByTestId("reading-measure-value")).toHaveTextContent("74ch");
+  });
+
   it("受控显示当前字号与阅读宽度", () => {
     setup({
-      settings: { ...DEFAULT_SETTINGS, readingSize: 19, readingMeasure: 82 },
+      settings: {
+        ...DEFAULT_SETTINGS,
+        readingSize: 19,
+        readingWidthMode: "fixed",
+        readingMeasure: 82,
+      },
     });
     expect(screen.getByTestId("reading-size")).toHaveValue("19");
     expect(screen.getByTestId("reading-measure")).toHaveValue("82");

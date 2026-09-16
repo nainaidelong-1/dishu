@@ -11,12 +11,17 @@
 
 export type ThemeMode = "system" | "light" | "dark";
 
+/** 阅读宽度模式（R-27）：自适应跟随预览区宽度，或固定字符宽度 */
+export type ReadingWidthMode = "auto" | "fixed";
+
 export interface Settings {
   /** 跟随系统 / 亮色 / 暗色（R-26） */
   theme: ThemeMode;
   /** 预览正文字号，px（R-27） */
   readingSize: number;
-  /** 预览阅读宽度，ch（R-27） */
+  /** 阅读宽度：自适应 / 固定（R-27） */
+  readingWidthMode: ReadingWidthMode;
+  /** 固定模式下的阅读宽度，ch（R-27） */
   readingMeasure: number;
   /** 上次打开的工作区（R-02），null 表示没有记录 */
   lastWorkspaceRoot: string | null;
@@ -27,6 +32,8 @@ export const SETTINGS_KEY = "mdreader.settings.v1";
 export const DEFAULT_SETTINGS: Settings = {
   theme: "system",
   readingSize: 16,
+  // 默认自适应：文档窗口大小差异很大，固定字符宽度在窄分栏里会挤、在宽屏里又浪费
+  readingWidthMode: "auto",
   readingMeasure: 68,
   lastWorkspaceRoot: null,
 };
@@ -35,7 +42,15 @@ export const DEFAULT_SETTINGS: Settings = {
 export const READING_SIZE_RANGE = { min: 14, max: 20 } as const;
 export const READING_MEASURE_RANGE = { min: 48, max: 88 } as const;
 
+/**
+ * 自适应模式下的软上限（ch）。
+ * 不设上限时，超宽窗口里的正文会长到难以换行阅读——排版上一般把 60–90 字符
+ * 视为舒适区，这里取一个宽松但仍有限的值，兼顾"跟着窗口变"与"不失控"。
+ */
+export const READING_AUTO_MAX_CH = 120;
+
 const THEME_MODES: ThemeMode[] = ["system", "light", "dark"];
+const READING_WIDTH_MODES: ReadingWidthMode[] = ["auto", "fixed"];
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
@@ -66,6 +81,9 @@ export function parseSettings(raw: unknown): Settings {
       size === null
         ? DEFAULT_SETTINGS.readingSize
         : clamp(size, READING_SIZE_RANGE.min, READING_SIZE_RANGE.max),
+    readingWidthMode: READING_WIDTH_MODES.includes(source.readingWidthMode as ReadingWidthMode)
+      ? (source.readingWidthMode as ReadingWidthMode)
+      : DEFAULT_SETTINGS.readingWidthMode,
     readingMeasure:
       measure === null
         ? DEFAULT_SETTINGS.readingMeasure

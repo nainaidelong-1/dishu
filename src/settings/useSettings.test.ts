@@ -8,6 +8,7 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { READING_AUTO_MAX_CH } from "./settings";
 import { applyTheme, resolveTheme, useSettings } from "./useSettings";
 
 type ThemeChangeListener = (event: { matches: boolean }) => void;
@@ -134,15 +135,45 @@ describe("useSettings", () => {
     expect(document.documentElement).toHaveClass("theme-light");
   });
 
-  it("把阅读排版写入根元素变量（R-27）", () => {
+  it("自适应模式下宽度是「跟随容器 + 软上限」（R-27）", () => {
+    mockMatchMedia();
+    renderHook(() => useSettings());
+
+    expect(document.documentElement.style.getPropertyValue("--reading-measure")).toBe(
+      `min(100%, ${READING_AUTO_MAX_CH}ch)`,
+    );
+  });
+
+  it("固定模式下宽度用滑杆的值（R-27）", () => {
     mockMatchMedia();
     const { result } = renderHook(() => useSettings());
 
     act(() => {
-      result.current.update({ readingSize: 19, readingMeasure: 82 });
+      result.current.update({
+        readingWidthMode: "fixed",
+        readingSize: 19,
+        readingMeasure: 82,
+      });
     });
 
     expect(document.documentElement.style.getPropertyValue("--reading-size")).toBe("19px");
     expect(document.documentElement.style.getPropertyValue("--reading-measure")).toBe("82ch");
+  });
+
+  it("两种模式来回切换时变量跟着变", () => {
+    mockMatchMedia();
+    const { result } = renderHook(() => useSettings());
+
+    act(() => {
+      result.current.update({ readingWidthMode: "fixed", readingMeasure: 60 });
+    });
+    expect(document.documentElement.style.getPropertyValue("--reading-measure")).toBe("60ch");
+
+    act(() => {
+      result.current.update({ readingWidthMode: "auto" });
+    });
+    expect(document.documentElement.style.getPropertyValue("--reading-measure")).toBe(
+      `min(100%, ${READING_AUTO_MAX_CH}ch)`,
+    );
   });
 });

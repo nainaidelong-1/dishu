@@ -11,7 +11,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 
-import { loadSettings, saveSettings, type Settings } from "./settings";
+import { loadSettings, saveSettings, READING_AUTO_MAX_CH, type Settings } from "./settings";
 
 export function resolveTheme(mode: Settings["theme"]): "light" | "dark" {
   if (mode !== "system") return mode;
@@ -24,11 +24,21 @@ export function applyTheme(mode: Settings["theme"]): void {
   root.classList.add(`theme-${resolveTheme(mode)}`);
 }
 
-/** 把阅读排版写入根元素变量（R-27）：预览区与将来的编辑区字号都从这里取 */
+/**
+ * 把阅读排版写入根元素变量（R-27）：预览区与将来的编辑区字号都从这里取。
+ *
+ * 自适应模式下把 `--reading-measure` 直接写成 `min(100%, 120ch)`——
+ * 这样 CSS 侧完全不用改（仍是 `max-width: var(--reading-measure)`），
+ * 而"跟着预览区宽度变"与"不失控的软上限"两件事都由这一条 CSS 表达式承担。
+ */
 export function applyReadingStyle(settings: Settings): void {
   const root = document.documentElement;
+  const measure =
+    settings.readingWidthMode === "auto"
+      ? `min(100%, ${READING_AUTO_MAX_CH}ch)`
+      : `${settings.readingMeasure}ch`;
+  root.style.setProperty("--reading-measure", measure);
   root.style.setProperty("--reading-size", `${settings.readingSize}px`);
-  root.style.setProperty("--reading-measure", `${settings.readingMeasure}ch`);
 }
 
 export function useSettings(): {
@@ -59,7 +69,7 @@ export function useSettings(): {
   // 阅读排版：写入根元素变量
   useEffect(() => {
     applyReadingStyle(settings);
-  }, [settings.readingSize, settings.readingMeasure]);
+  }, [settings.readingSize, settings.readingMeasure, settings.readingWidthMode]);
 
   return { settings, update };
 }

@@ -6,7 +6,11 @@
  */
 
 import type { Settings, ThemeMode } from "../settings/settings";
-import { READING_MEASURE_RANGE, READING_SIZE_RANGE } from "../settings/settings";
+import {
+  READING_AUTO_MAX_CH,
+  READING_MEASURE_RANGE,
+  READING_SIZE_RANGE,
+} from "../settings/settings";
 
 export interface SettingsPopoverProps {
   settings: Settings;
@@ -62,10 +66,37 @@ export function SettingsPopover({ settings, onChange, onClose }: SettingsPopover
       </div>
 
       <div className="settings-row">
-        <span className="settings-label">
+        <span className="settings-label" id="settings-reading-width-label">
           阅读宽度
-          <output data-testid="reading-measure-value">{settings.readingMeasure}ch</output>
+          {settings.readingWidthMode === "auto" ? (
+            <output data-testid="reading-measure-value">自适应 · 最宽 {READING_AUTO_MAX_CH}ch</output>
+          ) : (
+            <output data-testid="reading-measure-value">{settings.readingMeasure}ch</output>
+          )}
         </span>
+
+        <div className="segmented" role="group" aria-labelledby="settings-reading-width-label">
+          <button
+            type="button"
+            className={`segmented-item${settings.readingWidthMode === "auto" ? " is-active" : ""}`}
+            aria-pressed={settings.readingWidthMode === "auto"}
+            onClick={() => onChange({ readingWidthMode: "auto" })}
+            data-testid="reading-width-auto"
+          >
+            自适应
+          </button>
+          <button
+            type="button"
+            className={`segmented-item${settings.readingWidthMode === "fixed" ? " is-active" : ""}`}
+            aria-pressed={settings.readingWidthMode === "fixed"}
+            onClick={() => onChange({ readingWidthMode: "fixed" })}
+            data-testid="reading-width-fixed"
+          >
+            固定
+          </button>
+        </div>
+
+        {/* 滑杆只在固定模式下有意义；自适应时禁用而不是隐藏——隐藏会让面板高度跳动 */}
         <input
           className="settings-slider"
           type="range"
@@ -73,8 +104,9 @@ export function SettingsPopover({ settings, onChange, onClose }: SettingsPopover
           max={READING_MEASURE_RANGE.max}
           step={2}
           value={settings.readingMeasure}
+          disabled={settings.readingWidthMode === "auto"}
           onChange={(event) => onChange({ readingMeasure: Number(event.target.value) })}
-          aria-label="阅读宽度"
+          aria-label="固定阅读宽度"
           data-testid="reading-measure"
         />
       </div>

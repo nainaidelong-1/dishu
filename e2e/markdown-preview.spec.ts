@@ -140,6 +140,45 @@ test("设计系统：关键结构具备预期样式，而不是一页裸 HTML", 
   expect(style.background).not.toBe("rgba(0, 0, 0, 0)");
 });
 
+test("阅读宽度自适应：正文随窗口变宽，但有软上限（R-27）", async ({ page }) => {
+  const body = page.locator(".markdown-body");
+  const widthAt = async (viewportWidth: number): Promise<number> => {
+    await page.setViewportSize({ width: viewportWidth, height: 900 });
+    // 等一帧，确保布局稳定
+    await page.waitForTimeout(120);
+    return body.evaluate((element) => element.getBoundingClientRect().width);
+  };
+
+  // 默认就是自适应模式
+  const narrow = await widthAt(900);
+  const wide = await widthAt(2000);
+
+  expect(wide, "自适应模式下正文应随窗口变宽").toBeGreaterThan(narrow);
+  expect(wide, "软上限生效：正文不该铺满超宽窗口").toBeLessThan(2000 - 100);
+});
+
+test("切到固定模式后，正文宽度不随窗口变化（R-27）", async ({ page }) => {
+  await page.getByTestId("open-settings").click();
+  await page.getByTestId("reading-width-fixed").click();
+  await page.getByTestId("settings-done").click();
+
+  // 必须在纯预览模式下比较：分屏时窄窗口里预览区本身只有 ~300px，
+  // 固定宽度的语义是"上限固定"，而不是"无视容器"
+  await page.getByTestId("view-preview").click();
+
+  const body = page.locator(".markdown-body");
+  const widthAt = async (viewportWidth: number): Promise<number> => {
+    await page.setViewportSize({ width: viewportWidth, height: 900 });
+    await page.waitForTimeout(120);
+    return body.evaluate((element) => element.getBoundingClientRect().width);
+  };
+
+  const a = await widthAt(1400);
+  const b = await widthAt(2000);
+  expect(Math.abs(b - a), "固定宽度不随窗口变化").toBeLessThan(2);
+  expect(a, "固定宽度应当明显窄于窗口").toBeLessThan(1400 - 200);
+});
+
 test("暗色主题下正文颜色与背景仍可读（跟随系统）", async ({ browser }) => {
   const context = await browser.newContext({ colorScheme: "dark" });
   const page = await context.newPage();
