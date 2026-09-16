@@ -10,11 +10,13 @@
  * 仍在本组件与状态机里——这也是当初坚持先把主链路跑通的价值所在。
  */
 
-import { useEffect, useRef, type MutableRefObject } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
 
 import type { OpenFileState } from "../workspace/useWorkspace";
 import { PreviewPane, type HeadingInfo } from "./PreviewPane";
-import { SourceEditor } from "./SourceEditor";
+import { SourceEditor, type SourceEditorHandle } from "./SourceEditor";
+import { EditorToolbar } from "./EditorToolbar";
+import { headingLevelOfLine, type EditorCommand } from "../editor/commands";
 import { SplitHandle, splitColumns } from "./SplitHandle";
 
 export type ViewMode = "source" | "split" | "preview";
@@ -76,10 +78,27 @@ export function EditorPane({
   // 分屏容器（grid）的引用：分隔条拖动时直接改它的 grid-template-columns，
   // 不走 React 状态，避免每帧重渲染整棵树
   const bodyRef = useRef<HTMLDivElement>(null);
+  // 工具栏要知道"当前行是什么格式"：光标行由本组件维护（上层只关心行列号的展示）
+  const editorRef = useRef<SourceEditorHandle>(null);
+  const [caretLine, setCaretLine] = useState(1);
+  const handleCaretChange = useCallback(
+    (position: { line: number; column: number }): void => {
+      setCaretLine(position.line);
+      onCaretChange(position);
+    },
+    [onCaretChange],
+  );
   // 切换文件时把光标位置复位到开头，避免沿用上一个文档的位置
   useEffect(() => {
     onCaretChange({ line: 1, column: 1 });
   }, [file?.path, onCaretChange]);
+
+  // 工具栏要显示"当前行是什么格式"。必须放在下面的提前返回**之前**——
+  // 放在返回之后会违反 Hooks 规则（没有打开文件时 hook 数量不同），React 会直接报错。
+  const currentLine = useMemo(() => file?.text.split("\n")[caretLine - 1] ?? "", [
+    file?.text,
+    caretLine,
+  ]);
 
   if (!file) {
     return (
@@ -179,6 +198,17 @@ export function EditorPane({
         </div>
       ) : null}
 
+      {mode === "preview" ? null : (
+        <EditorToolbar
+          headingLevel={headingLevelOfLine(currentLine)}
+          onCommand={(command: EditorCommand) => {
+            const done = editorRef.current?.runCommand(command);
+            // 代码块里改标题这类"位置不合适"的命令要给出反馈，不能静默无事发生
+            if (done === false) onNotice?.("当前位置不支持该格式（例如围栏代码块内）");
+          }}
+        />
+      )}
+
       <div
         className={`doc-body doc-body-${mode}`}
         data-testid="doc-body"
@@ -188,10 +218,11 @@ export function EditorPane({
       >
         {mode === "preview" ? null : (
           <SourceEditor
+            ref={editorRef}
             value={file.text}
             path={file.path}
             onChange={onChange}
-            onCaretChange={onCaretChange}
+            onCaretChange={handleCaretChange}
           />
         )}
 

@@ -132,6 +132,40 @@ describe("EditorPane · 视图模式", () => {
     );
   });
 
+  it("工具栏插入公式块：改动真的落到文档上（R-38）", () => {
+    const { handlers } = renderPane({ file: file("README.md", "前文") });
+
+    fireEvent.click(screen.getByTestId("insert-menu"));
+    fireEvent.click(screen.getByTestId("insert-mathBlock"));
+
+    expect(handlers.onChange).toHaveBeenCalledTimes(1);
+    expect(handlers.onChange.mock.calls[0][0]).toContain("$$");
+  });
+
+  it("工具栏「格式」显示当前行格式（R-38）", () => {
+    renderPane({ file: file("README.md", "# 一级标题\n正文") });
+    // 初始光标在第 1 行 → 显示一级标题
+    expect(screen.getByTestId("format-menu")).toHaveTextContent("格式：标题 1");
+  });
+
+  it("代码块内的标题命令被拒绝，并给出提示而不是静默无事发生（R-38）", () => {
+    const { handlers } = renderPane({ file: file("README.md", "```\ncode\n```") });
+    // 把光标放进代码块内部（否则命令会正常执行）
+    const editor = screen.getByTestId("editor") as HTMLTextAreaElement;
+    editor.setSelectionRange(5, 5);
+
+    fireEvent.click(screen.getByTestId("format-menu"));
+    fireEvent.click(screen.getByTestId("heading-1"));
+
+    expect(handlers.onChange).not.toHaveBeenCalled();
+    expect(handlers.onNotice).toHaveBeenCalledWith(expect.stringContaining("不支持"));
+  });
+
+  it("纯预览模式下没有工具栏（此时没有源码可改）", () => {
+    renderPane({ initialMode: "preview" });
+    expect(screen.queryByTestId("editor-toolbar")).toBeNull();
+  });
+
   it("源码/预览单栏模式下没有分隔条", () => {
     renderPane({ initialMode: "source" });
     expect(screen.queryByTestId("split-handle")).toBeNull();

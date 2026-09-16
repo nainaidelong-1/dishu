@@ -38,9 +38,44 @@ import {
   lineNumbers,
 } from "@codemirror/view";
 import { tags as t } from "@lezer/highlight";
-import { useEffect, useRef } from "react";
+import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
 
+import { specForCommand, type EditorCommand } from "../editor/commands";
 import type { CaretPosition } from "../workspace/caret";
+
+/** R-25 的插入/格式快捷键。放在编辑器 keymap 上：只有编辑器聚焦时才拦截，
+    不会和窗口级的 Ctrl+S 之类抢事件 */
+export const commandBindings: Array<[string, EditorCommand]> = [
+  // 标题用 Ctrl+1…6（与 Typora 一致），正文 Ctrl+0
+  ["Mod-1", { type: "heading", level: 1 }],
+  ["Mod-2", { type: "heading", level: 2 }],
+  ["Mod-3", { type: "heading", level: 3 }],
+  ["Mod-4", { type: "heading", level: 4 }],
+  ["Mod-5", { type: "heading", level: 5 }],
+  ["Mod-6", { type: "heading", level: 6 }],
+  ["Mod-0", { type: "heading", level: 0 }],
+  // 插入类快捷键一律用 Ctrl+Alt+字母，而不是 Ctrl+Shift+字母——这是实测逼出来的结论：
+  //   · CodeMirror 对单字符按键会**先尝试"丢掉 Shift"的候选名**，
+  //     于是 Ctrl+Shift+I / Ctrl+Shift+K 会被 Mod-i（斜体）/ Mod-k（链接）抢走；
+  //   · 另外部分 Ctrl+Shift+字母组合（实测 M、D）在真实 Chromium 里根本到不了编辑器。
+  // 下面这些组合都在真实浏览器里逐个验证过（e2e/insert-commands.spec.ts 也在盯着）。
+  ["Mod-Alt-m", { type: "mathBlock" }],
+  ["Mod-Alt-i", { type: "inlineMath" }],
+  ["Mod-Alt-k", { type: "codeBlock" }],
+  ["Mod-Alt-t", { type: "table" }],
+  ["Mod-Alt-q", { type: "quote" }],
+  ["Mod-Alt-l", { type: "taskList" }],
+  ["Mod-Alt-h", { type: "horizontalRule" }],
+];
+
+/**
+ * 供工具栏与快捷键调用的命令入口。
+ * `runCommand` 返回 false 表示"这个位置不适合执行"，由调用方决定怎么提示。
+ */
+export interface SourceEditorHandle {
+  runCommand(command: EditorCommand): boolean;
+  focus(): void;
+}
 
 export interface SourceEditorProps {
   /** 文档全文（唯一事实来源是工作区状态机，这里只跟随） */
@@ -169,11 +204,13 @@ const baseExtensions: Extension[] = [
   closeBrackets(),
   syntaxHighlighting(highlight),
   search(),
-  keymap.of([...closeBracketsKeymap, ...defaultKeymap, ...historyKeymap, ...searchKeymap, indentWithTab]),
   theme,
 ];
 
-export function SourceEditor({ value, path, onChange, onCaretChange }: SourceEditorProps) {
+export const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(function SourceEditor(
+  { value, path, onChange, onCaretChange }: SourceEditorProps,
+  ref,
+) {
   const hostRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
   const pathRef = useRef<string | null>(null);
@@ -184,6 +221,33 @@ export function SourceEditor({ value, path, onChange, onCaretChange }: SourceEdi
   // 直接闭包会永远捕获第一轮渲染的旧回调
   const handlersRef = useRef({ onChange, onCaretChange });
   handlersRef.current = { onChange, onCaretChange };
+
+  // 把"执行命令"的逻辑放在 ref 上：keymap 在挂载时绑定一次，不能闭包捕获每轮渲染的新函数
+  const runCommandRef = useRef<(command: EditorCommand) => boolean>(() => false);
+  runCommandRef.current = (command: EditorCommand): boolean => {
+    const view = viewRef.current;
+    if (view === null) return false;
+    const spec = specForCommand(view.state, command);
+    if (spec === null) return false;
+    view.dispatch({
+      changes: spec.changes,
+      selection: spec.selection,
+      // userEvent 让撤销历史把这条命今与逐字输入区分开（分组更合理）
+      userEvent: "input.command",
+      scrollIntoView: true,
+    });
+    view.focus();
+    return true;
+  };
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      runCommand: (command: EditorCommand) => runCommandRef.current(command),
+      focus: () => viewRef.current?.focus(),
+    }),
+    [],
+  );
 
   // 挂载时创建编辑器；卸载时销毁
   useEffect(() => {
@@ -204,7 +268,24 @@ export function SourceEditor({ value, path, onChange, onCaretChange }: SourceEdi
       }
     });
 
-    const extensions: Extension[] = [...baseExtensions, updateListener];
+    // 快捷键（R-25）：只在编辑器获得焦点时生效，因此挂在编辑器 keymap 上而不是 window。
+    // 键位表见下方 commandBindings（插入类一律 Ctrl+Alt+字母，理由写在那里）。
+    const commandKeymap = keymap.of([
+      ...commandBindings.map(([key, command]) => ({
+        key,
+        run: () => {
+          runCommandRef.current(command);
+          return true;
+        },
+      })),
+      ...closeBracketsKeymap,
+      ...defaultKeymap,
+      ...historyKeymap,
+      ...searchKeymap,
+      indentWithTab,
+    ]);
+
+    const extensions: Extension[] = [...baseExtensions, updateListener, commandKeymap];
     extensionsRef.current = extensions;
 
     const view = new EditorView({
@@ -252,4 +333,4 @@ export function SourceEditor({ value, path, onChange, onCaretChange }: SourceEdi
   }, [value, path]);
 
   return <div className="source-editor" ref={hostRef} data-testid="editor" />;
-}
+});

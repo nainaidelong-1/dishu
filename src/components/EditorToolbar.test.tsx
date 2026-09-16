@@ -1,0 +1,107 @@
+/**
+ * 工具栏测试（R-38）。
+ *
+ * 要验证的是"按钮把正确的命令交出去"，以及两个容易被忽略的细节：
+ * 当前格式要显示出来（否则用户不知道按下去会发生什么）、菜单要能收起。
+ */
+
+import { fireEvent, render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+
+import { EditorToolbar } from "./EditorToolbar";
+
+function setup(headingLevel: Parameters<typeof EditorToolbar>[0]["headingLevel"] = 0) {
+  const onCommand = vi.fn();
+  render(<EditorToolbar headingLevel={headingLevel} onCommand={onCommand} />);
+  return { onCommand };
+}
+
+describe("EditorToolbar", () => {
+  it("按钮上显示当前行的格式", () => {
+    setup(2);
+    expect(screen.getByTestId("format-menu")).toHaveTextContent("格式：标题 2");
+  });
+
+  it("正文行显示「正文」", () => {
+    setup(0);
+    expect(screen.getByTestId("format-menu")).toHaveTextContent("格式：正文");
+  });
+
+  it("展开格式菜单，当前级别被标记，点击后抛出对应命令并收起", () => {
+    const { onCommand } = setup(1);
+
+    fireEvent.click(screen.getByTestId("format-menu"));
+    expect(screen.getByTestId("heading-1")).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByTestId("heading-3")).toHaveAttribute("aria-checked", "false");
+
+    fireEvent.click(screen.getByTestId("heading-3"));
+    expect(onCommand).toHaveBeenCalledWith({ type: "heading", level: 3 });
+    // 菜单收起
+    expect(screen.queryByTestId("heading-3")).toBeNull();
+  });
+
+  it("可以还原为正文（level 0）", () => {
+    const { onCommand } = setup(3);
+    fireEvent.click(screen.getByTestId("format-menu"));
+    fireEvent.click(screen.getByTestId("heading-0"));
+    expect(onCommand).toHaveBeenCalledWith({ type: "heading", level: 0 });
+  });
+
+  it("插入菜单里的每一项都抛出正确的命令", () => {
+    const { onCommand } = setup();
+
+    const cases: Array<[string, string]> = [
+      ["insert-mathBlock", "mathBlock"],
+      ["insert-inlineMath", "inlineMath"],
+      ["insert-table", "table"],
+      ["insert-codeBlock", "codeBlock"],
+      ["insert-quote", "quote"],
+      ["insert-taskList", "taskList"],
+      ["insert-link", "link"],
+      ["insert-image", "image"],
+      ["insert-horizontalRule", "horizontalRule"],
+    ];
+
+    for (const [testId, type] of cases) {
+      fireEvent.click(screen.getByTestId("insert-menu"));
+      fireEvent.click(screen.getByTestId(testId));
+      expect(onCommand, testId).toHaveBeenLastCalledWith({ type });
+    }
+  });
+
+  it("加粗/斜体/链接是独立按钮，各抛各的命令", () => {
+    const { onCommand } = setup();
+
+    fireEvent.click(screen.getByTestId("format-bold"));
+    expect(onCommand).toHaveBeenLastCalledWith({ type: "wrap", marker: "**" });
+
+    fireEvent.click(screen.getByTestId("format-italic"));
+    expect(onCommand).toHaveBeenLastCalledWith({ type: "wrap", marker: "*" });
+
+    fireEvent.click(screen.getByTestId("format-link"));
+    expect(onCommand).toHaveBeenLastCalledWith({ type: "link" });
+  });
+
+  it("Esc 收起菜单", () => {
+    setup();
+    fireEvent.click(screen.getByTestId("insert-menu"));
+    expect(screen.getByTestId("insert-mathBlock")).toBeInTheDocument();
+
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByTestId("insert-mathBlock")).toBeNull();
+  });
+
+  it("再次点击同一个按钮也收起菜单（切换行为）", () => {
+    setup();
+    fireEvent.click(screen.getByTestId("format-menu"));
+    expect(screen.getByTestId("heading-1")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("format-menu"));
+    expect(screen.queryByTestId("heading-1")).toBeNull();
+  });
+
+  it("提示行告知常用快捷键（R-25 的可发现性）", () => {
+    setup();
+    expect(screen.getByTestId("editor-toolbar")).toHaveTextContent("Ctrl+Alt+M");
+    expect(screen.getByTestId("editor-toolbar")).toHaveTextContent("Ctrl+1");
+  });
+});

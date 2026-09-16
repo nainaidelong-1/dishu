@@ -1,0 +1,270 @@
+/**
+ * 编辑命令（R-38 的工具层，R-25 的快捷键也走这里）。
+ *
+ * 设计：**纯函数**——输入 `EditorState` + 参数，输出"事务规格"（改动 + 新选区），
+ * 不碰 DOM、不持有视图，因此可以只用 `EditorState.create({ doc })` 在无 DOM 环境下单测。
+ * 组件层（SourceEditor / EditorToolbar）只负责把规格 dispatch 出去。
+ *
+ * 之所以不直接写字符串拼接：改动必须走"偏移量"才能保住未选中的部分与撤销历史；
+ * 而且命令要处理边界情况（空选区、多行选区、代码块内该不该生效）。
+ */
+
+import type { EditorState } from "@codemirror/state";
+
+/** 单条改动 */
+export interface EditChange {
+  from: number;
+  to: number;
+  insert: string;
+}
+
+/** 一条命令产生的事务规格（改动可以是多段，撤销时算一步） */
+export interface EditSpec {
+  changes: EditChange | EditChange[];
+  selection?: { anchor: number; head?: number };
+}
+
+export type HeadingLevel = 0 | 1 | 2 | 3 | 4 | 5 | 6;
+
+export type EditorCommand =
+  | { type: "heading"; level: HeadingLevel }
+  | { type: "mathBlock" }
+  | { type: "inlineMath" }
+  | { type: "codeBlock" }
+  | { type: "table" }
+  | { type: "quote" }
+  | { type: "taskList" }
+  | { type: "link" }
+  | { type: "image" }
+  | { type: "horizontalRule" }
+  | { type: "wrap"; marker: string };
+
+/** 解析某一行是几级标题（0 表示不是标题）；供工具栏显示当前状态 */
+export function headingLevelOfLine(line: string): HeadingLevel {
+  const match = /^(#{1,6})\s/.exec(line);
+  if (match === null) return 0;
+  const level = match[1].length;
+  return (level >= 1 && level <= 6 ? level : 0) as HeadingLevel;
+}
+
+/** 选区覆盖的整行范围（含行首到尾） */
+function selectedLineRange(state: EditorState): { from: number; to: number; lines: string[] } {
+  const selection = state.selection.main;
+  const startLine = state.doc.lineAt(selection.from);
+  const endLine = state.doc.lineAt(selection.to);
+  const lines: string[] = [];
+  for (let number = startLine.number; number <= endLine.number; number += 1) {
+    lines.push(state.doc.line(number).text);
+  }
+  return { from: startLine.from, to: endLine.to, lines };
+}
+
+/**
+ * 光标/选区是否落在围栏代码块内部。
+ *
+ * 标题格式在代码块里改是没有意义的（`# ` 会变成代码内容），所以这类命令要拒绝。
+ * 用一个很朴素的扫描：数光标之前的 ``` 出现次数，奇数即在代码块内。
+ */
+export function isInsideFencedCode(state: EditorState, position: number): boolean {
+  const before = state.doc.sliceString(0, position);
+  const fences = before.match(/^\s*```/gm);
+  return fences !== null && fences.length % 2 === 1;
+}
+
+/**
+ * 设置标题级别（R-38 的"标题格式设置"）。
+ * - 作用范围是**选区覆盖的所有行**（未选中时即当前行）
+ * - 已经是指定的级别则去掉（再点一次取消），级别不同则替换
+ * - 代码块内拒绝，返回 null 让调用方给提示
+ */
+export function setHeadingSpec(state: EditorState, level: HeadingLevel): EditSpec | null {
+  if (isInsideFencedCode(state, state.selection.main.head)) return null;
+
+  const { from, to, lines } = selectedLineRange(state);
+  const next = lines
+    .map((line) => {
+      const body = line.replace(/^#{1,6}\s+/, "");
+      if (level === 0) return body;
+      // 逐行判断：多行选区里"已是该级别"的行应取消，而不是统一套用
+      const current = headingLevelOfLine(line);
+      return current === level ? body : `${"#".repeat(level)} ${body}`;
+    })
+    .join("\n");
+
+  return { changes: { from, to, insert: next }, selection: { anchor: from } };
+}
+
+/** 行首缩进（保留列表/引用里的缩进习惯） */
+function indentOf(line: string): string {
+  const match = /^(\s*)/.exec(line);
+  return match === null ? "" : match[1];
+}
+
+/** 插入块级内容：必要时补空行，保证块语法成立 */
+function insertBlockSpec(state: EditorState, body: string, caretOffsetFromStart: number): EditSpec {
+  const selection = state.selection.main;
+  const line = state.doc.lineAt(selection.from);
+  const indent = indentOf(line.text);
+  const atLineStart = selection.from === line.from;
+  // 行中间插入块级内容会破坏语法，统一挪到行尾之后另起
+  const insertFrom = selection.from === line.to ? selection.from : line.to;
+  const prefix = atLineStart || line.text.trim() === "" ? "" : "\n";
+  const text = `${prefix}${indent}${body.split("\n").join(`\n${indent}`)}`;
+
+  return {
+    changes: { from: insertFrom, to: selection.to >= line.to ? selection.to : insertFrom, insert: text },
+    selection: { anchor: insertFrom + prefix.length + indent.length + caretOffsetFromStart },
+  };
+}
+
+/** 公式块 `$$ … $$`，光标落在中间那一行（R-38） */
+export function insertMathBlockSpec(state: EditorState): EditSpec {
+  return insertBlockSpec(state, "$$\n\n$$", 3);
+}
+
+/** 行内公式：选中就包起来，没选就插入空的一对并把光标放中间 */
+export function wrapInlineMathSpec(state: EditorState): EditSpec {
+  const selection = state.selection.main;
+  const text = state.doc.sliceString(selection.from, selection.to);
+  const insert = `$${text}$`;
+  return {
+    changes: { from: selection.from, to: selection.to, insert },
+    // 选中内容时把光标放到公式之后（接着写正文）；空选区时落在两个 $ 之间（直接开始输入）
+    selection: {
+      anchor: text === "" ? selection.from + 1 : selection.from + insert.length,
+    },
+  };
+}
+
+/** 代码块 */
+export function insertCodeBlockSpec(state: EditorState, language = ""): EditSpec {
+  return insertBlockSpec(state, `\`\`\`${language}\n\n\`\`\``, 4 + language.length);
+}
+
+/** 表格骨架 */
+export function insertTableSpec(state: EditorState, columns = 3, rows = 2): EditSpec {
+  const header = `| ${Array.from({ length: columns }, (_, index) => `列${index + 1}`).join(" | ")} |`;
+  const divider = `| ${Array.from({ length: columns }, () => "---").join(" | ")} |`;
+  const body = Array.from({ length: rows }, () => `| ${Array.from({ length: columns }, () => "  ").join(" | ")} |`);
+  return insertBlockSpec(state, [header, divider, ...body].join("\n"), 2);
+}
+
+/** 引用块 */
+export function insertQuoteSpec(state: EditorState): EditSpec {
+  return insertBlockSpec(state, "> ", 2);
+}
+
+/** 任务列表（GFM） */
+export function insertTaskListSpec(state: EditorState): EditSpec {
+  return insertBlockSpec(state, "- [ ] \n- [ ] ", 6);
+}
+
+/** 链接：选中文本作为链接文字，否则给占位文字 */
+export function insertLinkSpec(state: EditorState): EditSpec {
+  const selection = state.selection.main;
+  const text = state.doc.sliceString(selection.from, selection.to) || "链接文字";
+  const insert = `[${text}](url)`;
+  return {
+    changes: { from: selection.from, to: selection.to, insert },
+    // 光标落在 url 上，直接可替换
+    selection: { anchor: selection.from + text.length + 3, head: selection.from + text.length + 6 },
+  };
+}
+
+/** 图片 */
+export function insertImageSpec(state: EditorState): EditSpec {
+  const selection = state.selection.main;
+  const text = state.doc.sliceString(selection.from, selection.to) || "图片说明";
+  const insert = `![${text}](path)`;
+  return {
+    changes: { from: selection.from, to: selection.to, insert },
+    selection: { anchor: selection.from + text.length + 4, head: selection.from + text.length + 8 },
+  };
+}
+
+/** 分隔线 */
+export function insertHorizontalRuleSpec(state: EditorState): EditSpec {
+  return insertBlockSpec(state, "---", 3);
+}
+
+/**
+ * 用标记包裹选区（粗体 `**` / 斜体 `*` / 行内代码 `` ` ``）。
+ * 已经有相同标记时**去掉**（再点一次取消），这是所见即所得编辑器里最习惯的行为。
+ */
+export function toggleWrapSpec(state: EditorState, marker: string): EditSpec {
+  const selection = state.selection.main;
+  const text = state.doc.sliceString(selection.from, selection.to);
+  const length = marker.length;
+
+  const before = state.doc.sliceString(Math.max(0, selection.from - length), selection.from);
+  const after = state.doc.sliceString(selection.to, Math.min(state.doc.length, selection.to + length));
+
+  // 选中内容自带标记
+  if (text.startsWith(marker) && text.endsWith(marker) && text.length >= length * 2) {
+    const inner = text.slice(length, text.length - length);
+    return {
+      changes: { from: selection.from, to: selection.to, insert: inner },
+      selection: { anchor: selection.from, head: selection.from + inner.length },
+    };
+  }
+
+  // 标记在选区外侧
+  if (before === marker && after === marker) {
+    return {
+      changes: [
+        { from: selection.from - length, to: selection.from, insert: "" },
+        { from: selection.to, to: selection.to + length, insert: "" },
+      ],
+      selection: { anchor: selection.from - length, head: selection.to - length },
+    };
+  }
+
+  const insert = `${marker}${text}${marker}`;
+  return {
+    changes: { from: selection.from, to: selection.to, insert },
+    selection: {
+      anchor: selection.from + length,
+      head: selection.from + length + text.length,
+    },
+  };
+}
+
+/** 命令 → 事务规格。返回 null 表示该位置不适合执行（例如代码块里改标题） */
+export function specForCommand(state: EditorState, command: EditorCommand): EditSpec | null {
+  switch (command.type) {
+    case "heading":
+      return setHeadingSpec(state, command.level);
+    case "mathBlock":
+      return insertMathBlockSpec(state);
+    case "inlineMath":
+      return wrapInlineMathSpec(state);
+    case "codeBlock":
+      return insertCodeBlockSpec(state);
+    case "table":
+      return insertTableSpec(state);
+    case "quote":
+      return insertQuoteSpec(state);
+    case "taskList":
+      return insertTaskListSpec(state);
+    case "link":
+      return insertLinkSpec(state);
+    case "image":
+      return insertImageSpec(state);
+    case "horizontalRule":
+      return insertHorizontalRuleSpec(state);
+    case "wrap":
+      return toggleWrapSpec(state, command.marker);
+    default:
+      return null;
+  }
+}
+
+/** 行首加/去前缀（用于引用、任务列表这类"按行"的格式） */
+export function toggleLinePrefixSpec(state: EditorState, prefix: string): EditSpec {
+  const { from, to, lines } = selectedLineRange(state);
+  const allPrefixed = lines.every((line) => line.startsWith(prefix));
+  const next = lines
+    .map((line) => (allPrefixed ? line.slice(prefix.length) : `${prefix}${line}`))
+    .join("\n");
+  return { changes: { from, to, insert: next }, selection: { anchor: from } };
+}
