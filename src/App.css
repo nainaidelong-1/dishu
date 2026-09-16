@@ -1189,6 +1189,26 @@ body {
   color: var(--danger);
 }
 
+/* ============ 数学公式（R-37） ============ */
+
+/* 块级公式：超宽时横向滚动而不是撑破布局或换行（换行会破坏公式语义） */
+.markdown-body .katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: var(--space-2) 0;
+  margin: var(--space-4) 0;
+}
+
+/* KaTeX 的行内公式默认 vertical-align 与中文行高差得较多，轻微收敛更协调 */
+.markdown-body .katex {
+  font-size: 1.05em;
+}
+
+/* 公式里的颜色跟随主题（KaTeX 默认用 currentColor，这里只需保证错误片段可见） */
+.markdown-body .katex-error {
+  color: var(--danger);
+}
+
 /* ============ 状态栏 ============ */
 
 .statusbar {

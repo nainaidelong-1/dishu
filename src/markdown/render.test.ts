@@ -15,7 +15,13 @@
 
 import { describe, expect, it } from "vitest";
 
-import { HEADING_ID_PREFIX, normalizeAnchor, renderMarkdown, resolveAnchor } from "./render";
+import {
+  HEADING_ID_PREFIX,
+  normalizeAnchor,
+  renderMarkdown,
+  resolveAnchor,
+  scrubStyleValue,
+} from "./render";
 
 describe("renderMarkdown · 基础语法", () => {
   it("标题渲染为 h1~h6，并带上可供跳转的 id", () => {
@@ -206,5 +212,109 @@ describe("normalizeAnchor", () => {
   it("空锚点与非法编码不抛错", () => {
     expect(normalizeAnchor("#")).toBe("");
     expect(() => normalizeAnchor("#%E4%B8")).not.toThrow();
+  });
+});
+
+describe("数学公式（R-37）", () => {
+  it("行内公式渲染成 KaTeX 产物，而不是保留原始 $…$", () => {
+    const html = renderMarkdown("质能关系是 $E = mc^2$，很简洁。");
+
+    expect(html).toContain("katex");
+    expect(html).toContain("<math");
+    // 原始写法不应作为文本露出
+    expect(html).not.toContain("$E = mc^2$");
+  });
+
+  it("块级公式渲染成 display 模式（独占一行、可横向滚动）", () => {
+    const html = renderMarkdown("$$\n\\int_0^1 x^2 \\, dx = \\frac{1}{3}\n$$");
+
+    expect(html).toContain("katex-display");
+    expect(html).toContain("<math");
+  });
+
+  it("MathML 语义层被保留——净化没把它剥掉（否则公式会被读屏软件忽略）", () => {
+    const html = renderMarkdown("$a^2 + b^2 = c^2$");
+
+    expect(html).toContain("<semantics>");
+    expect(html).toContain("<annotation");
+    expect(html).toContain("application/x-tex");
+  });
+
+  it("公式依赖的行内 style 与内部类名都存活（否则公式会排版错乱）", () => {
+    const html = renderMarkdown("$\\frac{a}{b}$");
+
+    // KaTeX 的内部类名（mord / strut / vlist-t…）不带 katex 前缀，
+    // 早期实现按元素自身类名判断"是否公式"，把这些类名与 style 一起剥掉了
+    expect(html).toMatch(/class="[^"]*mord/);
+    expect(html).toMatch(/style="[^"]*height:\s*[\d.]+em/);
+  });
+
+  it("错误公式降级成可读的错误片段，不抛错也不打掉整篇预览", () => {
+    const html = renderMarkdown("前文\n\n$\\frac{1}{$\n\n后文");
+
+    expect(html).toContain("katex-error");
+    expect(html).toContain("前文");
+    expect(html).toContain("后文");
+  });
+
+  it("货币写法确实会被当成公式——这是 $…$ 行内公式的已知代价，用 \\$ 转义", () => {
+    // 记录现状而不是假装它不存在：`$5 与 $10` 会被 remark-math 当成行内公式。
+    // 与 Typora 行为一致（都启用 $…$ 行内公式），需要写字面美元符号时用反斜杠转义。
+    expect(renderMarkdown("价格 $5 与 $10 之间的差异")).toContain("katex");
+    expect(renderMarkdown("价格 \\$5 与 \\$10 之间的差异")).not.toContain("katex");
+  });
+
+  it("\\href 这类可写进 DOM 的宏被 trust:false 挡住", () => {
+    const html = renderMarkdown("$\\href{javascript:alert(1)}{点我}$");
+
+    // KaTeX 在 trust:false 下不认识 \href，把它当普通命令渲染成**文本**
+    // （源码只出现在 MathML 的 annotation 里，那是惰性内容）。
+    // 所以真正要守的不变量是"不产出可点击链接"，而不是"字符串不存在"。
+    expect(html).toContain("\\href");
+    expect(html).not.toContain("<a ");
+    expect(html).not.toContain("href=");
+  });
+});
+
+describe("公式与净化的交界（R-20 在 R-37 上的延伸）", () => {
+  it("非公式元素的行内 style 会被整个删掉", () => {
+    const html = renderMarkdown('<span style="position:fixed;inset:0;background:#fff">盖住界面</span>');
+
+    expect(html).not.toContain("style=");
+    expect(html).toContain("盖住界面");
+  });
+
+  it("冒充 katex 的元素：危险声明被剥掉，安全声明保留", () => {
+    const html = renderMarkdown(
+      '<span class="katex" style="height:1em;background:url(http://evil.example/x.png)">x</span>',
+    );
+
+    expect(html).toContain("height: 1em");
+    expect(html).not.toContain("url(");
+    expect(html).not.toContain("evil.example");
+  });
+
+  it("script / onerror 这类注入仍然被挡住（回归）", () => {
+    const html = renderMarkdown('<script>window.x=1</script><img src=x onerror="window.x=1">');
+
+    expect(html).not.toContain("<script");
+    expect(html).not.toContain("onerror");
+  });
+});
+
+describe("scrubStyleValue", () => {
+  it("只保留白名单属性", () => {
+    expect(scrubStyleValue("height: 1em; color: red; top: 0.2em")).toBe("height: 1em; top: 0.2em");
+  });
+
+  it("危险值与转义一律丢弃", () => {
+    expect(scrubStyleValue("background: url(http://x/y.png)")).toBeNull();
+    expect(scrubStyleValue("width: expression(alert(1))")).toBeNull();
+    expect(scrubStyleValue('content: "\\\\"')).toBeNull();
+  });
+
+  it("全部被过滤时返回 null（调用方据此删除 style）", () => {
+    expect(scrubStyleValue("color: red")).toBeNull();
+    expect(scrubStyleValue("")).toBeNull();
   });
 });

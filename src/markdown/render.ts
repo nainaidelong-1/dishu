@@ -1,5 +1,5 @@
 /**
- * Markdown → 安全 HTML（R-16 / R-17 / R-19 / R-20 / R-21）。
+ * Markdown → 安全 HTML（R-16 / R-17 / R-19 / R-20 / R-21 / R-37）。
  *
  * 为什么不用 `markdown-it` 一步出 HTML：本项目要长期养（需求文档已定 AST 路线），
  * 保留 AST 才能接 TOC、脚注、双链等后续能力，而且"净化"必须作用在**节点树**上而不是字符串上。
@@ -7,25 +7,37 @@
  * 管线顺序（顺序本身是安全约定，改动前先想清楚）：
  *   remark-parse            源码 → mdast
  *   remark-gfm              GFM：表格、任务列表、删除线、自动链接
+ *   remark-math             数学：`$…$` 行内、`$$…$$` 块级（R-37）
  *   remark-rehype           mdast → hast；allowDangerousHtml 让文档里的内联 HTML 进入树
  *   rehype-raw              把 raw 节点解析成真实节点（**只有这一步之后，内联 HTML 才可被过滤**）
+ *   rehype-katex            LaTeX → KaTeX 排版产物（生成大量 span 与 MathML）
  *   rehype-slug             给标题加 id，供页内 #锚点跳转
  *   rehype-highlight        代码高亮（lowlight，全部本地打包，满足 NFR-02 离线）
  *   rehypeBlockRemoteImages 远程图片不自动加载
+ *   rehypeWrapTables        表格套滚动容器
+ *   rehype-scrub-styles     KaTeX 需要 style，这里把非公式元素的 style 清掉、公式的做属性白名单
  *   rehype-sanitize         **白名单净化，必须是最后一步**（R-20）
  *   rehype-stringify        hast → HTML 字符串
  *
  * 关于 `allowDangerousHtml`：它本身不安全，**必须**与 `rehype-raw` + `rehype-sanitize` 一起用。
  * 只打开它而不加 `rehype-raw` 时，raw 节点会绕过净化被原样输出——那才是真正的漏洞。
  * 本文件三者齐备，且 `render.test.ts` 里有专门的注入用例盯着。
+ *
+ * 关于 KaTeX 与净化（R-37 的关键约束）：KaTeX 依赖**行内 style** 排版（height/margin/top/…），
+ * 也依赖 MathML 标签，默认白名单两者都不放行——直接接上去公式会被剥成残骸。
+ * 处理办法是"放行 + 收紧"：白名单放行 MathML 与 style，再由 `rehypeScrubKatexStyles`
+ * 把非公式元素的 style 整个删掉、公式元素的 style 限定在 KaTeX 实际用到的属性上。
+ * 顺序上它必须在 sanitize **之前**，否则净化之后就没有收窄的机会了。
  */
 
 import rehypeHighlight from "rehype-highlight";
+import rehypeKatex from "rehype-katex";
 import rehypeRaw from "rehype-raw";
 import rehypeSanitize, { defaultSchema } from "rehype-sanitize";
 import rehypeSlug from "rehype-slug";
 import rehypeStringify from "rehype-stringify";
 import remarkGfm from "remark-gfm";
+import remarkMath from "remark-math";
 import remarkParse from "remark-parse";
 import remarkRehype from "remark-rehype";
 import { unified } from "unified";
@@ -39,18 +51,62 @@ import { unified } from "unified";
 export const HEADING_ID_PREFIX = "user-content-";
 
 /**
+ * KaTeX 用到的 MathML 标签（据 katex 实际输出枚举，不是照抄规范全集——
+ * 白名单越窄越安全，漏了某个极少见的构造时再补）。
+ */
+const MATHML_TAGS = [
+  "math",
+  "semantics",
+  "annotation",
+  "annotation-xml",
+  "mrow",
+  "mi",
+  "mn",
+  "mo",
+  "mtext",
+  "mspace",
+  "ms",
+  "msup",
+  "msub",
+  "msubsup",
+  "mfrac",
+  "msqrt",
+  "mroot",
+  "mstyle",
+  "mpadded",
+  "mphantom",
+  "menclose",
+  "mover",
+  "munder",
+  "munderover",
+  "mmultiscripts",
+  "mprescripts",
+  "none",
+  "mtable",
+  "mtr",
+  "mtd",
+];
+
+/** MathML 元素上需要放行的属性 */
+const MATHML_ATTRIBUTES = ["className", "style", "ariaHidden", "xmlns", "display", "encoding", "mathvariant"];
+
+/**
  * 净化白名单：基于 `rehype-sanitize` 默认 schema（对齐 GitHub 的规则）做**最小扩展**。
  *
  * 为什么要扩展：默认规则下 `span` 不允许任何属性、标题不允许 `id`，
  * 于是「代码高亮的 `hljs-*` 类名」与「页内锚点」会**静默失效**——
  * 页面看起来正常，样式和跳转却不生效，属于很难发现的问题。
+ * R-37 的 KaTeX 同理：不放行 MathML 与 style，公式会被剥成残骸。
  */
 const schema = {
   ...defaultSchema,
+  tagNames: [...(defaultSchema.tagNames ?? []), ...MATHML_TAGS],
   attributes: {
     ...defaultSchema.attributes,
-    // 高亮产生的 span 只放行 hljs / hljs-*，以及我们自己的占位类名；其余一律丢弃
-    span: [["className", /^(hljs(-|$)|md-blocked-image)/]],
+    // 高亮 span 放行 hljs / 占位类名 / KaTeX 类名与内部类名。
+    // 真正的收窄在 rehypeScrubKatexStyles：公式子树内的类名原样保留（KaTeX 排版依赖它们），
+    // 子树外只留 hljs / md-blocked-image——写在 schema 里的正则做不到"按祖先判断"。
+    span: ["className", "style", "ariaHidden"],
     // 页内跳转依赖标题 id（R-19）
     h1: ["id"],
     h2: ["id"],
@@ -65,9 +121,123 @@ const schema = {
     a: [...(defaultSchema.attributes?.a ?? []), "title"],
     // 表格滚动容器（见 rehypeWrapTables）
     div: [["className", /^table-scroll$/]],
+    // MathML：KaTeX 的语义层（辅助技术读的是这一层）
+    ...Object.fromEntries(MATHML_TAGS.map((tag) => [tag, MATHML_ATTRIBUTES])),
   },
   clobberPrefix: HEADING_ID_PREFIX,
 } as typeof defaultSchema;
+
+/**
+ * KaTeX 实际会用到的 style 属性白名单（来自对 katex 输出的实测枚举）。
+ * 只放这些，避免行内 style 变成任意 CSS 的入口（例如 position:fixed 盖住界面）。
+ */
+export const KATEX_STYLE_PROPERTIES = new Set([
+  "border-bottom-width",
+  "font-size",
+  "height",
+  "left",
+  "margin-left",
+  "margin-right",
+  "min-width",
+  "padding-left",
+  "padding-right",
+  "position",
+  "right",
+  "top",
+  "vertical-align",
+  "width",
+]);
+
+/** 值里出现这些一律丢弃（KaTeX 在 trust:false 下本不该产生它们，属纵深防御） */
+const UNSAFE_STYLE_VALUE = /url\s*\(|expression\s*\(|javascript:|@import|\\/i;
+
+/** 收窄一条 style：只留下白名单属性且值安全的声明 */
+export function scrubStyleValue(value: string): string | null {
+  const declarations = value
+    .split(";")
+    .map((part) => part.trim())
+    .filter((part) => part !== "")
+    .map((part) => {
+      const index = part.indexOf(":");
+      if (index === -1) return null;
+      return { property: part.slice(0, index).trim().toLowerCase(), value: part.slice(index + 1).trim() };
+    })
+    .filter((decl): decl is { property: string; value: string } => decl !== null)
+    .filter((decl) => KATEX_STYLE_PROPERTIES.has(decl.property))
+    .filter((decl) => !UNSAFE_STYLE_VALUE.test(decl.value));
+
+  if (declarations.length === 0) return null;
+  return declarations.map((decl) => `${decl.property}: ${decl.value}`).join("; ");
+}
+
+/** 元素是否是 KaTeX 的根（`.katex` / `.katex-display`）或 MathML */
+function isKatexRoot(node: Record<string, unknown>): boolean {
+  const tagName = typeof node.tagName === "string" ? node.tagName : "";
+  if (MATHML_TAGS.includes(tagName)) return true;
+  const properties = node.properties as Record<string, unknown> | undefined;
+  const className = properties?.className;
+  return Array.isArray(className) && className.some((name) => String(name).startsWith("katex"));
+}
+
+/** 非公式元素允许保留的类名（高亮与占位图） */
+const NON_KATEX_CLASS = /^(hljs(-|$)|md-blocked-image)/;
+
+/**
+ * KaTeX 与净化的交界处理，放在 sanitize **之前**：
+ *
+ * - **公式子树内**：KaTeX 的排版同时依赖行内 `style` 与内部类名（`mord` / `strut` / `vlist-t`…），
+ *   这些必须原样保留，否则公式会错位甚至只剩骨架。只对 style 做属性白名单收窄。
+ * - **公式子树外**：`style` 整个删掉、类名只留高亮与占位图——
+ *   否则文档里随手写个 `style="position:fixed;inset:0"` 就能盖住整个界面。
+ *
+ * 判断"在不在公式里"必须**沿祖先链传递**：KaTeX 只有最外层带 `katex` 类，
+ * 内部的 `strut`/`mord` 等元素本身不带任何 katex 前缀——
+ * 早期版本按元素自身类名判断，结果把公式内部的 style 全删了（公式直接排版错乱）。
+ */
+function rehypeScrubKatexStyles() {
+  return (tree: unknown): void => {
+    const scrub = (node: Record<string, unknown>, insideKatex: boolean): void => {
+      const properties = node.properties as Record<string, unknown> | undefined;
+      const tagName = typeof node.tagName === "string" ? node.tagName : "";
+      const self = insideKatex || isKatexRoot(node);
+      const isMathML = MATHML_TAGS.includes(tagName);
+
+      if (properties !== undefined) {
+        if (self) {
+          if (typeof properties.style === "string") {
+            const scrubbed = scrubStyleValue(properties.style);
+            if (scrubbed === null) delete properties.style;
+            else properties.style = scrubbed;
+          }
+        } else {
+          delete properties.style;
+          // 类名只对 span 收窄：span 是 KaTeX 与高亮的载体，
+          // 而 code/li/ul 的类名（language-*、task-list-item…）由 schema 管，
+          // 在这里一并过滤会误伤 R-16 的语言类名。
+          if (tagName === "span") {
+            const className = properties.className;
+            if (Array.isArray(className)) {
+              const kept = className.filter((name) => NON_KATEX_CLASS.test(String(name)));
+              if (kept.length === 0) delete properties.className;
+              else properties.className = kept;
+            }
+          }
+        }
+      }
+
+      const children = node.children;
+      if (!Array.isArray(children)) return;
+      for (const child of children) {
+        if (typeof child !== "object" || child === null) continue;
+        const record = child as Record<string, unknown>;
+        // MathML 子树整体视为公式内容
+        scrub(record, self || isMathML);
+      }
+    };
+
+    scrub(tree as Record<string, unknown>, false);
+  };
+}
 
 /** 是否带协议（相对路径不算，如 `docs/a.md`、`./img/x.png`） */
 function hasScheme(url: string): boolean {
@@ -160,13 +330,18 @@ function rehypeWrapTables() {
 const processor = unified()
   .use(remarkParse)
   .use(remarkGfm)
+  .use(remarkMath)
   .use(remarkRehype, { allowDangerousHtml: true })
   .use(rehypeRaw)
+  // trust: false —— 禁止 \href / \htmlClass / \includegraphics 等"能写进 DOM 的"宏，
+  // 这是 KaTeX 自带的安全开关，必须保持关闭；throwOnError: false 让错误公式降级成红色片段
+  .use(rehypeKatex, { trust: false, throwOnError: false, strict: false })
   .use(rehypeSlug)
   // ignoreMissing：文档里写了不认识的语言时要照常显示，不能抛错把整篇预览打掉
   .use(rehypeHighlight, { detect: false, ignoreMissing: true })
   .use(rehypeBlockRemoteImages)
   .use(rehypeWrapTables)
+  .use(rehypeScrubKatexStyles)
   .use(rehypeSanitize, schema)
   .use(rehypeStringify);
 
