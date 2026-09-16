@@ -51,6 +51,7 @@ function renderPane(
     onOverwrite: vi.fn(),
     onCaretChange: vi.fn(),
     onNotice: vi.fn(),
+    onSplitRatioChange: vi.fn(),
   };
   const view = render(
     <EditorPaneHarness
@@ -58,6 +59,7 @@ function renderPane(
       isDirty={false}
       externallyChanged={false}
       busy={false}
+      splitRatio={0.5}
       {...handlers}
       {...overrides}
     />,
@@ -112,6 +114,32 @@ describe("EditorPane · 视图模式", () => {
     expect(screen.queryByTestId("preview")).toBeNull();
     expect(screen.getByTestId("view-split")).toBeDisabled();
     expect(screen.getByTestId("view-preview")).toBeDisabled();
+  });
+
+  it("分屏模式下有分隔条，可以拖拽调整比例（R-36）", () => {
+    renderPane();
+    expect(screen.getByTestId("split-handle")).toBeInTheDocument();
+    // 列定义由比例生成：0.5 → 两侧各 0.5fr
+    expect(screen.getByTestId("doc-body").style.gridTemplateColumns).toBe(
+      "minmax(0, 0.5fr) var(--split-handle-w) minmax(0, 0.5fr)",
+    );
+  });
+
+  it("比例变化反映到列定义上", () => {
+    renderPane({ splitRatio: 0.7 });
+    expect(screen.getByTestId("doc-body").style.gridTemplateColumns).toBe(
+      "minmax(0, 0.7fr) var(--split-handle-w) minmax(0, 0.3fr)",
+    );
+  });
+
+  it("源码/预览单栏模式下没有分隔条", () => {
+    renderPane({ initialMode: "source" });
+    expect(screen.queryByTestId("split-handle")).toBeNull();
+  });
+
+  it("非 Markdown 文件锁源码时没有分隔条", () => {
+    renderPane({ file: file("notes.txt", "纯文本") });
+    expect(screen.queryByTestId("split-handle")).toBeNull();
   });
 
   it("没有打开文件时给出引导而不是空白", () => {

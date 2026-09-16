@@ -246,6 +246,8 @@ function App() {
           onOpenRelative={(href) => void workspace.openRelativeLink(href)}
           previewRef={previewRef}
           onHeadings={handleHeadings}
+          splitRatio={settings.splitRatio}
+          onSplitRatioChange={(ratio) => updateSettings({ splitRatio: ratio })}
         />
       </div>
 

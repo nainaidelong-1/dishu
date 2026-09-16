@@ -12,6 +12,7 @@ import {
   DEFAULT_SETTINGS,
   READING_MEASURE_RANGE,
   READING_SIZE_RANGE,
+  SPLIT_RATIO_RANGE,
   loadSettings,
   parseSettings,
   saveSettings,
@@ -24,6 +25,7 @@ describe("parseSettings", () => {
       readingSize: 18,
       readingWidthMode: "fixed",
       readingMeasure: 80,
+      splitRatio: 0.6,
       lastWorkspaceRoot: "D:\\docs",
     });
     expect(settings).toEqual({
@@ -31,6 +33,7 @@ describe("parseSettings", () => {
       readingSize: 18,
       readingWidthMode: "fixed",
       readingMeasure: 80,
+      splitRatio: 0.6,
       lastWorkspaceRoot: "D:\\docs",
     });
   });
@@ -64,6 +67,14 @@ describe("parseSettings", () => {
     expect(parseSettings({ readingMeasure: null }).readingMeasure).toBe(
       DEFAULT_SETTINGS.readingMeasure,
     );
+  });
+
+  it("分栏比例越界被夹回范围，非法值回落均分（R-36）", () => {
+    expect(parseSettings({ splitRatio: 0.3 }).splitRatio).toBe(0.3);
+    expect(parseSettings({ splitRatio: 0 }).splitRatio).toBe(SPLIT_RATIO_RANGE.min);
+    expect(parseSettings({ splitRatio: 5 }).splitRatio).toBe(SPLIT_RATIO_RANGE.max);
+    expect(parseSettings({ splitRatio: "abc" }).splitRatio).toBe(DEFAULT_SETTINGS.splitRatio);
+    expect(parseSettings({}).splitRatio).toBe(DEFAULT_SETTINGS.splitRatio);
   });
 
   it("lastWorkspaceRoot 只接受非空字符串", () => {

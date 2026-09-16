@@ -97,6 +97,7 @@
   --dur-fast: 120ms;
   --dur: 200ms;
 
+  --split-handle-w: 6px;
   --toolbar-h: 52px;
   --docbar-h: 44px;
   --statusbar-h: 28px;
@@ -1062,8 +1063,63 @@ body {
   user-select: text;
 }
 
-.doc-body-split .source-editor {
-  border-right: 1px solid var(--separator);
+/* 分屏分隔条（R-36）：命中区域比视觉线宽——细线好看但不好抓 */
+.split-handle {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--split-handle-w);
+  cursor: col-resize;
+  background: var(--bg-solid);
+  border: none;
+  user-select: none;
+  touch-action: none;
+}
+
+.split-handle::before {
+  content: "";
+  position: absolute;
+  inset: 0 50% 0 auto;
+  width: 1px;
+  background: var(--separator);
+}
+
+.split-handle-grip {
+  position: relative;
+  width: 4px;
+  height: 36px;
+  border-radius: var(--radius-full);
+  background: var(--separator-strong);
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+
+.split-handle:hover .split-handle-grip,
+.split-handle:focus-visible .split-handle-grip,
+.split-handle.is-dragging .split-handle-grip {
+  opacity: 1;
+  background: var(--accent);
+}
+
+.split-handle:focus-visible {
+  outline: none;
+}
+
+.split-handle:focus-visible::before {
+  width: 2px;
+  background: var(--accent);
+}
+
+/* 拖动期间：禁掉选择与子元素指针事件，否则指针滑过预览/编辑器就丢事件 */
+.doc-body.is-resizing {
+  user-select: none;
+  cursor: col-resize;
+}
+
+.doc-body.is-resizing .source-editor,
+.doc-body.is-resizing .preview {
+  pointer-events: none;
 }
 
 /* ============ 代码高亮（本地配色，不引任何主题 CSS） ============ */

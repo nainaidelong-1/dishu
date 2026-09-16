@@ -23,6 +23,8 @@ export interface Settings {
   readingWidthMode: ReadingWidthMode;
   /** 固定模式下的阅读宽度，ch（R-27） */
   readingMeasure: number;
+  /** 分屏比例：源码侧占比（R-36），0.15–0.85 */
+  splitRatio: number;
   /** 上次打开的工作区（R-02），null 表示没有记录 */
   lastWorkspaceRoot: string | null;
 }
@@ -35,6 +37,7 @@ export const DEFAULT_SETTINGS: Settings = {
   // 默认自适应：文档窗口大小差异很大，固定字符宽度在窄分栏里会挤、在宽屏里又浪费
   readingWidthMode: "auto",
   readingMeasure: 68,
+  splitRatio: 0.5,
   lastWorkspaceRoot: null,
 };
 
@@ -48,6 +51,9 @@ export const READING_MEASURE_RANGE = { min: 48, max: 88 } as const;
  * 视为舒适区，这里取一个宽松但仍有限的值，兼顾"跟着窗口变"与"不失控"。
  */
 export const READING_AUTO_MAX_CH = 120;
+
+/** R-36 的分栏比例范围；分隔条与校验共用这一份 */
+export const SPLIT_RATIO_RANGE = { min: 0.15, max: 0.85 } as const;
 
 const THEME_MODES: ThemeMode[] = ["system", "light", "dark"];
 const READING_WIDTH_MODES: ReadingWidthMode[] = ["auto", "fixed"];
@@ -88,6 +94,11 @@ export function parseSettings(raw: unknown): Settings {
       measure === null
         ? DEFAULT_SETTINGS.readingMeasure
         : clamp(measure, READING_MEASURE_RANGE.min, READING_MEASURE_RANGE.max),
+    splitRatio: (() => {
+      const raw = typeof source.splitRatio === "number" ? source.splitRatio : Number(source.splitRatio);
+      if (!Number.isFinite(raw)) return DEFAULT_SETTINGS.splitRatio;
+      return clamp(raw, SPLIT_RATIO_RANGE.min, SPLIT_RATIO_RANGE.max);
+    })(),
     lastWorkspaceRoot:
       typeof source.lastWorkspaceRoot === "string" && source.lastWorkspaceRoot !== ""
         ? source.lastWorkspaceRoot

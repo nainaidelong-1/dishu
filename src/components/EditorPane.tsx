@@ -10,11 +10,12 @@
  * 仍在本组件与状态机里——这也是当初坚持先把主链路跑通的价值所在。
  */
 
-import { useEffect, type MutableRefObject } from "react";
+import { useEffect, useRef, type MutableRefObject } from "react";
 
 import type { OpenFileState } from "../workspace/useWorkspace";
 import { PreviewPane, type HeadingInfo } from "./PreviewPane";
 import { SourceEditor } from "./SourceEditor";
+import { SplitHandle, splitColumns } from "./SplitHandle";
 
 export type ViewMode = "source" | "split" | "preview";
 
@@ -48,6 +49,9 @@ export interface EditorPaneProps {
   previewRef?: MutableRefObject<HTMLDivElement | null>;
   /** 预览渲染完成后回调标题列表（R-22 大纲的数据源） */
   onHeadings?(headings: HeadingInfo[]): void;
+  /** 分屏比例：源码侧占比（R-36） */
+  splitRatio: number;
+  onSplitRatioChange(ratio: number): void;
 }
 
 export function EditorPane({
@@ -66,7 +70,12 @@ export function EditorPane({
   onOpenRelative,
   previewRef,
   onHeadings,
+  splitRatio,
+  onSplitRatioChange,
 }: EditorPaneProps) {
+  // 分屏容器（grid）的引用：分隔条拖动时直接改它的 grid-template-columns，
+  // 不走 React 状态，避免每帧重渲染整棵树
+  const bodyRef = useRef<HTMLDivElement>(null);
   // 切换文件时把光标位置复位到开头，避免沿用上一个文档的位置
   useEffect(() => {
     onCaretChange({ line: 1, column: 1 });
@@ -170,7 +179,13 @@ export function EditorPane({
         </div>
       ) : null}
 
-      <div className={`doc-body doc-body-${mode}`} data-testid="doc-body" data-mode={mode}>
+      <div
+        className={`doc-body doc-body-${mode}`}
+        data-testid="doc-body"
+        data-mode={mode}
+        ref={bodyRef}
+        style={mode === "split" && markdown ? { gridTemplateColumns: splitColumns(splitRatio) } : undefined}
+      >
         {mode === "preview" ? null : (
           <SourceEditor
             value={file.text}
@@ -179,6 +194,14 @@ export function EditorPane({
             onCaretChange={onCaretChange}
           />
         )}
+
+        {mode === "split" && markdown ? (
+          <SplitHandle
+            containerRef={bodyRef}
+            ratio={splitRatio}
+            onChange={onSplitRatioChange}
+          />
+        ) : null}
 
         {mode === "source" || !markdown ? null : (
           // key 用路径：换文件时重新挂载，预览立刻显示新文件，且滚动位置回到顶部
