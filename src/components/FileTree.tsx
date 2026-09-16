@@ -1,14 +1,25 @@
 /**
- * 文件树（R-03 / R-04）。
+ * 文件树（R-03 / R-04 / R-06）。
  *
  * 刻意做成"数据由上层给"的受控组件：自己不管加载、不管展开状态，
  * 因此可以用纯 props 直接测试，也便于将来换成虚拟滚动。
+ * 编辑状态（新建/重命名的输入框）也由上层持有——侧栏的「新建」按钮在树之外，
+ * 状态放在一处才不会出现"两个地方都能开始编辑"的错乱。
  *
  * 无障碍取舍：没有使用 `role="tree"`——嵌套 `<ul>` 需要配套的 `group` 角色才合法，
  * 用错的 ARIA 比不用更糟。这里给目录按钮加 `aria-expanded`，语义已经足够。
  */
 
+import { useEffect, useRef, useState } from "react";
+
+import { validateEntryName } from "../storage/paths";
 import type { DirEntry, RelPath } from "../storage/types";
+import type { TreeEntryKind } from "../workspace/useWorkspace";
+
+/** 文件树里正在进行的一次编辑（R-06） */
+export type TreeEdit =
+  | { kind: "create"; parent: RelPath; entryKind: TreeEntryKind }
+  | { kind: "rename"; path: RelPath; currentName: string };
 
 export interface FileTreeProps {
   entriesFor(path: RelPath): DirEntry[];
@@ -19,6 +30,86 @@ export interface FileTreeProps {
   /** 当前渲染的目录（相对工作区根）；默认根目录 */
   path?: RelPath;
   depth?: number;
+  /** 正在进行的编辑；null 表示没有 */
+  edit?: TreeEdit | null;
+  onEditChange?(next: TreeEdit | null): void;
+  onCreate?(parent: RelPath, name: string, kind: TreeEntryKind): void;
+  onRename?(path: RelPath, newName: string): void;
+  onRemove?(path: RelPath): void;
+}
+
+/**
+ * 行内名字输入框。
+ *
+ * 本地校验（`validateEntryName`）是关键：大多数非法名字能在敲回车之前就说清楚，
+ * 而不是提交后弹一个后端错误。Enter 提交、Esc 取消是文件管理器的通用约定。
+ */
+function EntryNameInput({
+  initialValue,
+  placeholder,
+  testId,
+  depth,
+  onCommit,
+  onCancel,
+}: {
+  initialValue: string;
+  placeholder: string;
+  testId: string;
+  depth: number;
+  onCommit(name: string): void;
+  onCancel(): void;
+}) {
+  const [value, setValue] = useState(initialValue);
+  const [error, setError] = useState<string | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    inputRef.current?.focus();
+    // 重命名时全选原名：直接输入即替换，按 → 可保留后缀
+    inputRef.current?.select();
+  }, []);
+
+  const commit = (): void => {
+    const invalid = validateEntryName(value);
+    if (invalid !== null) {
+      setError(invalid);
+      return;
+    }
+    onCommit(value);
+  };
+
+  return (
+    <span className="tree-edit" style={{ paddingLeft: `${8 + depth * 14}px` }}>
+      <input
+        ref={inputRef}
+        className={`tree-edit-input${error === null ? "" : " is-invalid"}`}
+        value={value}
+        placeholder={placeholder}
+        aria-label={placeholder}
+        aria-invalid={error !== null}
+        data-testid={testId}
+        onChange={(event) => {
+          setValue(event.target.value);
+          if (error !== null) setError(null);
+        }}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") {
+            event.preventDefault();
+            commit();
+          } else if (event.key === "Escape") {
+            event.preventDefault();
+            onCancel();
+          }
+        }}
+        onBlur={onCancel}
+      />
+      {error === null ? null : (
+        <span className="tree-edit-error" role="alert" data-testid={`${testId}-error`}>
+          {error}
+        </span>
+      )}
+    </span>
+  );
 }
 
 export function FileTree({
@@ -29,10 +120,17 @@ export function FileTree({
   onOpen,
   path = "",
   depth = 0,
+  edit = null,
+  onEditChange,
+  onCreate,
+  onRename,
+  onRemove,
 }: FileTreeProps) {
   const entries = entriesFor(path);
+  const creatingHere = edit?.kind === "create" && edit.parent === path;
+  const actionsAvailable = onRename !== undefined || onRemove !== undefined;
 
-  if (entries.length === 0) {
+  if (entries.length === 0 && !creatingHere) {
     return path === "" ? (
       <p className="tree-empty">没有可显示的文件</p>
     ) : (
@@ -44,26 +142,88 @@ export function FileTree({
 
   return (
     <ul className="tree">
+      {creatingHere ? (
+        <li>
+          <EntryNameInput
+            initialValue=""
+            placeholder={edit.entryKind === "directory" ? "新文件夹名" : "新文件名"}
+            testId="tree-create-input"
+            depth={depth}
+            onCommit={(name) => onCreate?.(path, name, edit.entryKind)}
+            onCancel={() => onEditChange?.(null)}
+          />
+        </li>
+      ) : null}
+
       {entries.map((entry) => {
         const isDirectory = entry.kind === "directory";
         const expanded = isDirectory && isExpanded(entry.path);
         const isCurrent = entry.path === currentPath;
+        const renaming = edit?.kind === "rename" && edit.path === entry.path;
 
         return (
           <li key={entry.path}>
-            <button
-              type="button"
-              className={`tree-item${isCurrent ? " is-current" : ""}`}
-              style={{ paddingLeft: `${8 + depth * 14}px` }}
-              aria-expanded={isDirectory ? expanded : undefined}
-              onClick={() => (isDirectory ? onToggle(entry.path) : onOpen(entry.path))}
-              data-testid={`tree-item-${entry.path}`}
-            >
-              <span className="tree-glyph" aria-hidden="true">
-                {isDirectory ? (expanded ? "▾" : "▸") : "·"}
-              </span>
-              <span className="tree-label">{entry.name}</span>
-            </button>
+            <div className="tree-row">
+              {renaming ? (
+                <EntryNameInput
+                  initialValue={edit.currentName}
+                  placeholder="新名字"
+                  testId="tree-rename-input"
+                  depth={depth}
+                  onCommit={(name) => onRename?.(entry.path, name)}
+                  onCancel={() => onEditChange?.(null)}
+                />
+              ) : (
+                <button
+                  type="button"
+                  className={`tree-item${isCurrent ? " is-current" : ""}`}
+                  style={{ paddingLeft: `${8 + depth * 14}px` }}
+                  aria-expanded={isDirectory ? expanded : undefined}
+                  onClick={() => (isDirectory ? onToggle(entry.path) : onOpen(entry.path))}
+                  data-testid={`tree-item-${entry.path}`}
+                >
+                  <span className="tree-glyph" aria-hidden="true">
+                    {isDirectory ? (expanded ? "▾" : "▸") : "·"}
+                  </span>
+                  <span className="tree-label">{entry.name}</span>
+                </button>
+              )}
+
+              {actionsAvailable && !renaming ? (
+                <span className="tree-actions">
+                  {onRename === undefined ? null : (
+                    <button
+                      type="button"
+                      className="tree-action"
+                      title={`重命名 ${entry.name}`}
+                      aria-label={`重命名 ${entry.name}`}
+                      data-testid={`tree-rename-${entry.path}`}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        onEditChange?.({ kind: "rename", path: entry.path, currentName: entry.name });
+                      }}
+                    >
+                      ✎
+                    </button>
+                  )}
+                  {onRemove === undefined ? null : (
+                    <button
+                      type="button"
+                      className="tree-action tree-action-danger"
+                      title={`删除 ${entry.name}`}
+                      aria-label={`删除 ${entry.name}`}
+                      data-testid={`tree-remove-${entry.path}`}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        onRemove(entry.path);
+                      }}
+                    >
+                      🗑
+                    </button>
+                  )}
+                </span>
+              ) : null}
+            </div>
 
             {expanded ? (
               <FileTree
@@ -74,6 +234,11 @@ export function FileTree({
                 onOpen={onOpen}
                 path={entry.path}
                 depth={depth + 1}
+                edit={edit}
+                onEditChange={onEditChange}
+                onCreate={onCreate}
+                onRename={onRename}
+                onRemove={onRemove}
               />
             ) : null}
           </li>

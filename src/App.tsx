@@ -9,7 +9,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import "./App.css";
 import { EditorPane, type ViewMode } from "./components/EditorPane";
-import { FileTree } from "./components/FileTree";
+import { FileTree, type TreeEdit } from "./components/FileTree";
 import { Outline, type HeadingInfo } from "./components/Outline";
 import { SettingsPopover } from "./components/SettingsPopover";
 import { StatusBar } from "./components/StatusBar";
@@ -18,6 +18,7 @@ import { dirnameOf, isMarkdownPath, joinRelPath } from "./storage/paths";
 import { resolveAnchor } from "./markdown/render";
 import type { CaretPosition } from "./workspace/caret";
 import { createConfirmDiscard } from "./workspace/confirmDiscard";
+import { createConfirmDelete } from "./workspace/confirmDelete";
 import { useCloseGuard } from "./workspace/useCloseGuard";
 import { useWorkspace } from "./workspace/useWorkspace";
 import { useSettings } from "./settings/useSettings";
@@ -25,10 +26,13 @@ import { useSettings } from "./settings/useSettings";
 function App() {
   const environment = useMemo(() => createEnvironment(), []);
   const confirmDiscard = useMemo(() => createConfirmDiscard(environment.kind), [environment.kind]);
-  const workspace = useWorkspace(environment, { confirmDiscard });
+  const confirmDelete = useMemo(() => createConfirmDelete(environment.kind), [environment.kind]);
+  const workspace = useWorkspace(environment, { confirmDiscard, confirmDelete });
   const { settings, update: updateSettings } = useSettings();
   const [caret, setCaret] = useState<CaretPosition>({ line: 1, column: 1 });
   const [settingsOpen, setSettingsOpen] = useState(false);
+  /** 文件树的编辑状态（R-06）：新建/重命名的输入框由 App 统一持有 */
+  const [treeEdit, setTreeEdit] = useState<TreeEdit | null>(null);
 
   // 视图模式（R-13）：受控于 App——大纲点击需要跨组件切换视图（R-22）
   const [mode, setMode] = useState<ViewMode>("split");
@@ -40,6 +44,9 @@ function App() {
     if (filePath === null) return;
     setMode(isMarkdownPath(filePath) ? "split" : "source");
   }, [filePath]);
+
+  /** 新建操作的目标目录：当前文件所在目录，没有打开文件时是工作区根 */
+  const activeDirectory = filePath === null ? "" : dirnameOf(filePath);
 
   // 大纲（R-22）：标题来自预览渲染后的真实 DOM
   const [headings, setHeadings] = useState<HeadingInfo[]>([]);
@@ -222,6 +229,33 @@ function App() {
               <div className="sidebar-head" title={workspace.workspace.root} data-testid="workspace-name">
                 {workspace.workspace.name}
               </div>
+              {/* 新建位置：优先"当前文件所在目录"（多数时候用户就是想在旁边加一篇），否则根目录 */}
+              <div className="sidebar-actions">
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  title={`新建文件（位置：${activeDirectory === "" ? "工作区根目录" : activeDirectory}）`}
+                  data-testid="new-file"
+                  onClick={() => {
+                    workspace.expandDirectory(activeDirectory);
+                    setTreeEdit({ kind: "create", parent: activeDirectory, entryKind: "file" });
+                  }}
+                >
+                  ＋ 文件
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  title={`新建文件夹（位置：${activeDirectory === "" ? "工作区根目录" : activeDirectory}）`}
+                  data-testid="new-directory"
+                  onClick={() => {
+                    workspace.expandDirectory(activeDirectory);
+                    setTreeEdit({ kind: "create", parent: activeDirectory, entryKind: "directory" });
+                  }}
+                >
+                  ＋ 文件夹
+                </button>
+              </div>
               <nav className="tree-pane" aria-label="文件树">
                 <FileTree
                   entriesFor={workspace.entriesFor}
@@ -229,6 +263,17 @@ function App() {
                   currentPath={workspace.file?.path ?? null}
                   onToggle={(path) => void workspace.toggleDirectory(path)}
                   onOpen={(path) => void workspace.openFile(path)}
+                  edit={treeEdit}
+                  onEditChange={setTreeEdit}
+                  onCreate={(parent, name, kind) => {
+                    setTreeEdit(null);
+                    void workspace.createEntry(parent, name, kind);
+                  }}
+                  onRename={(path, newName) => {
+                    setTreeEdit(null);
+                    void workspace.renameEntry(path, newName);
+                  }}
+                  onRemove={(path) => void workspace.removeEntry(path)}
                 />
               </nav>
               {fileIsMarkdown && headings.length > 0 ? (

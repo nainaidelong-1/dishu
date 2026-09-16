@@ -12,9 +12,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type { WorkspaceEnvironment } from "../storage/environment";
 import {
+  basenameOf,
   dirnameOf,
   isMarkdownPath,
+  isUnderPath,
   joinRelPath,
+  validateEntryName,
 } from "../storage/paths";
 import {
   ConflictError,
@@ -28,6 +31,7 @@ import {
   type WorkspaceInfo,
 } from "../storage/types";
 import { DISCARD_MESSAGE, type ConfirmDiscard } from "./confirmDiscard";
+import { deleteMessage, type ConfirmDelete } from "./confirmDelete";
 
 /** 工作区根目录在工作区相对路径里的表示 */
 const ROOT: RelPath = "";
@@ -69,6 +73,15 @@ export interface WorkspaceController {
   openFile(path: RelPath): Promise<void>;
   /** 打开预览里指向工作区文件的相对链接（R-19），返回解析出的路径或 null */
   openRelativeLink(href: string): Promise<RelPath | null>;
+
+  /** 幂等展开目录（R-06） */
+  expandDirectory(path: RelPath): void;
+  /** 新建文件或目录（R-06）；返回新路径，失败（含名字非法）返回 null */
+  createEntry(parent: RelPath, name: string, kind: TreeEntryKind): Promise<RelPath | null>;
+  /** 重命名（R-06）；返回是否成功 */
+  renameEntry(path: RelPath, newName: string): Promise<boolean>;
+  /** 删除到回收站（R-06）；返回是否执行了删除 */
+  removeEntry(path: RelPath): Promise<boolean>;
   setText(text: string): void;
   save(): Promise<void>;
   /** 冲突时：放弃本地改动，加载磁盘版本 */
@@ -81,6 +94,9 @@ export interface WorkspaceController {
   notice(message: string): void;
 }
 
+/** 文件树里能新建的东西（R-06） */
+export type TreeEntryKind = "file" | "directory";
+
 export interface WorkspaceOptions {
   /**
    * 有未保存改动时的确认入口（R-11 离开保护）。
@@ -88,6 +104,13 @@ export interface WorkspaceOptions {
    * 缺省用 `window.confirm`；Tauri 形态由 App 传原生 `ask()`。
    */
   confirmDiscard?: ConfirmDiscard;
+
+  /**
+   * 删除到回收站前的确认入口（R-06）。
+   * 返回 true 表示"确认移走"；false 表示"取消"。
+   * 缺省用 `window.confirm`；Tauri 形态由 App 传原生 `ask()`。
+   */
+  confirmDelete?: ConfirmDelete;
 }
 
 function messageOf(error: unknown): string {
@@ -117,6 +140,11 @@ export function useWorkspace(
 
   // R-11：有未保存改动时，所有"会丢弃当前编辑"的路径都要先过这一关。
   // 回调用 ref 取最新值，避免下游 useCallback 频繁重建。
+  const confirmDeleteRef = useRef<ConfirmDelete>(
+    options.confirmDelete ?? (async (message) => window.confirm(message)),
+  );
+  confirmDeleteRef.current = options.confirmDelete ?? confirmDeleteRef.current;
+
   const confirmDiscardRef = useRef<ConfirmDiscard>(
     options.confirmDiscard ?? (async () => window.confirm(DISCARD_MESSAGE)),
   );
@@ -307,6 +335,171 @@ export function useWorkspace(
     [provider],
   );
 
+  /**
+   * 新建文件或目录（R-06）。
+   *
+   * 名字先过 `validateEntryName` 本地校验——大多数错误（保留字符、保留名、结尾点空格）
+   * 都能在提交前说清楚，不用等文件系统报错。新建文件成功后**顺手打开它**：
+   * 用户新建文件的意图几乎总是"要往里写东西"。
+   */
+  const createEntry = useCallback(
+    async (parent: RelPath, name: string, kind: TreeEntryKind): Promise<RelPath | null> => {
+      const invalid = validateEntryName(name);
+      if (invalid !== null) {
+        setError(invalid);
+        return null;
+      }
+
+      let target: RelPath;
+      try {
+        target = joinRelPath(parent, name);
+      } catch (caught) {
+        setError(messageOf(caught));
+        return null;
+      }
+
+      setBusy(true);
+      try {
+        if (kind === "directory") {
+          await provider.createDirectory(target);
+          // 新目录要能被看见：让父目录展开
+          setExpanded((list) => (parent === "" || list.includes(parent) ? list : [...list, parent]));
+        } else {
+          await provider.createFile(target);
+        }
+        await loadDirectory(parent);
+        setError(null);
+        setStatus(`已新建${kind === "directory" ? "目录" : "文件"}：${target}`);
+        if (kind === "file") await openFile(target);
+        return target;
+      } catch (caught) {
+        setError(messageOf(caught));
+        return null;
+      } finally {
+        setBusy(false);
+      }
+    },
+    [provider, loadDirectory, openFile],
+  );
+
+  /**
+   * 重命名文件或目录（R-06）。
+   *
+   * 两个容易漏的点：
+   * 1. **打开的文件在被改名对象里**时，要跟着换路径（内容与脏标记都不动，只换 path），
+   *    否则保存会写回一个已经不存在的路径；
+   * 2. **展开状态与已加载目录的键**也要一起改，否则改名后目录会收起、看着像丢了内容。
+   */
+  const renameEntry = useCallback(
+    async (path: RelPath, newName: string): Promise<boolean> => {
+      const invalid = validateEntryName(newName);
+      if (invalid !== null) {
+        setError(invalid);
+        return false;
+      }
+
+      const parent = dirnameOf(path);
+      let target: RelPath;
+      try {
+        target = joinRelPath(parent, newName);
+      } catch (caught) {
+        setError(messageOf(caught));
+        return false;
+      }
+      if (target === path) return true;
+
+      setBusy(true);
+      try {
+        await provider.rename(path, target);
+
+        const remap = (value: RelPath): RelPath =>
+          isUnderPath(value, path) ? `${target}${value.slice(path.length)}` : value;
+
+        const current = fileRef.current;
+        if (current !== null && isUnderPath(current.path, path)) {
+          const next = { ...current, path: remap(current.path) };
+          fileRef.current = next;
+          setFile(next);
+        }
+
+        setExpanded((list) => list.map(remap));
+        setEntries((prev) => {
+          const next: Record<RelPath, DirEntry[]> = {};
+          for (const [key, value] of Object.entries(prev)) next[remap(key)] = value;
+          return next;
+        });
+
+        await loadDirectory(parent);
+        setError(null);
+        setStatus(`已重命名为：${newName}`);
+        return true;
+      } catch (caught) {
+        setError(messageOf(caught));
+        return false;
+      } finally {
+        setBusy(false);
+      }
+    },
+    [provider, loadDirectory],
+  );
+
+  /**
+   * 删除文件或目录（R-06）：先过脏数据保护，再确认，最后走系统回收站（NFR-03）。
+   * 删掉的正好是当前打开的文件（或它的上级目录）时，关闭当前文档。
+   */
+  const removeEntry = useCallback(
+    async (path: RelPath): Promise<boolean> => {
+      const current = fileRef.current;
+      const removingOpenFile = current !== null && isUnderPath(current.path, path);
+
+      if (removingOpenFile && !(await guardDiscard())) {
+        setStatus("已取消删除");
+        return false;
+      }
+
+      const confirmed = await confirmDeleteRef.current(deleteMessage(basenameOf(path)));
+      if (!confirmed) {
+        setStatus("已取消删除");
+        return false;
+      }
+
+      setBusy(true);
+      try {
+        await provider.remove(path);
+
+        if (removingOpenFile) {
+          fileRef.current = null;
+          setFile(null);
+        }
+        setExpanded((list) => list.filter((entry) => !isUnderPath(entry, path)));
+        setEntries((prev) => {
+          const next: Record<RelPath, DirEntry[]> = {};
+          for (const [key, value] of Object.entries(prev)) {
+            if (!isUnderPath(key, path)) next[key] = value;
+          }
+          return next;
+        });
+
+        await loadDirectory(dirnameOf(path));
+        setError(null);
+        setStatus(`已移到回收站：${path}`);
+        return true;
+      } catch (caught) {
+        setError(messageOf(caught));
+        return false;
+      } finally {
+        setBusy(false);
+      }
+    },
+    [provider, loadDirectory, guardDiscard],
+  );
+
+  /** 幂等展开目录（R-06 新建前要能看见输入框；与 toggle 不同，重复调用不会收起） */
+  const expandDirectory = useCallback((path: RelPath): void => {
+    if (path === "") return;
+    setExpanded((list) => (list.includes(path) ? list : [...list, path]));
+  }, []);
+
   const setText = useCallback((text: string): void => {
     setFile((prev) => (prev ? { ...prev, text } : prev));
   }, []);
@@ -480,6 +673,10 @@ export function useWorkspace(
     toggleDirectory,
     openFile,
     openRelativeLink,
+    expandDirectory,
+    createEntry,
+    renameEntry,
+    removeEntry,
     setText,
     save,
     reloadFromDisk,

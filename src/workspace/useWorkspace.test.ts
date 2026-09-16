@@ -28,7 +28,7 @@ function createTestEnvironment(initial: Record<string, string>) {
 
 async function setup(
   initial: Record<string, string> = SAMPLE_WORKSPACE,
-  options?: { confirmDiscard?: () => Promise<boolean> },
+  options?: { confirmDiscard?: () => Promise<boolean>; confirmDelete?: (m: string) => Promise<boolean> },
 ) {
   const { provider, environment } = createTestEnvironment(initial);
   const view = renderHook(() => useWorkspace(environment, options));
@@ -445,5 +445,160 @@ describe("相对链接（R-19）", () => {
     });
 
     expect(result.current.status).toContain("链接指向的是目录");
+  });
+});
+
+describe("文件操作：新建 / 重命名 / 删除（R-06）", () => {
+  it("新建文件：写进存储、刷新父目录，并顺手打开它", async () => {
+    const { result, provider } = await setup();
+
+    let created: string | null = null;
+    await act(async () => {
+      created = await result.current.createEntry("", "notes.md", "file");
+    });
+
+    expect(created).toBe("notes.md");
+    await expect(provider.exists("notes.md")).resolves.toBe(true);
+    expect(result.current.entriesFor("").map((entry) => entry.name)).toContain("notes.md");
+    // 新建文件后直接打开：用户新建文件就是要往里写东西
+    expect(result.current.file?.path).toBe("notes.md");
+    // 状态最终是"已打开"（新建后顺手打开会覆盖掉"已新建"），这里只断言提到了这个文件
+    expect(result.current.status).toContain("notes.md");
+  });
+
+  it("新建目录：会展开父目录，便于立刻看到", async () => {
+    const { result, provider } = await setup();
+
+    await act(async () => {
+      await result.current.createEntry("docs", "assets", "directory");
+    });
+
+    await expect(provider.exists("docs/assets")).resolves.toBe(true);
+    expect(result.current.isExpanded("docs")).toBe(true);
+  });
+
+  it("非法名字在本地就被挡住：不写存储、给出原因", async () => {
+    const { result, provider } = await setup();
+
+    const cases: Array<[string, string]> = [
+      ["", "名字不能为空"],
+      ["a/b.md", "路径分隔符"],
+      ["a:b.md", "不能包含"],
+      ["con.md", "保留名"],
+      ["trailing.", "结尾不能是点"],
+    ];
+
+    for (const [name, expected] of cases) {
+      await act(async () => {
+        await result.current.createEntry("", name, "file");
+      });
+      expect(result.current.error, name).toContain(expected);
+    }
+    await expect(provider.exists("a/b.md")).resolves.toBe(false);
+  });
+
+  it("重命名当前打开的文件：路径跟着改，内容与脏标记不动", async () => {
+    const { result, provider } = await setup();
+
+    await act(async () => {
+      await result.current.openFile("README.md");
+    });
+    act(() => result.current.setText("# 未保存的改动\n"));
+
+    await act(async () => {
+      await result.current.renameEntry("README.md", "GUIDE.md");
+    });
+
+    expect(result.current.file?.path).toBe("GUIDE.md");
+    // 脏标记必须还在：改名不是保存
+    expect(result.current.isDirty).toBe(true);
+    expect(result.current.file?.text).toBe("# 未保存的改动\n");
+    await expect(provider.exists("README.md")).resolves.toBe(false);
+    await expect(provider.exists("GUIDE.md")).resolves.toBe(true);
+  });
+
+  it("重命名目录：打开的文件路径与展开状态一起跟着改", async () => {
+    const { result } = await setup();
+
+    await act(async () => {
+      await result.current.toggleDirectory("docs");
+    });
+    await act(async () => {
+      await result.current.openFile("docs/guide.md");
+    });
+
+    await act(async () => {
+      await result.current.renameEntry("docs", "handbook");
+    });
+
+    expect(result.current.file?.path).toBe("handbook/guide.md");
+    expect(result.current.isExpanded("handbook")).toBe(true);
+    expect(result.current.isExpanded("docs")).toBe(false);
+  });
+
+  it("删除当前打开的文件：确认后关闭文档并移出文件树", async () => {
+    const confirmDelete = vi.fn(async () => true);
+    const { result, provider } = await setup(SAMPLE_WORKSPACE, { confirmDelete });
+
+    await act(async () => {
+      await result.current.openFile("README.md");
+    });
+    await act(async () => {
+      await result.current.removeEntry("README.md");
+    });
+
+    expect(confirmDelete).toHaveBeenCalledOnce();
+    await expect(provider.exists("README.md")).resolves.toBe(false);
+    expect(result.current.file).toBeNull();
+    expect(result.current.entriesFor("").map((entry) => entry.name)).not.toContain("README.md");
+    expect(result.current.status).toContain("已移到回收站");
+  });
+
+  it("删除前有未保存改动时，先过离开保护；用户拒绝就什么都不做", async () => {
+    const confirmDiscard = vi.fn(async () => false);
+    const confirmDelete = vi.fn(async () => true);
+    const { result, provider } = await setup(SAMPLE_WORKSPACE, { confirmDiscard, confirmDelete });
+
+    await act(async () => {
+      await result.current.openFile("README.md");
+    });
+    act(() => result.current.setText("改过的内容\n"));
+
+    await act(async () => {
+      await result.current.removeEntry("README.md");
+    });
+
+    expect(confirmDiscard).toHaveBeenCalledOnce();
+    // 保护拦下之后不该再问删除
+    expect(confirmDelete).not.toHaveBeenCalled();
+    await expect(provider.exists("README.md")).resolves.toBe(true);
+    expect(result.current.status).toBe("已取消删除");
+  });
+
+  it("用户在确认框里选取消：文件保留", async () => {
+    const confirmDelete = vi.fn(async () => false);
+    const { result, provider } = await setup(SAMPLE_WORKSPACE, { confirmDelete });
+
+    await act(async () => {
+      await result.current.removeEntry("README.md");
+    });
+
+    await expect(provider.exists("README.md")).resolves.toBe(true);
+    expect(result.current.status).toBe("已取消删除");
+  });
+
+  it("删除目录：子项从树的缓存里一起消失", async () => {
+    // 注：必须注入确认回调——jsdom 里 window.confirm 返回 undefined，等价于用户点了取消
+    const { result } = await setup(SAMPLE_WORKSPACE, { confirmDelete: async () => true });
+
+    await act(async () => {
+      await result.current.toggleDirectory("docs");
+    });
+    await act(async () => {
+      await result.current.removeEntry("docs");
+    });
+
+    expect(result.current.entriesFor("docs")).toHaveLength(0);
+    expect(result.current.entriesFor("").map((entry) => entry.name)).not.toContain("docs");
   });
 });

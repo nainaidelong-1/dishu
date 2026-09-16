@@ -293,6 +293,90 @@ body {
   border-right: 1px solid var(--separator);
 }
 
+/* 侧栏的新建入口（R-06） */
+.sidebar-actions {
+  display: flex;
+  gap: var(--space-1);
+  padding: 0 var(--space-2) var(--space-2);
+}
+
+/* 文件树的行：主按钮 + 悬停显示的行内操作 */
+.tree-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.tree-actions {
+  position: absolute;
+  right: var(--space-1);
+  display: flex;
+  gap: 2px;
+  padding-left: var(--space-2);
+  background: linear-gradient(90deg, transparent, var(--bg-translucent) 30%);
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+
+.tree-row:hover .tree-actions,
+.tree-row:focus-within .tree-actions {
+  opacity: 1;
+}
+
+.tree-action {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  font-size: 11px;
+  line-height: 1;
+  color: var(--fg-secondary);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-xs);
+  cursor: default;
+}
+
+.tree-action:hover {
+  background: var(--bg-hover);
+  color: var(--fg);
+}
+
+.tree-action-danger:hover {
+  color: var(--danger);
+}
+
+/* 新建 / 重命名的行内输入 */
+.tree-edit {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.tree-edit-input {
+  width: 100%;
+  padding: 2px 6px;
+  font: inherit;
+  font-size: var(--text-sm);
+  color: var(--fg);
+  background: var(--bg-solid);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-xs);
+}
+
+.tree-edit-input.is-invalid {
+  border-color: var(--danger);
+}
+
+.tree-edit-error {
+  padding-left: 6px;
+  font-size: var(--text-xs);
+  color: var(--danger);
+}
+
 /* 文件树与大纲各自滚动，互不拖动 */
 .tree-pane {
   flex: 1;
