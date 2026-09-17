@@ -11,7 +11,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useEffect, useRef } from "react";
 
 import type { WorkspaceEnvironment } from "../storage/environment";
-import type { ConfirmDiscard } from "./confirmDiscard";
+import type { ConfirmDiscard } from "./confirm";
 
 export function useCloseGuard(
   shouldConfirm: boolean,

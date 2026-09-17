@@ -602,3 +602,40 @@ describe("文件操作：新建 / 重命名 / 删除（R-06）", () => {
     expect(result.current.entriesFor("").map((entry) => entry.name)).not.toContain("docs");
   });
 });
+
+describe("保存后的自写误判（真实文件系统上暴露的回归）", () => {
+  it("保存触发的监听器回调不会被当成外部改动", async () => {
+    const { result, provider } = await setup();
+
+    await act(async () => {
+      await result.current.openFile("README.md");
+    });
+    act(() => result.current.setText("# 我改过的新内容\n"));
+
+    await act(async () => {
+      await result.current.save();
+    });
+    expect(result.current.isDirty).toBe(false);
+
+    // 保存本身会触发监听器：外部再写入**同一份内容**，不应报冲突
+    await act(async () => {
+      await provider.writeFile("README.md", "# 我改过的新内容\n");
+    });
+    await waitFor(() => expect(result.current.externallyChanged).toBe(false));
+  });
+
+  it("真正的外部改动仍然会被识别（别把上面那条保护做过头）", async () => {
+    const { result, provider } = await setup();
+
+    await act(async () => {
+      await result.current.openFile("README.md");
+    });
+
+    // 外部程序改了磁盘，且内容与编辑器里的都不一样
+    await act(async () => {
+      await provider.writeFile("README.md", "外部程序写的内容\n");
+    });
+
+    await waitFor(() => expect(result.current.externallyChanged).toBe(true));
+  });
+});

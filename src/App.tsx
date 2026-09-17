@@ -17,16 +17,38 @@ import { createEnvironment } from "./storage/environment";
 import { dirnameOf, isMarkdownPath, joinRelPath } from "./storage/paths";
 import { resolveAnchor } from "./markdown/render";
 import type { CaretPosition } from "./workspace/caret";
-import { createConfirmDiscard } from "./workspace/confirmDiscard";
-import { createConfirmDelete } from "./workspace/confirmDelete";
+import { useConfirmPrompt } from "./components/ConfirmDialog";
+import { DISCARD_MESSAGE } from "./workspace/confirm";
 import { useCloseGuard } from "./workspace/useCloseGuard";
 import { useWorkspace } from "./workspace/useWorkspace";
 import { useSettings } from "./settings/useSettings";
 
 function App() {
   const environment = useMemo(() => createEnvironment(), []);
-  const confirmDiscard = useMemo(() => createConfirmDiscard(environment.kind), [environment.kind]);
-  const confirmDelete = useMemo(() => createConfirmDelete(environment.kind), [environment.kind]);
+  // 确认一律走应用内模态（R-06 / R-11）：不依赖原生对话框的行为，
+  // 端到端能直接点按钮，且文案与样式跟随应用设计系统
+  const { ask: askConfirm, node: confirmNode } = useConfirmPrompt();
+  const confirmDiscard = useCallback(
+    (): Promise<boolean> =>
+      askConfirm({
+        title: "有未保存的改动",
+        message: DISCARD_MESSAGE,
+        confirmLabel: "丢弃并继续",
+        cancelLabel: "留在当前文档",
+        danger: true,
+      }),
+    [askConfirm],
+  );
+  const confirmDelete = useCallback(
+    (message: string): Promise<boolean> =>
+      askConfirm({
+        title: "确认删除",
+        message,
+        confirmLabel: "移到回收站",
+        danger: true,
+      }),
+    [askConfirm],
+  );
   const workspace = useWorkspace(environment, { confirmDiscard, confirmDelete });
   const { settings, update: updateSettings } = useSettings();
   const [caret, setCaret] = useState<CaretPosition>({ line: 1, column: 1 });
@@ -103,6 +125,8 @@ function App() {
 
   // R-11：脏着关窗口要拦一下。浏览器预览形态走 beforeunload（尽力而为），
   // Tauri 形态用原生对话框，确认后才真正关窗。
+  // 关闭窗口时的保护也走同一个应用内确认框（原生确认框在本环境会静默放行）
+  // 关闭窗口时的保护也走同一个应用内确认框（原生确认框在本环境会静默放行）
   useCloseGuard(workspace.isDirty, environment.kind, confirmDiscard);
 
   // R-02：启动时恢复上次的工作区。只在 Tauri 形态做——
@@ -323,6 +347,9 @@ function App() {
         caret={caret}
         status={workspace.status}
       />
+
+      {/* 应用内确认框（R-06 / R-11）：挂在 body 上，不参与主布局 */}
+      {confirmNode}
     </main>
   );
 }

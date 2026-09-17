@@ -30,8 +30,7 @@ import {
   type Unwatch,
   type WorkspaceInfo,
 } from "../storage/types";
-import { DISCARD_MESSAGE, type ConfirmDiscard } from "./confirmDiscard";
-import { deleteMessage, type ConfirmDelete } from "./confirmDelete";
+import { DISCARD_MESSAGE, deleteMessage, type ConfirmDelete, type ConfirmDiscard } from "./confirm";
 
 /** 工作区根目录在工作区相对路径里的表示 */
 const ROOT: RelPath = "";
@@ -186,7 +185,13 @@ export function useWorkspace(
       if (!current || current.path !== path) return;
       try {
         const disk = await provider.readFile(path);
-        setExternallyChanged(disk.text !== current.baselineText);
+        // 判据是"磁盘内容与基线是否一致"，但有两种一致就不该报冲突：
+        //   1. 磁盘 == 基线：本来就没变；
+        //   2. 磁盘 == 编辑器里的当前内容：这是我们自己刚写下去的那份
+        //      （保存的写入本身就会触发监听器，不能自己被自己吓一跳）。
+        const sameAsBaseline = disk.text === current.baselineText;
+        const sameAsBuffer = disk.text === current.text;
+        setExternallyChanged(!(sameAsBaseline || sameAsBuffer));
       } catch {
         // 读不到（多半是被删了）也按外部改动处理，让用户看到提示
         setExternallyChanged(true);
@@ -566,6 +571,13 @@ export function useWorkspace(
 
   /** 保存成功后就地更新基线，避免把"自己写的"误判成外部改动 */
   const applySaved = useCallback((path: RelPath, text: string, mtimeMs: number): void => {
+    // **同步更新 ref**，这一步不能少：文件监听器的回调是异步的，可能早于 React 重渲染，
+    // 那时 `fileRef.current` 里还是保存前的旧基线，`evaluateExternalChange` 就会把
+    // 我们自己刚写下去的磁盘内容判成"外部改动"——真实文件系统上必现（内存替身里偶尔才撞上）。
+    const current = fileRef.current;
+    if (current !== null && current.path === path) {
+      fileRef.current = { ...current, baselineText: text, mtimeMs };
+    }
     setFile((prev) =>
       prev && prev.path === path ? { ...prev, baselineText: text, mtimeMs } : prev,
     );

@@ -83,30 +83,45 @@ test("重命名：文件树上跟着变，打开的文件路径也变（R-06）"
   await expect(page.getByTestId("status-path")).toHaveText("GUIDE.md");
 });
 
-test("删除：确认后从文件树消失（R-06）", async ({ page }) => {
+test("删除：确认框点「移到回收站」后才真的删（R-06）", async ({ page }) => {
   await openWorkspace(page);
 
-  const messages: string[] = [];
-  page.on("dialog", (dialog) => {
-    messages.push(dialog.message());
-    void dialog.accept();
-  });
-
   await page.getByTestId("tree-remove-README.md").click();
+
+  // 确认框是应用内的（不是原生/JS 对话框）：先出现，文件这时还在
+  const dialog = page.getByTestId("confirm-dialog");
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText("回收站");
+  await expect(page.getByTestId("tree-item-README.md")).toHaveCount(1);
+
+  await page.getByTestId("confirm-ok").click();
 
   await expect(page.getByTestId("tree-item-README.md")).toHaveCount(0);
-  // 确认文案要说清"去哪了"：本项目删除走系统回收站
-  expect(messages.join(" ")).toContain("回收站");
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByTestId("status-message")).toContainText("已移到回收站");
 });
 
-test("删除时选取消：文件保持不动（R-06）", async ({ page }) => {
+test("删除时点取消：文件保持不动（R-06）", async ({ page }) => {
   await openWorkspace(page);
-  page.on("dialog", (dialog) => void dialog.dismiss());
 
   await page.getByTestId("tree-remove-README.md").click();
+  await page.getByTestId("confirm-cancel").click();
 
+  await expect(page.getByTestId("confirm-dialog")).toHaveCount(0);
   await expect(page.getByTestId("tree-item-README.md")).toBeVisible();
   await expect(page.getByTestId("status-message")).toContainText("已取消删除");
+});
+
+test("确认框没点之前，什么都不会发生（防静默放行）", async ({ page }) => {
+  await openWorkspace(page);
+
+  await page.getByTestId("tree-remove-README.md").click();
+  await expect(page.getByTestId("confirm-dialog")).toBeVisible();
+
+  // 干等一段时间：文件必须还在（原生 ask() 曾在这种情况下自行返回 true）
+  await page.waitForTimeout(2500);
+  await expect(page.getByTestId("tree-item-README.md")).toHaveCount(1);
+  await expect(page.getByTestId("confirm-dialog")).toBeVisible();
 });
 
 test("Esc 取消新建：不留下输入框、也不建文件（R-06）", async ({ page }) => {
