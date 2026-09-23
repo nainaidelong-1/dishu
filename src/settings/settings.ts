@@ -25,6 +25,10 @@ export interface Settings {
   readingMeasure: number;
   /** 分屏比例：源码侧占比（R-36），0.15–0.85 */
   splitRatio: number;
+  /** 工作区侧栏宽度，px（R-39） */
+  sidebarWidth: number;
+  /** 大纲面板高度，px（R-39） */
+  outlineHeight: number;
   /** 上次打开的工作区（R-02），null 表示没有记录 */
   lastWorkspaceRoot: string | null;
 }
@@ -38,6 +42,8 @@ export const DEFAULT_SETTINGS: Settings = {
   readingWidthMode: "auto",
   readingMeasure: 68,
   splitRatio: 0.5,
+  sidebarWidth: 272,
+  outlineHeight: 200,
   lastWorkspaceRoot: null,
 };
 
@@ -54,6 +60,10 @@ export const READING_AUTO_MAX_CH = 120;
 
 /** R-36 的分栏比例范围；分隔条与校验共用这一份 */
 export const SPLIT_RATIO_RANGE = { min: 0.15, max: 0.85 } as const;
+
+/** R-39 的面板尺寸范围（px） */
+export const SIDEBAR_WIDTH_RANGE = { min: 180, max: 480 } as const;
+export const OUTLINE_HEIGHT_RANGE = { min: 120, max: 420 } as const;
 
 const THEME_MODES: ThemeMode[] = ["system", "light", "dark"];
 const READING_WIDTH_MODES: ReadingWidthMode[] = ["auto", "fixed"];
@@ -98,6 +108,16 @@ export function parseSettings(raw: unknown): Settings {
       const raw = typeof source.splitRatio === "number" ? source.splitRatio : Number(source.splitRatio);
       if (!Number.isFinite(raw)) return DEFAULT_SETTINGS.splitRatio;
       return clamp(raw, SPLIT_RATIO_RANGE.min, SPLIT_RATIO_RANGE.max);
+    })(),
+    sidebarWidth: (() => {
+      const raw = toInt(source.sidebarWidth);
+      if (raw === null) return DEFAULT_SETTINGS.sidebarWidth;
+      return clamp(raw, SIDEBAR_WIDTH_RANGE.min, SIDEBAR_WIDTH_RANGE.max);
+    })(),
+    outlineHeight: (() => {
+      const raw = toInt(source.outlineHeight);
+      if (raw === null) return DEFAULT_SETTINGS.outlineHeight;
+      return clamp(raw, OUTLINE_HEIGHT_RANGE.min, OUTLINE_HEIGHT_RANGE.max);
     })(),
     lastWorkspaceRoot:
       typeof source.lastWorkspaceRoot === "string" && source.lastWorkspaceRoot !== ""

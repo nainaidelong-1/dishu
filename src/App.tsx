@@ -18,6 +18,7 @@ import { dirnameOf, isMarkdownPath, joinRelPath } from "./storage/paths";
 import { resolveAnchor } from "./markdown/render";
 import type { CaretPosition } from "./workspace/caret";
 import { useConfirmPrompt } from "./components/ConfirmDialog";
+import { ResizeHandle } from "./components/ResizeHandle";
 import { DISCARD_MESSAGE } from "./workspace/confirm";
 import { useCloseGuard } from "./workspace/useCloseGuard";
 import { useWorkspace } from "./workspace/useWorkspace";
@@ -55,6 +56,9 @@ function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   /** 文件树的编辑状态（R-06）：新建/重命名的输入框由 App 统一持有 */
   const [treeEdit, setTreeEdit] = useState<TreeEdit | null>(null);
+  /** 面板拖拽（R-39）需要容器的实时矩形 */
+  const appBodyRef = useRef<HTMLDivElement>(null);
+  const sidebarRef = useRef<HTMLElement>(null);
 
   // 视图模式（R-13）：受控于 App——大纲点击需要跨组件切换视图（R-22）
   const [mode, setMode] = useState<ViewMode>("split");
@@ -246,8 +250,11 @@ function App() {
         </div>
       ) : null}
 
-      <div className="app-body">
-        <aside className="sidebar" aria-label="工作区">
+      <div
+        className={`app-body${workspace.workspace ? " app-body--workspace" : ""}`}
+        ref={appBodyRef}
+      >
+        <aside className="sidebar" aria-label="工作区" ref={sidebarRef}>
           {workspace.workspace ? (
             <>
               <div className="sidebar-head" title={workspace.workspace.root} data-testid="workspace-name">
@@ -301,10 +308,26 @@ function App() {
                 />
               </nav>
               {fileIsMarkdown && headings.length > 0 ? (
-                <section className="outline-pane" aria-label="大纲">
-                  <div className="sidebar-head">大纲</div>
-                  <Outline headings={headings} onSelect={handleOutlineSelect} />
-                </section>
+                <>
+                  {/* 大纲高度（R-39）：上下拖动，只改 --outline-h */}
+                  <ResizeHandle
+                    orientation="horizontal"
+                    containerRef={sidebarRef}
+                    cssVariable="--outline-h"
+                    value={settings.outlineHeight}
+                    min={120}
+                    max={420}
+                    otherMin={160}
+                    resetValue={200}
+                    label="调整大纲面板高度"
+                    testId="outline-resize"
+                    onCommit={(next) => updateSettings({ outlineHeight: next })}
+                  />
+                  <section className="outline-pane" aria-label="大纲">
+                    <div className="sidebar-head">大纲</div>
+                    <Outline headings={headings} onSelect={handleOutlineSelect} />
+                  </section>
+                </>
               ) : null}
             </>
           ) : (
@@ -315,6 +338,23 @@ function App() {
             </div>
           )}
         </aside>
+
+        {/* 侧栏宽度（R-39）：手柄是独立的一列，拖动时只改 --sidebar-w */}
+        {workspace.workspace ? (
+          <ResizeHandle
+            orientation="vertical"
+            containerRef={appBodyRef}
+            cssVariable="--sidebar-w"
+            value={settings.sidebarWidth}
+            min={180}
+            max={480}
+            otherMin={360}
+            resetValue={272}
+            label="调整工作区面板宽度"
+            testId="sidebar-resize"
+            onCommit={(next) => updateSettings({ sidebarWidth: next })}
+          />
+        ) : null}
 
         <EditorPane
           file={workspace.file}

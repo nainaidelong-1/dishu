@@ -11,7 +11,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   DEFAULT_SETTINGS,
   READING_MEASURE_RANGE,
+  OUTLINE_HEIGHT_RANGE,
   READING_SIZE_RANGE,
+  SIDEBAR_WIDTH_RANGE,
   SPLIT_RATIO_RANGE,
   loadSettings,
   parseSettings,
@@ -26,6 +28,8 @@ describe("parseSettings", () => {
       readingWidthMode: "fixed",
       readingMeasure: 80,
       splitRatio: 0.6,
+      sidebarWidth: 320,
+      outlineHeight: 240,
       lastWorkspaceRoot: "D:\\docs",
     });
     expect(settings).toEqual({
@@ -34,6 +38,8 @@ describe("parseSettings", () => {
       readingWidthMode: "fixed",
       readingMeasure: 80,
       splitRatio: 0.6,
+      sidebarWidth: 320,
+      outlineHeight: 240,
       lastWorkspaceRoot: "D:\\docs",
     });
   });
@@ -75,6 +81,29 @@ describe("parseSettings", () => {
     expect(parseSettings({ splitRatio: 5 }).splitRatio).toBe(SPLIT_RATIO_RANGE.max);
     expect(parseSettings({ splitRatio: "abc" }).splitRatio).toBe(DEFAULT_SETTINGS.splitRatio);
     expect(parseSettings({}).splitRatio).toBe(DEFAULT_SETTINGS.splitRatio);
+  });
+
+  it("面板尺寸越界被夹回范围，缺失时用默认值（R-39）", () => {
+    expect(parseSettings({ sidebarWidth: 300, outlineHeight: 260 })).toMatchObject({
+      sidebarWidth: 300,
+      outlineHeight: 260,
+    });
+    expect(parseSettings({ sidebarWidth: 10 }).sidebarWidth).toBe(SIDEBAR_WIDTH_RANGE.min);
+    expect(parseSettings({ sidebarWidth: 9999 }).sidebarWidth).toBe(SIDEBAR_WIDTH_RANGE.max);
+    expect(parseSettings({ outlineHeight: 1 }).outlineHeight).toBe(OUTLINE_HEIGHT_RANGE.min);
+    expect(parseSettings({ outlineHeight: 9999 }).outlineHeight).toBe(OUTLINE_HEIGHT_RANGE.max);
+    // 旧数据没有这两个字段 → 回落默认值，不算非法
+    expect(parseSettings({}).sidebarWidth).toBe(DEFAULT_SETTINGS.sidebarWidth);
+    expect(parseSettings({}).outlineHeight).toBe(DEFAULT_SETTINGS.outlineHeight);
+    expect(parseSettings({ sidebarWidth: "abc" }).sidebarWidth).toBe(DEFAULT_SETTINGS.sidebarWidth);
+    expect(parseSettings({ sidebarWidth: null, outlineHeight: "" })).toMatchObject({
+      sidebarWidth: DEFAULT_SETTINGS.sidebarWidth,
+      outlineHeight: DEFAULT_SETTINGS.outlineHeight,
+    });
+    expect(parseSettings({ sidebarWidth: 300.4, outlineHeight: 240.6 })).toMatchObject({
+      sidebarWidth: 300,
+      outlineHeight: 241,
+    });
   });
 
   it("lastWorkspaceRoot 只接受非空字符串", () => {

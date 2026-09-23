@@ -25,6 +25,16 @@ export function applyTheme(mode: Settings["theme"]): void {
 }
 
 /**
+ * 面板尺寸也写进根元素变量（R-39）：拖拽手柄直接改这几个变量，
+ * 好处是拖动过程完全不走 React（每帧 setState 会重渲染整棵树）。
+ */
+export function applyLayoutStyle(settings: Settings): void {
+  const root = document.documentElement;
+  root.style.setProperty("--sidebar-w", `${settings.sidebarWidth}px`);
+  root.style.setProperty("--outline-h", `${settings.outlineHeight}px`);
+}
+
+/**
  * 把阅读排版写入根元素变量（R-27）：预览区与将来的编辑区字号都从这里取。
  *
  * 自适应模式下把 `--reading-measure` 直接写成 `min(100%, 120ch)`——
@@ -70,6 +80,11 @@ export function useSettings(): {
   useEffect(() => {
     applyReadingStyle(settings);
   }, [settings.readingSize, settings.readingMeasure, settings.readingWidthMode]);
+
+  // 面板尺寸（R-39）：同样写变量，拖拽手柄在拖动时直接改这几个变量
+  useEffect(() => {
+    applyLayoutStyle(settings);
+  }, [settings.sidebarWidth, settings.outlineHeight]);
 
   return { settings, update };
 }

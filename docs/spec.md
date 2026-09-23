@@ -881,6 +881,29 @@ Promise 只由点击解析、浏览器形态与桌面形态行为一致、端到
 （图片 `src=http://mdasset.localhost/assets/demo.png`，`naturalWidth=160`），
 新建/重命名/删除在真实磁盘上全部生效，`docs → notes` 目录改名后打开中的文件路径也跟着改。
 
+#### D35 · 面板尺寸可拖拽：把 R-36 的机制抽成通用手柄（R-39）
+
+**触发**
+R-36 只让分屏比例可拖，侧栏宽度与大纲高度仍是写死的（`--sidebar-w: 272px`、大纲 `max-height: 38%`）。
+需求方要求这两块也能手动调整。
+
+**权衡**
+1. **不重写 Drag 逻辑**：R-36 的分隔条已经验证过一整套做法（直接写 CSS 变量、拖动期间接管指针、
+   最小宽度按容器换算、双击复位、方向键）。抽成 `ResizeHandle` 并加一个 `orientation`，
+   比写第二份实现更划算；`SplitHandle` 保持不动，避免动已测过的代码。
+2. **竖条与横条的几何差异**只有一处：竖条尺寸 = 指针到容器左边的距离；横条尺寸 = 容器底边到指针的距离。
+   抽成 `sizeFromPointer(orientation, …)` 一个纯函数，两个方向共用同一套夹取。
+3. **上限要同时看配置与容器**：配置给的 max（如侧栏 480px）之外，还要保证"另一侧至少留 otherMin"
+   （文档区 360px），否则窄窗口里能把文档区挤没。
+4. **键盘步进只用配置上下限**：一开始也让它走容器矩形，结果 jsdom 里矩形全为 0 → 被夹到下限，
+   键盘调整直接失效（容器隐藏时同理）。改成只按配置夹取，语义也更可预期。
+
+**后果**
+新增 `components/ResizeHandle.tsx`、设置字段 `sidebarWidth` / `outlineHeight`（含夹取与旧数据回落）、
+`applyLayoutStyle()` 把尺寸写进根元素变量；`.app-body` 从两列变三列（多出一列放手柄）。
+测试：手柄 14 例、设置解析 1 例、App 单测覆盖空状态/工作区状态的列结构、端到端 9 例
+（未开工作区布局、真实拖拽、双击复位、侧栏与大纲尺寸刷新保持、大纲高度、键盘步进、最小宽度夹取、aria）。
+
 ---
 
 ## 3. 实现清单（现状）
@@ -906,12 +929,13 @@ Promise 只由点击解析、浏览器形态与桌面形态行为一致、端到
 | `components/SourceEditor.tsx` | **CodeMirror 6 封装**：markdown 高亮、行号、Tab 宽度、自动换行、历史、括号配对、内置搜索；受控/非受控接缝 | `SourceEditor.test.tsx`（8 例，jsdom 跑真 CodeMirror） |
 | `components/PreviewPane.tsx` | 渲染预览：挂载净化后的 HTML、链接分派（锚点/外链/相对/拒绝）、防抖（R-21）、大纲数据源（R-22） | `PreviewPane.test.tsx`（15 例） |
 | `components/Outline.tsx` | 大纲：标题列表、层级缩进、点击滚动（R-22） | `Outline.test.tsx`（4 例） |
+| `components/ResizeHandle.tsx` | 面板尺寸手柄（R-39）：竖/横两个方向、尺寸写进 CSS 变量（拖动不走 React）、上下限同时受配置与「另一侧留白」约束、双击复位、方向键可调 | `ResizeHandle.test.tsx`（14 例） |
 | `components/SplitHandle.tsx` | 分屏分隔条（R-36）：拖动时直接改容器列定义（不走 React）、两侧最小宽度、双击复位、方向键可调 | `SplitHandle.test.tsx`（13 例） |
 | `components/SettingsPopover.tsx` | 设置面板：主题三选、字号/阅读宽度滑杆（R-26/R-27） | `SettingsPopover.test.tsx`（7 例） |
 | `components/StatusBar.tsx` | 状态栏：工作区、路径、光标、字数、保存状态 | 由 `App.test.tsx` 覆盖 |
 | `editor/commands.ts` | **命令层（纯函数）**：标题格式、公式块/行内公式/表格/代码块/引用/任务列表/链接/图片/分隔线、包裹标记；输入 `EditorState` 输出事务规格，可无 DOM 单测 | `commands.test.ts`（21 例） |
 | `components/EditorToolbar.tsx` | 文档区工具栏（R-38）：格式下拉（正文/H1–H6）、插入下拉、加粗/斜体/链接按钮、快捷键提示 | `EditorToolbar.test.tsx`（10 例） |
-| `settings/settings.ts` | 设置类型、默认值、localStorage 读写与**逐字段校验**（R-02/R-26/R-27） | `settings.test.ts`（10 例） |
+| `settings/settings.ts` | 设置类型、默认值、localStorage 读写与**逐字段校验**（R-02/R-26/R-27/R-36/R-39） | `settings.test.ts`（13 例） |
 | `settings/useSettings.ts` | 设置状态 + 主题应用（light-dark()/color-scheme）+ 阅读排版变量 + 系统主题实时跟随 | `useSettings.test.ts`（7 例） |
 | `test/FakeSourceEditor.tsx` | **编辑器替身**（同接口、行为对齐旧 textarea），供上层逻辑测试使用 | 被 `vi.mock` 引用 |
 | `test/FakeSourceEditor.tsx` | **编辑器替身**（同接口、行为对齐旧 textarea），供上层逻辑测试使用 | 被 `vi.mock` 引用 |
@@ -940,7 +964,7 @@ Promise 只由点击解析、浏览器形态与桌面形态行为一致、端到
 | `playwright.config.ts` | 端到端（本机 Edge，无头） |
 | `.gitattributes` | 行尾策略 |
 | `scripts/setup-tauri-toolchain.ps1` / `.bat` | 工具链自检与安装（默认只检查；`-Install` 才安装；`-Source` 换源） |
-| `docs/requirements.md` | 需求基线（当前 v0.6） |
+| `docs/requirements.md` | 需求基线（当前 v0.8） |
 
 ---
 
@@ -1021,6 +1045,9 @@ Promise 只由点击解析、浏览器形态与桌面形态行为一致、端到
 | R-36 分栏比例可调 | `components/SplitHandle.tsx`：拖拽 / 双击复位 / 方向键、最小侧宽 240px、比例持久化（`settings.splitRatio`） | **已就绪** |
 | R-37 数学公式 | `markdown/render.ts`：`remark-math` + `rehype-katex`（trust:false）+ MathML 白名单 + **style 收窄插件**；`katex` 的 CSS/字体本地打包 | **已就绪**（已知代价：`$…$` 行内公式会把「价格 $5 与 $10」当成公式，需 `\$` 转义；与 Typora 行为一致） |
 | R-38 插入模块与标题格式 | `editor/commands.ts`（纯函数命令层）+ `components/EditorToolbar.tsx`；标题 Ctrl+1…6/Ctrl+0，插入类 Ctrl+Alt+字母；粗体/斜体/链接为工具栏按钮 | **已就绪**（快捷键取舍见 D31） |
+| R-39 面板尺寸可调 | `components/ResizeHandle.tsx`（通用手柄：竖/横两种方向、写 CSS 变量不走 React）+ `settings.sidebarWidth/outlineHeight` | **已就绪** |
+| R-40 双向定位 | — | 未开始（需求 v0.8 新增） |
+| R-41 预览内编辑 | — | 未开始（需求 v0.8 新增，口径修订已确认） |
 | NFR-03 写操作限定在工作区内 | `paths::resolve`（含符号链接防护，两侧实现） | **已就绪**并已测 |
 | NFR-08 测试基线 | 见第 6 节 | **已就绪** |
 | NFR-09 可扩展（StorageProvider 抽象） | `src/storage/types.ts` + 三个实现（内存 / Tauri / 契约测试桩） | **已就绪** |

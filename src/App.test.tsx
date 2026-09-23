@@ -18,22 +18,24 @@ vi.mock("./components/SourceEditor", () => import("./test/FakeSourceEditor"));
  */
 describe("App", () => {
   it("能挂载并渲染出主区域与关键控件", () => {
-    render(<App />);
+    const { container } = render(<App />);
 
     expect(screen.getByRole("main")).toBeInTheDocument();
     expect(screen.getByTestId("open-workspace")).toBeInTheDocument();
     expect(screen.getByTestId("statusbar")).toBeInTheDocument();
+    expect(container.querySelector(".app-body")).not.toHaveClass("app-body--workspace");
     // 没有 __TAURI_INTERNALS__ 时必须显式告知用户处于预览形态
     expect(screen.getByTestId("browser-badge")).toBeInTheDocument();
   });
 
   it("打开工作区 → 展开目录 → 打开文件 → 编辑 → 保存 全流程可用", async () => {
-    render(<App />);
+    const { container } = render(<App />);
 
     fireEvent.click(screen.getByTestId("open-workspace"));
     await waitFor(() =>
       expect(screen.getByTestId("workspace-name")).toHaveTextContent("sample-workspace"),
     );
+    expect(container.querySelector(".app-body")).toHaveClass("app-body--workspace");
 
     // 默认只显示 Markdown
     expect(screen.getByTestId("tree-item-README.md")).toBeInTheDocument();

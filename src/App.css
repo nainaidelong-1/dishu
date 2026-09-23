@@ -103,6 +103,8 @@
   --docbar-h: 44px;
   --statusbar-h: 28px;
   --sidebar-w: 272px;
+  --outline-h: 200px;
+  --resize-handle-w: 5px;
 
   /* 源码编辑器（CodeMirror）专用：与预览区高亮共用一套色板 */
   --cm-active-line: light-dark(rgba(0, 0, 0, 0.035), rgba(255, 255, 255, 0.05));
@@ -280,6 +282,10 @@ body {
   min-height: 0;
 }
 
+.app-body--workspace {
+  grid-template-columns: var(--sidebar-w) var(--resize-handle-w) 1fr;
+}
+
 /* ============ 侧栏与文件树 ============ */
 
 .sidebar {
@@ -385,8 +391,10 @@ body {
 }
 
 .outline-pane {
+  /* 高度由 --outline-h 决定（R-39 可拖拽调整），仍保留 max-height 作为兜底 */
   flex: none;
-  max-height: 38%;
+  height: var(--outline-h);
+  max-height: 60%;
   min-height: 0;
   overflow: auto;
   margin-top: var(--space-2);
@@ -1146,6 +1154,86 @@ body {
   height: 100%;
   overflow: hidden;
   user-select: text;
+}
+
+/* 面板尺寸手柄（R-39）。与分隔条同一套交互：命中区域比视觉线宽、悬停显形 */
+.resize-handle {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  background: var(--bg-solid);
+  user-select: none;
+  touch-action: none;
+}
+
+.resize-handle-vertical {
+  cursor: col-resize;
+  width: var(--resize-handle-w);
+}
+
+.resize-handle-horizontal {
+  cursor: row-resize;
+  height: 6px;
+  margin-top: var(--space-1);
+}
+
+.resize-handle::before {
+  content: "";
+  position: absolute;
+  background: var(--separator);
+}
+
+.resize-handle-vertical::before {
+  inset: 0 50% 0 auto;
+  width: 1px;
+}
+
+.resize-handle-horizontal::before {
+  inset: 50% 0 auto 0;
+  height: 1px;
+}
+
+.resize-handle-grip {
+  position: relative;
+  border-radius: var(--radius-full);
+  background: var(--separator-strong);
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+
+.resize-handle-vertical .resize-handle-grip {
+  width: 4px;
+  height: 36px;
+}
+
+.resize-handle-horizontal .resize-handle-grip {
+  width: 36px;
+  height: 4px;
+}
+
+.resize-handle:hover .resize-handle-grip,
+.resize-handle:focus-visible .resize-handle-grip,
+.resize-handle.is-dragging .resize-handle-grip {
+  opacity: 1;
+  background: var(--accent);
+}
+
+.resize-handle:focus-visible {
+  outline: none;
+}
+
+.resize-handle:focus-visible::before {
+  background: var(--accent);
+}
+
+.resize-handle-vertical:focus-visible::before {
+  width: 2px;
+}
+
+.resize-handle-horizontal:focus-visible::before {
+  height: 2px;
 }
 
 /* 分屏分隔条（R-36）：命中区域比视觉线宽——细线好看但不好抓 */
