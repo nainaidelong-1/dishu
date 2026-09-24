@@ -73,8 +73,13 @@ npm run tauri dev    # 开发模式：启动 Vite 开发服务器 + 打开应用
 ```bash
 npm run dev          # 只起前端开发服务器（在浏览器里调前端时用）
 npm run build        # 只构建前端产物到 dist/（tsc 类型检查 + vite build）
-npm run tauri build  # 打包发布版（安装包；签名与安装器属 P2）
+npm run build:exe    # 构建自包含发布版，并复制到项目根目录 mdreader.exe
+npm run tauri build -- --features custom-protocol  # 打包发布版安装包
 ```
+
+**交付给用户的 EXE 请用 `npm run build:exe` 构建**。该命令通过 Tauri 发布构建嵌入 `dist/` 前端资源，
+运行二进制内的发布模式检查，再复制到项目根目录并核对 SHA-256。单独运行 `cargo build --release`
+不会先刷新前端文件，因此不用于更新根目录的交付 EXE。
 
 **首次构建耗时参考**（2026-09-14 实测）：`cargo` 需拉取并编译 Tauri 整棵依赖树，
 `cargo build` 约 **9 分 35 秒**；之后增量编译只需数秒。`src-tauri/target` 首次即约 **3 GB**（已被 git 忽略）。
@@ -231,7 +236,7 @@ e2e/*.spec.ts         # 端到端测试
 - [x] Rust 工具链安装并通过端到端验证（`cargo new` → `cargo build` → 运行产物输出）
 - [x] Tauri 2 脚手架（React + TS + Vite）合并进仓库根
 - [x] 前端构建通过（tsc 无类型错误 + vite build）
-- [x] Rust 侧编译通过（`cargo build`，Tauri 2.11.5，产出 `mdreader.exe`）
+- [x] 自包含发布 EXE 构建（`npm run build:exe`，Tauri custom protocol 内嵌前端，并校验根目录副本）
 - [x] **测试基线**：前端 367 例 + Rust 51 例单元 + 9 例真实文件系统集成 + 47 例端到端，全部通过
 - [x] **文档一致性检查**纳入测试（`src/docs.test.ts`），保证文档不脱节、缺口披露不被删
 - [x] **StorageProvider 契约层（前端）**：接口、错误分类、路径边界、内存实现

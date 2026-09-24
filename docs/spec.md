@@ -3,7 +3,7 @@
 | 项 | 内容 |
 |---|---|
 | 文档性质 | **活文档**：记录「决定过什么」与「已做成什么」 |
-| 当前版本 | **spec v9**（2026-09-24） |
+| 当前版本 | **spec v10**（2026-09-24） |
 | 与需求文档的关系 | [`requirements.md`](requirements.md) 定义**要做什么**（R-xx / NFR-xx 编号为唯一需求标识）；本文档记录**决策轨迹、实现位置、验证方式与缺口** |
 | 更新时机 | **与代码改动同一个 commit 内更新**，不允许事后补 |
 
@@ -1224,6 +1224,13 @@ type OpenDialogReturn<T> = T['directory'] extends true
 ---
 
 ## 8. 变更记录
+
+### spec v10（2026-09-24）
+
+- **修复根目录 EXE 无法独立启动**：故障 EXE 中包含 `http://localhost:1420`，离开 Vite 开发服务器后会显示连接失败。
+- 发布通过显式 `custom-protocol` 从 `dist/` 加载嵌入资源；Rust release 构建缺少该特性时会直接报出修复命令。
+- 新增 `npm run build:exe`：由 Tauri CLI 先构建前端，再构建发布二进制；Rust release 配置拒绝缺少嵌入特性的构建，复制脚本运行二进制自检并核对根目录副本哈希。
+- 验证（2026-09-24）：`npm run verify` 全通过（类型检查、Vitest 398 项、Rust 74 项），Playwright 56 项全通过；`npm run build:exe` 的嵌入模式自检与根目录 SHA-256 校验通过；经 Explorer 启动后主窗口可见，WebView2 子进程正常运行。
 
 ### spec v9（2026-09-24）
 

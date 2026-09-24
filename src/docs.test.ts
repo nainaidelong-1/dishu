@@ -18,6 +18,10 @@ import { describe, expect, it } from "vitest";
 import requirements from "../docs/requirements.md?raw";
 import spec from "../docs/spec.md?raw";
 import readme from "../README.md?raw";
+import cargoManifest from "../src-tauri/Cargo.toml?raw";
+import packageManifest from "../package.json?raw";
+import releaseBuildGuard from "../src-tauri/build.rs?raw";
+import releaseBinaryCheck from "../src-tauri/src/main.rs?raw";
 
 /** 列出缺失的锚点，便于失败时一眼看出缺什么 */
 function missingAnchors(text: string, anchors: string[]): string[] {
@@ -150,5 +154,20 @@ describe("README.md", () => {
     ]) {
       expect(readme, `README 未记录 ${command}`).toContain(command);
     }
+  });
+});
+
+describe("发布 EXE 构建配置", () => {
+  it("发布命令启用嵌入式前端并生成根目录 EXE", () => {
+    expect(cargoManifest).toContain('custom-protocol = ["tauri/custom-protocol"]');
+    expect(packageManifest).toContain(
+      '"build:exe": "tauri build --features custom-protocol --no-bundle && node scripts/copy-release-exe.mjs"',
+    );
+    expect(releaseBuildGuard).toContain('std::env::var("PROFILE")');
+    expect(releaseBuildGuard).toContain('"CARGO_FEATURE_CUSTOM_PROTOCOL"');
+    expect(releaseBuildGuard).toContain("npm run build:exe");
+    expect(releaseBinaryCheck).toContain("--verify-embedded-frontend");
+    expect(releaseBinaryCheck).toContain('cfg!(feature = "custom-protocol")');
+    expect(readme).toContain("npm run build:exe");
   });
 });
