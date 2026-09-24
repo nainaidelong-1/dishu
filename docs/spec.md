@@ -3,7 +3,7 @@
 | 项 | 内容 |
 |---|---|
 | 文档性质 | **活文档**：记录「决定过什么」与「已做成什么」 |
-| 当前版本 | **spec v10**（2026-09-24） |
+| 当前版本 | **spec v11**（2026-09-25） |
 | 与需求文档的关系 | [`requirements.md`](requirements.md) 定义**要做什么**（R-xx / NFR-xx 编号为唯一需求标识）；本文档记录**决策轨迹、实现位置、验证方式与缺口** |
 | 更新时机 | **与代码改动同一个 commit 内更新**，不允许事后补 |
 
@@ -904,6 +904,20 @@ R-36 只让分屏比例可拖，侧栏宽度与大纲高度仍是写死的（`--
 测试：手柄 14 例、设置解析 1 例、App 单测覆盖空状态/工作区状态的列结构、端到端 9 例
 （未开工作区布局、真实拖拽、双击复位、侧栏与大纲尺寸刷新保持、大纲高度、键盘步进、最小宽度夹取、aria）。
 
+#### D36 · 双向定位与预览区块编辑（R-40 / R-41）
+
+**触发**
+需求方要求按 R-40 → R-41 的顺序推进：先让预览与源码互相定位，再让预览区块就地编辑并回写 Markdown。
+
+**权衡与决定**
+1. **以 UTF-16 源码偏移量作为两侧共同坐标**：CodeMirror 本身使用 UTF-16 偏移量；渲染管线在净化前为文本叶、代码、图片、公式和可编辑区块附上数值位置，净化白名单只放行这些无执行能力的 `data-*` 属性。转义符与字符实体使用边界映射；KaTeX 转换前另存公式 token 范围。
+2. **双向同步都保留行内精度**：预览 DOM 选区映射回源码并设置 CodeMirror 选区；源码选区拆分文本节点后高亮对应字符，同时滚动并标记所属区块。真实 Edge 会把中文拆成多个文本节点，因此高亮按整段可见文本计算并允许选区跨节点。
+3. **编辑区块时只替换对应源码区间**：段落、标题、列表项、引用、表格单元格、围栏代码各自使用 Markdown 序列化规则；图片与公式作为不可编辑 token 从原文切片恢复。编辑在停笔 600 ms 后提交，也可 Ctrl+Enter 立即提交、Esc 取消；编辑期间源码被外部更新则取消，避免覆盖新内容。
+4. **真实浏览器测试用于发现 DOM 编辑差异**：Edge 的 contenteditable 会在引用块周围留下格式化空白，也会把代码高亮节点转成带样式的标签；序列化时忽略这些展示节点，并保留代码块闭合围栏前的换行。空表格单元格也有不含分隔竖线的插入区间；图片加载失败变成占位后仍保留原 token。另将顶栏提升到主内容之上，避免预览文本截走设置浮层的点击。
+
+**后果**
+新增 `markdown/sourceRanges.ts` 与 `markdown/editing.ts`；`render.ts` 提供净化后的源码映射和编辑区间；`SourceEditor`、`EditorPane`、`PreviewPane` 完成双向接线与区块编辑。测试覆盖 CJK、转义/实体、代码与公式定位，结构标记保留，以及真实 Edge 中段落方向定位、标题编辑和列表/引用/表格/代码块编辑。
+
 ---
 
 ## 3. 实现清单（现状）
@@ -919,15 +933,15 @@ R-36 只让分屏比例可拖，侧栏宽度与大纲高度仍是写死的（`--
 | `storage/text.ts` | 行尾探测 / 统一 / 还原 / 行数 | `text.test.ts`（5 例） |
 | `storage/memory.ts` | 内存实现，作**测试替身与开发桩**；`writeFile` 真正推进 mtime | `memory.test.ts`（33 例） |
 | `test/setup.ts` | 单元测试环境初始化（jest-dom + 手动 cleanup） | — |
-| `docs.test.ts` | **文档一致性检查**：版本号与变更记录对应、需求编号无缺号、决策编号连续、缺口披露仍在 | 13 例 |
+| `docs.test.ts` | **文档一致性检查**：版本号与变更记录对应、需求编号无缺号、决策编号连续、缺口披露仍在 | 14 例 |
 | `storage/tauri.ts` | **适配器**：command 包装 + 错误还原 + 监听器引用计数 | `tauri.test.ts`（18 例） |
 | `storage/environment.ts` | 运行环境探测与装配（Tauri / 浏览器预览），含示例工作区 | `environment.test.ts`（5 例） |
 | `workspace/useWorkspace.ts` | 工作区状态机：打开/展开/打开文件/编辑/保存/冲突处理 | `useWorkspace.test.ts`（14 例） |
 | `workspace/caret.ts` | 光标行列与字数计算（纯函数） | `caret.test.ts`（9 例） |
 | `components/FileTree.tsx` | 文件树（受控组件）：目录展开、只看 .md；R-06 的行内编辑（新建/重命名输入框）与行内操作按钮 | `FileTree.test.tsx`（12 例） |
-| `components/EditorPane.tsx` | 文档区：三种视图模式（源码/分屏/预览，受控）、脏标记、编码/行尾提示、冲突处理入口 | `EditorPane.test.tsx`（11 例） |
-| `components/SourceEditor.tsx` | **CodeMirror 6 封装**：markdown 高亮、行号、Tab 宽度、自动换行、历史、括号配对、内置搜索；受控/非受控接缝 | `SourceEditor.test.tsx`（8 例，jsdom 跑真 CodeMirror） |
-| `components/PreviewPane.tsx` | 渲染预览：挂载净化后的 HTML、链接分派（锚点/外链/相对/拒绝）、防抖（R-21）、大纲数据源（R-22） | `PreviewPane.test.tsx`（15 例） |
+| `components/EditorPane.tsx` | 文档区：三种视图模式（源码/分屏/预览，受控）、脏标记、编码/行尾提示、冲突处理入口、源码与预览选区同步（R-40） | `EditorPane.test.tsx`（11 例） |
+| `components/SourceEditor.tsx` | **CodeMirror 6 封装**：markdown 高亮、行号、Tab 宽度、自动换行、历史、括号配对、内置搜索；受控/非受控接缝与双向选区（R-40） | `SourceEditor.test.tsx`（9 例，jsdom 跑真 CodeMirror） |
+| `components/PreviewPane.tsx` | 渲染预览：挂载净化后的 HTML、链接分派（锚点/外链/相对/拒绝）、防抖（R-21）、大纲数据源（R-22）、双向源码定位（R-40）、区块编辑回写（R-41） | `PreviewPane.test.tsx`（25 例） |
 | `components/Outline.tsx` | 大纲：标题列表、层级缩进、点击滚动（R-22） | `Outline.test.tsx`（4 例） |
 | `components/ResizeHandle.tsx` | 面板尺寸手柄（R-39）：竖/横两个方向、尺寸写进 CSS 变量（拖动不走 React）、上下限同时受配置与「另一侧留白」约束、双击复位、方向键可调 | `ResizeHandle.test.tsx`（14 例） |
 | `components/SplitHandle.tsx` | 分屏分隔条（R-36）：拖动时直接改容器列定义（不走 React）、两侧最小宽度、双击复位、方向键可调 | `SplitHandle.test.tsx`（13 例） |
@@ -939,7 +953,9 @@ R-36 只让分屏比例可拖，侧栏宽度与大纲高度仍是写死的（`--
 | `settings/useSettings.ts` | 设置状态 + 主题应用（light-dark()/color-scheme）+ 阅读排版变量 + 系统主题实时跟随 | `useSettings.test.ts`（7 例） |
 | `test/FakeSourceEditor.tsx` | **编辑器替身**（同接口、行为对齐旧 textarea），供上层逻辑测试使用 | 被 `vi.mock` 引用 |
 | `test/FakeSourceEditor.tsx` | **编辑器替身**（同接口、行为对齐旧 textarea），供上层逻辑测试使用 | 被 `vi.mock` 引用 |
-| `markdown/render.ts` | **Markdown → 安全 HTML**：remark/rehype 管线、净化白名单扩展（含 MathML 与 data:/mdasset: 协议）、KaTeX style 收窄、表格容器、远程图片拦截、工作区图片 URL 重写、锚点解析 | `render.test.ts`（49 例） |
+| `markdown/render.ts` | **Markdown → 安全 HTML**：remark/rehype 管线、净化白名单扩展（含 MathML 与 data:/mdasset: 协议）、KaTeX style 收窄、源码映射/编辑区间（R-40/R-41）、表格容器、远程图片拦截、工作区图片 URL 重写、锚点解析 | `render.test.ts`（51 例） |
+| `markdown/sourceRanges.ts` | UTF-16 源码偏移与预览文本边界互转；同步选区、高亮精确文本或 token，并滚动到区块（R-40） | `sourceRanges.test.ts`（4 例） |
+| `markdown/editing.ts` | 按区块类型序列化预览 DOM 为 Markdown；保留标记、表格竖线、代码围栏换行及图片/公式原文（R-41） | `editing.test.ts`（6 例） |
 | `markdown/links.ts` | 链接分类与外部打开（R-19）；**绝不把相对路径当外链** | `links.test.ts`（14 例） |
 | `markdown/useDebouncedValue.ts` | 防抖取值（R-21），首帧不延迟 | `useDebouncedValue.test.ts`（5 例） |
 | `App.css` | 视觉系统：设计变量（颜色/间距/字号/圆角/动效）、亮暗双主题、预览排版、代码高亮配色 | 由端到端几何与计算样式断言覆盖 |
@@ -1050,8 +1066,8 @@ R-36 只让分屏比例可拖，侧栏宽度与大纲高度仍是写死的（`--
 | R-37 数学公式 | `markdown/render.ts`：`remark-math` + `rehype-katex`（trust:false）+ MathML 白名单 + **style 收窄插件**；`katex` 的 CSS/字体本地打包 | **已就绪**（已知代价：`$…$` 行内公式会把「价格 $5 与 $10」当成公式，需 `\$` 转义；与 Typora 行为一致） |
 | R-38 插入模块与标题格式 | `editor/commands.ts`（纯函数命令层）+ `components/EditorToolbar.tsx`；标题 Ctrl+1…6/Ctrl+0，插入类 Ctrl+Alt+字母；粗体/斜体/链接为工具栏按钮 | **已就绪**（快捷键取舍见 D31） |
 | R-39 面板尺寸可调 | `components/ResizeHandle.tsx`（通用手柄：竖/横两种方向、写 CSS 变量不走 React）+ `settings.sidebarWidth/outlineHeight` | **已就绪** |
-| R-40 双向定位 | — | 未开始（需求 v0.8 新增） |
-| R-41 预览内编辑 | — | 未开始（需求 v0.8 新增，口径修订已确认） |
+| R-40 双向定位 | `markdown/sourceRanges.ts` + `EditorPane` / `SourceEditor` / `PreviewPane`：源码与预览选区互转，支持文本叶、转义/实体、行内代码、代码块、图片与公式 token；高亮对应文本并滚动到所属区块 | **已就绪**（真实 Edge 验证半句话双向映射） |
+| R-41 预览内编辑 | `PreviewPane` + `markdown/editing.ts`：双击段落、标题、列表项、引用、表格单元格或代码块就地编辑；停笔提交/快捷键提交/取消；按源码区间回写并保留 Markdown 标记 | **已就绪**（源码被更新时取消编辑；真实 Edge 覆盖标题、列表、引用、表格、代码） |
 | NFR-03 写操作限定在工作区内 | `paths::resolve`（含符号链接防护，两侧实现） | **已就绪**并已测 |
 | NFR-08 测试基线 | 见第 6 节 | **已就绪** |
 | NFR-09 可扩展（StorageProvider 抽象） | `src/storage/types.ts` + 三个实现（内存 / Tauri / 契约测试桩） | **已就绪** |
@@ -1069,17 +1085,16 @@ npm run test:e2e   # 端到端（Playwright，本机 Edge，无头）
 
 > `npm run verify` 需要 `cargo` 在 PATH 中（Rust 工具链位于 `C:\Users\86159\.cargo\bin`）。
 
-**当前结果（2026-09-15 实测）**
+**当前结果（2026-09-25 实测）**
 
 | 类型 | 工具 | 用例数 | 结果 |
 |---|---|---|---|
 | 类型检查 | tsc --noEmit | — | 通过 |
-| 前端单元测试 | Vitest + jsdom | **367**（25 个文件，含 13 例文档一致性检查；含 8 例真 CodeMirror） | 全部通过 |
-| Rust 单元测试 | cargo test --lib | **51** | 全部通过，零警告 |
+| 前端单元测试 | Vitest + jsdom | **416**（30 个文件，含 14 例文档一致性检查；含 9 例真 CodeMirror） | 全部通过 |
+| Rust 单元测试 | cargo test（lib + bin） | **67**（65 lib + 2 bin） | 全部通过；有一条既有 snake_case 命名警告 |
 | Rust 集成测试（真实文件系统） | cargo test --test real_fs | **9** | 全部通过：原子写无残留、冲突检测、回收站删除、越界拒绝、CRLF 保留 |
-| 端到端 | Playwright + 本机 Edge | **47**（主链路、渲染/视觉、分栏拖拽、公式、插入命令、图片、文件操作、确认框） | 通过 |
-| 二进制编译 | cargo build | — | 通过（增量约 2 分钟） |
-| 前端包体 | vite build | **1,592 KB**（gzip 509 KB），另有 KaTeX 字体 19 个 woff2（按需加载） | 通过；持续增长，见 7.3 |
+| 端到端 | Playwright + 本机 Edge | **60**（含 R-40 双向定位与 R-41 五类区块编辑） | 全部通过 |
+| 前端生产构建 | `npm run build`（tsc + vite build） | 主 JS 1,641.56 KB（gzip 524.35 KB） | 通过；Vite 提示主 chunk 超过 500 KB，持续增长，见 7.3 |
 
 端到端覆盖的用例：
 
@@ -1095,13 +1110,16 @@ npm run test:e2e   # 端到端（Playwright，本机 Edge，无头）
 - **代码块**：`language-*` 类名存在，围栏记号 ```` ``` ```` 不显示
 - **表格**：外层滚动容器存在、表头 `position: sticky`
 - **隐私**：远程图片不产生任何网络请求，替换为占位
+- **双向定位（R-40）**：源码选中半句话时，Edge 预览高亮同一段；预览选中半句话时，CodeMirror 光标到达对应 UTF-16 区间
+- **预览内编辑（R-41）**：标题、列表、引用、表格、代码块双击编辑后回写源码，保留结构标记和代码围栏
 - **视觉系统**：顶栏 `backdrop-filter` 生效、预览正文字号 ≥15px、代码块有圆角与底色
 - **暗色主题**：正文与背景对比度 ≥ 4.5:1（WCAG AA）
 
-前端单元测试里较有价值的两组：
+前端单元测试里较有价值的几组：
 `useWorkspace.test.ts`（14 例）用内存 provider 驱动真实状态机，覆盖脏状态、行尾保持、
 冲突拒写不覆盖对方内容、加载磁盘版本、以我为准覆盖；
-`markdown/render.test.ts`（31 例）把渲染结果与**安全不变量**一起钉住——后者是那种
+`markdown/sourceRanges.test.ts` 与 `markdown/editing.test.ts` 覆盖转义/实体、CJK、代码/公式定位和 Markdown 序列化；
+`markdown/render.test.ts`（50 例）把渲染结果与**安全不变量**一起钉住——后者是那种
 "改错了也不会报错、只会在某天变成漏洞"的东西。
 
 Rust 测试覆盖的重点（挑选说明，非全量）：
@@ -1221,7 +1239,7 @@ type OpenDialogReturn<T> = T['directory'] extends true
 | 大纲滚动联动高亮未做（R-23） | 大纲点击可跳转，但滚动时不会反向高亮当前章节 |
 | 长文档性能未实测 | 有 120 ms 防抖，但**没有虚拟化**；十万行级文档的渲染与滚动表现未测（R-21 只完成一半）。另：每次击键都把全文提成字符串传给状态机，超长文档需要换方案 |
 | 中文排版未做（R-28） | 字体栈与行高已照顾中文，但中英文自动留白、标点挤压未实现 |
-| 前端包体明显增长 | 240 KB → **1,592 KB（gzip 509 KB）**：渲染管线 + 编辑器内核 + KaTeX 三段叠加。本地应用无下载成本，但拖慢冷启动，与 NFR-01/NFR-10 相关。降本方向：按需切分预览与公式两块、裁剪 hljs 语言集 |
+| 前端包体明显增长 | 240 KB → **1,641.56 KB（gzip 524.35 KB）**：渲染管线 + 编辑器内核 + KaTeX 与新源码映射叠加。本地应用无下载成本，但拖慢冷启动，与 NFR-01/NFR-10 相关。Vite 主 chunk 超过 500 KB；降本方向：按需切分预览与公式两块、裁剪 hljs 语言集 |
 | 外壳级端到端缺失 | 主链路已在浏览器+内存实现上覆盖；真实文件系统那一条需要 `tauri-driver` + 匹配 WebView2 的驱动，属 P1 |
 | 文件监听未做实机压力验证 | `notify` 在大目录、频繁写入下的表现未测；仅完成编译与逻辑实现 |
 | 符号链接防护范围有限 | 只校验"最深已存在祖先"，跨卷挂载点、junction 等特殊情形未测 |
@@ -1234,6 +1252,14 @@ type OpenDialogReturn<T> = T['directory'] extends true
 ---
 
 ## 8. 变更记录
+
+### spec v11（2026-09-25）
+
+- **实现 R-40 双向定位**：预览与 CodeMirror 互传 UTF-16 选区；文本转义、字符实体、代码、图片和公式均带源码范围；源码选区在预览中精确高亮并滚动到所属区块。
+- **实现 R-41 预览内区块编辑**：支持段落、标题、列表项、引用、表格单元格与围栏代码；保留 Markdown 结构标记，图片/公式从原文恢复；停笔 600 ms 提交，Ctrl+Enter 提交，Esc 取消，检测并发源码更新。
+- **Edge 验证驱动修正**：支持跨多个文本节点高亮；规范引用块编辑后的边界空白；代码块保留闭合围栏前的换行；顶栏浮层高于预览内容，避免点击被源码映射文本拦截。
+- 更新第 3 节实现清单、第 5 节需求状态、第 6 节实际测试结果与 README。
+- 验证（2026-09-25）：前端 416 项、Rust 67 项单元 + 9 项真实文件系统集成、Playwright Edge 60 项全部通过；`npm run build` 通过（主 JS 1,641.56 KB，gzip 524.35 KB，Vite 报主 chunk 超 500 KB 提示）。
 
 ### spec v10（2026-09-24）
 

@@ -42,6 +42,7 @@ import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
 
 import { specForCommand, type EditorCommand } from "../editor/commands";
 import type { CaretPosition } from "../workspace/caret";
+import type { SourceRange } from "../markdown/sourceRanges";
 
 /** R-25 的插入/格式快捷键。放在编辑器 keymap 上：只有编辑器聚焦时才拦截，
     不会和窗口级的 Ctrl+S 之类抢事件 */
@@ -74,6 +75,7 @@ export const commandBindings: Array<[string, EditorCommand]> = [
  */
 export interface SourceEditorHandle {
   runCommand(command: EditorCommand): boolean;
+  selectRange(range: SourceRange): void;
   focus(): void;
 }
 
@@ -84,6 +86,9 @@ export interface SourceEditorProps {
   path: string;
   onChange(text: string): void;
   onCaretChange(position: CaretPosition): void;
+  onSelectionChange?(range: SourceRange): void;
+  /** A preview selection to apply when the source editor is mounted or synchronized. */
+  selection?: SourceRange;
 }
 
 /** Tab / 缩进宽度。R-08 要求可控，先收敛成常量，接设置持久化时改为读配置 */
@@ -208,7 +213,7 @@ const baseExtensions: Extension[] = [
 ];
 
 export const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(function SourceEditor(
-  { value, path, onChange, onCaretChange }: SourceEditorProps,
+  { value, path, onChange, onCaretChange, onSelectionChange, selection }: SourceEditorProps,
   ref,
 ) {
   const hostRef = useRef<HTMLDivElement>(null);
@@ -219,8 +224,8 @@ export const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(fu
 
   // 回调通过 ref 取最新值：updateListener 在挂载时注册一次，
   // 直接闭包会永远捕获第一轮渲染的旧回调
-  const handlersRef = useRef({ onChange, onCaretChange });
-  handlersRef.current = { onChange, onCaretChange };
+  const handlersRef = useRef({ onChange, onCaretChange, onSelectionChange });
+  handlersRef.current = { onChange, onCaretChange, onSelectionChange };
 
   // 把"执行命令"的逻辑放在 ref 上：keymap 在挂载时绑定一次，不能闭包捕获每轮渲染的新函数
   const runCommandRef = useRef<(command: EditorCommand) => boolean>(() => false);
@@ -244,6 +249,16 @@ export const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(fu
     ref,
     () => ({
       runCommand: (command: EditorCommand) => runCommandRef.current(command),
+      selectRange: (range: SourceRange) => {
+        const view = viewRef.current;
+        if (view === null) return;
+        const length = view.state.doc.length;
+        const from = Math.max(0, Math.min(length, range.from));
+        const to = Math.max(from, Math.min(length, range.to));
+        if (view.state.selection.main.from === from && view.state.selection.main.to === to) return;
+        view.dispatch({ selection: { anchor: from, head: to }, scrollIntoView: true });
+        view.focus();
+      },
       focus: () => viewRef.current?.focus(),
     }),
     [],
@@ -259,6 +274,8 @@ export const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(fu
       }
       // 只在光标或文档变动时上报，避免纯样式更新刷状态栏
       if (update.selectionSet || update.docChanged) {
+        const selection = update.state.selection.main;
+        handlersRef.current.onSelectionChange?.({ from: selection.from, to: selection.to });
         const position = update.state.selection.main.head;
         const line = update.state.doc.lineAt(position);
         handlersRef.current.onCaretChange({
@@ -303,6 +320,20 @@ export const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(fu
     // value/path 由下方同步 effect 负责，这里只需要跑一次
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Preview selections can arrive while the source view is hidden. Applying the
+  // controlled interval here makes the two views agree as soon as CodeMirror mounts.
+  useEffect(() => {
+    if (selection) {
+      const view = viewRef.current;
+      if (view && (view.state.selection.main.from !== selection.from || view.state.selection.main.to !== selection.to)) {
+        const length = view.state.doc.length;
+        const from = Math.max(0, Math.min(length, selection.from));
+        const to = Math.max(from, Math.min(length, selection.to));
+        view.dispatch({ selection: { anchor: from, head: to }, scrollIntoView: true });
+      }
+    }
+  }, [selection?.from, selection?.to, path]);
 
   // 外部改文档：打开另一个文件 / 加载磁盘版本 / 以我为准覆盖。
   // 正常打字时 value 与编辑器内容一致，这里什么都不做，也就不会打断光标。

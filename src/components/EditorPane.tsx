@@ -19,6 +19,7 @@ import { EditorToolbar } from "./EditorToolbar";
 import { headingLevelOfLine, type EditorCommand } from "../editor/commands";
 import { SplitHandle, splitColumns } from "./SplitHandle";
 import { TEXT_ENCODING_OPTIONS, type TextEncoding } from "../storage/types";
+import type { SourceRange } from "../markdown/sourceRanges";
 
 export type ViewMode = "source" | "split" | "preview";
 
@@ -86,6 +87,7 @@ export function EditorPane({
   const bodyRef = useRef<HTMLDivElement>(null);
   // 工具栏要知道"当前行是什么格式"：光标行由本组件维护（上层只关心行列号的展示）
   const editorRef = useRef<SourceEditorHandle>(null);
+  const [sourceRange, setSourceRange] = useState<SourceRange>({ from: 0, to: 0 });
   const [caretLine, setCaretLine] = useState(1);
   const handleCaretChange = useCallback(
     (position: { line: number; column: number }): void => {
@@ -94,9 +96,16 @@ export function EditorPane({
     },
     [onCaretChange],
   );
+  const handleSourceSelection = useCallback((range: SourceRange): void => {
+    setSourceRange((current) => current.from === range.from && current.to === range.to ? current : range);
+  }, []);
+  const handlePreviewSelection = useCallback((range: SourceRange): void => {
+    handleSourceSelection(range);
+  }, [handleSourceSelection]);
   // 切换文件时把光标位置复位到开头，避免沿用上一个文档的位置
   useEffect(() => {
     onCaretChange({ line: 1, column: 1 });
+    setSourceRange({ from: 0, to: 0 });
   }, [file?.path, onCaretChange]);
 
   // 工具栏要显示"当前行是什么格式"。必须放在下面的提前返回**之前**——
@@ -242,6 +251,8 @@ export function EditorPane({
             path={file.path}
             onChange={onChange}
             onCaretChange={handleCaretChange}
+            onSelectionChange={handleSourceSelection}
+            selection={sourceRange}
           />
         )}
 
@@ -258,6 +269,9 @@ export function EditorPane({
           <PreviewPane
             key={file.path}
             markdown={file.text}
+            sourceRange={sourceRange}
+            onSourceSelection={handlePreviewSelection}
+            onChange={onChange}
             containerRef={previewRef}
             onHeadings={onHeadings}
             onNotice={onNotice}

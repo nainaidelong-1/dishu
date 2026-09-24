@@ -179,6 +179,83 @@ test("切到固定模式后，正文宽度不随窗口变化（R-27）", async (
   expect(a, "固定宽度应当明显窄于窗口").toBeLessThan(1400 - 200);
 });
 
+test("源码光标选区精确高亮到预览中的半句话（R-40）", async ({ page }) => {
+  await replaceEditorText(page, "前文半句话后文");
+  await expect(page.getByTestId("preview")).toContainText("前文半句话后文");
+
+  await page.getByTestId("editor").locator(".cm-content").click();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Shift+ArrowRight");
+  await page.keyboard.press("Shift+ArrowRight");
+
+  const highlighted = page.getByTestId("preview").locator(".md-source-selection");
+  await expect.poll(() => highlighted.evaluateAll((elements) => elements.map((element) => element.textContent ?? "").join(""))).toBe("半句");
+  await expect(page.getByTestId("preview").locator("p")).toHaveClass(/md-source-active-block/);
+});
+
+test("预览选中的半句话把源码光标移到精确位置（R-40）", async ({ page }) => {
+  await replaceEditorText(page, "# 标题\n\n前文半句话后文");
+  const text = page.getByTestId("preview").locator(".md-source-text").filter({ hasText: "前文半句话后文" });
+  await expect(text).toHaveText("前文半句话后文");
+
+  await text.evaluate((element) => {
+    const node = element.firstChild;
+    if (!node) throw new Error("Source-mapped preview text is missing");
+    const range = document.createRange();
+    range.setStart(node, 2);
+    range.setEnd(node, 4);
+    const selection = window.getSelection();
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+    document.dispatchEvent(new Event("selectionchange"));
+  });
+
+  await expect(page.getByTestId("status-caret")).toHaveText("行 3，列 5");
+});
+
+test("预览内编辑标题会回写源码并保留 ATX 结构标记（R-41）", async ({ page }) => {
+  await replaceEditorText(page, "# 老标题 ###\n\n正文");
+  const heading = page.getByTestId("preview").locator("h1");
+  await expect(heading).toHaveText("老标题");
+
+  await heading.dblclick();
+  await heading.fill("新标题");
+  await expectEditorContains(page, "# 新标题 ###");
+  await expect(page.getByTestId("dirty-dot")).toBeVisible();
+});
+
+test("预览内编辑列表、引用、表格和代码时保留 Markdown 结构（R-41）", async ({ page }) => {
+  const cases = [
+    { markdown: "- 旧项\n保留项", selector: "li", replacement: "新项", expected: "- 新项\n- 保留项" },
+    { markdown: "> 旧引用", selector: "blockquote", replacement: "新引用", expected: "> 新引用" },
+    {
+      markdown: "| **旧值** | 另一列 |\n|---|---|\n| 保留 | 内容 |",
+      selector: "thead th",
+      replacement: "新值",
+      expected: "| **新值** | 另一列 |\n|---|---|\n| 保留 | 内容 |",
+    },
+    {
+      markdown: "```ts\nconst x = 1;\n```",
+      selector: "pre code",
+      replacement: "const y = 2;",
+      expected: "```ts\nconst y = 2;\n```",
+    },
+  ];
+
+  for (const testCase of cases) {
+    await replaceEditorText(page, testCase.markdown);
+    const block = page.getByTestId("preview").locator(testCase.selector).first();
+    await block.dblclick();
+    await block.fill(testCase.replacement);
+    await page.keyboard.press("ControlOrMeta+Enter");
+    const source = page.getByTestId("editor").locator(".cm-content");
+    await expect.poll(() => source.innerText()).toBe(testCase.expected);
+  }
+});
+
 test("暗色主题下正文颜色与背景仍可读（跟随系统）", async ({ browser }) => {
   const context = await browser.newContext({ colorScheme: "dark" });
   const page = await context.newPage();

@@ -19,6 +19,7 @@ import { forwardRef, useImperativeHandle, useRef, type ChangeEvent } from "react
 import type { SourceEditorHandle, SourceEditorProps } from "../components/SourceEditor";
 import { specForCommand, type EditorCommand, type EditSpec } from "../editor/commands";
 import { caretPosition } from "../workspace/caret";
+import type { SourceRange } from "../markdown/sourceRanges";
 
 /** 把事务规格套到字符串上（替身专用；不支持重叠改动这种只有真内核才有的边界） */
 export function applySpecToText(text: string, spec: EditSpec): string {
@@ -33,19 +34,27 @@ export function applySpecToText(text: string, spec: EditSpec): string {
 }
 
 export const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(
-  function FakeSourceEditor({ value, path, onChange, onCaretChange }, ref) {
+  function FakeSourceEditor({ value, path, onChange, onCaretChange, onSelectionChange, selection }, ref) {
     const areaRef = useRef<HTMLTextAreaElement>(null);
     // 真实现用 path 识别"换文件"；替身不需要，但保留参数以维持接口一致
     void path;
 
     const report = (): void => {
       const element = areaRef.current;
-      if (element) onCaretChange(caretPosition(value, element.selectionStart ?? 0));
+      if (element) {
+        const from = element.selectionStart ?? 0;
+        const to = element.selectionEnd ?? from;
+        onCaretChange(caretPosition(value, from));
+        onSelectionChange?.({ from, to });
+      }
     };
 
     const handleChange = (event: ChangeEvent<HTMLTextAreaElement>): void => {
       onChange(event.target.value);
-      onCaretChange(caretPosition(event.target.value, event.target.selectionStart ?? 0));
+      const from = event.target.selectionStart ?? 0;
+      const to = event.target.selectionEnd ?? from;
+      onCaretChange(caretPosition(event.target.value, from));
+      onSelectionChange?.({ from, to });
     };
 
     useImperativeHandle(
@@ -60,10 +69,21 @@ export const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(
           onChange(applySpecToText(value, spec));
           return true;
         },
+        selectRange: (range: SourceRange): void => {
+          const element = areaRef.current;
+          if (!element) return;
+          element.setSelectionRange(range.from, range.to);
+          onSelectionChange?.(range);
+        },
         focus: () => areaRef.current?.focus(),
       }),
-      [value, onChange],
+      [value, onChange, onSelectionChange],
     );
+
+    const applySelection = (): void => {
+      if (!selection || !areaRef.current) return;
+      areaRef.current.setSelectionRange(selection.from, selection.to);
+    };
 
     return (
       <textarea
@@ -76,6 +96,7 @@ export const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(
         onSelect={report}
         onKeyUp={report}
         onClick={report}
+        onFocus={applySelection}
       />
     );
   },

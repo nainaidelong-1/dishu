@@ -12,6 +12,7 @@
  */
 
 import { EditorView } from "@codemirror/view";
+import { createRef } from "react";
 import { fireEvent, render } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
@@ -74,6 +75,28 @@ describe("SourceEditor（真 CodeMirror）", () => {
     view.dispatch({ selection: { anchor: 9 } });
 
     expect(onCaretChange).toHaveBeenCalledWith({ line: 2, column: 4 });
+  });
+
+  it("上报源码选区，且允许预览将精确区间设回编辑器（R-40）", () => {
+    const onSelectionChange = vi.fn();
+    const editorRef = createRef<import("./SourceEditor").SourceEditorHandle>();
+    const { container } = render(
+      <SourceEditor
+        ref={editorRef}
+        value="前半句话后半"
+        path="a.md"
+        onChange={vi.fn()}
+        onCaretChange={vi.fn()}
+        onSelectionChange={onSelectionChange}
+      />,
+    );
+    const view = currentView(container);
+    view.dispatch({ selection: { anchor: 3, head: 6 } });
+    expect(onSelectionChange).toHaveBeenLastCalledWith({ from: 3, to: 6 });
+
+    editorRef.current?.selectRange({ from: 1, to: 4 });
+    expect(view.state.selection.main.from).toBe(1);
+    expect(view.state.selection.main.to).toBe(4);
   });
 
   it("外部 value 变化时整体替换文档（打开另一个文件 / 加载磁盘版本）", () => {

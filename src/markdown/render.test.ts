@@ -24,19 +24,41 @@ import {
 } from "./render";
 
 describe("renderMarkdown · 基础语法", () => {
+  it("预览文本与区块携带净化后保留的源码区间（R-40）", () => {
+    const html = renderMarkdown("# 标题\n\n一段**加粗文字**。\n\n> 引用");
+
+    expect(html).toContain('data-source-start="');
+    expect(html).toContain('data-block-start="');
+    expect(html).toContain('data-editable="true"');
+    expect(html).toContain('data-edit-kind="heading"');
+    expect(html).toContain('data-edit-kind="quote"');
+    expect(html).toContain('class="md-source-text"');
+  });
+
+  it("空表格单元格也允许编辑且源码区间不含单元格分隔符（R-41）", () => {
+    const source = "| 有内容 |   |\n|---|---|\n| x | y |";
+    const host = document.createElement("div");
+    host.innerHTML = renderMarkdown(source);
+    const emptyCell = host.querySelector<HTMLTableCellElement>("thead th:nth-child(2)");
+    expect(emptyCell?.getAttribute("data-editable")).toBe("true");
+    const from = Number(emptyCell?.getAttribute("data-edit-start"));
+    const to = Number(emptyCell?.getAttribute("data-edit-end"));
+    expect(source.slice(from, to)).not.toContain("|");
+  });
+
   it("标题渲染为 h1~h6，并带上可供跳转的 id", () => {
     const html = renderMarkdown("# 一级\n\n## 二级\n\n### 三级");
     expect(html).toContain("<h1");
-    expect(html).toContain(">一级</h1>");
-    expect(html).toContain(">二级</h2>");
-    expect(html).toContain(">三级</h3>");
+    expect(html).toContain(">一级</span></h1>");
+    expect(html).toContain(">二级</span></h2>");
+    expect(html).toContain(">三级</span></h3>");
     // 净化会加 clobber 前缀，所以断言的是"带前缀的 id 存在"，而不是裸 id
     expect(html).toContain(`id="${HEADING_ID_PREFIX}`);
   });
 
   it("有序与无序列表", () => {
-    expect(renderMarkdown("- a\n- b")).toMatch(/<ul>[\s\S]*<li>a<\/li>/);
-    expect(renderMarkdown("1. a\n2. b")).toMatch(/<ol>[\s\S]*<li>a<\/li>/);
+    expect(renderMarkdown("- a\n- b")).toMatch(/<ul>[\s\S]*<li[^>]*>.*?>a<\/span><\/li>/);
+    expect(renderMarkdown("1. a\n2. b")).toMatch(/<ol>[\s\S]*<li[^>]*>.*?>a<\/span><\/li>/);
   });
 
   it("嵌套列表", () => {
@@ -54,7 +76,7 @@ describe("renderMarkdown · 基础语法", () => {
 
   it("代码块：保留语言类名，并且高亮类名没有被净化剥掉", () => {
     const html = renderMarkdown("```ts\nconst a: number = 1;\n```");
-    expect(html).toContain("<pre>");
+    expect(html).toMatch(/<pre\b/);
     expect(html).toContain("language-ts");
     // 关键断言：span 上的 hljs-* 必须活下来（默认白名单会把它们剥掉）
     expect(html).toMatch(/class="hljs-[a-z-]+"/);
@@ -62,11 +84,11 @@ describe("renderMarkdown · 基础语法", () => {
 
   it("不认识的语言不能让整篇渲染失败", () => {
     expect(() => renderMarkdown("```这不是语言\nx\n```")).not.toThrow();
-    expect(renderMarkdown("```这不是语言\nx\n```")).toContain("<pre>");
+    expect(renderMarkdown("```这不是语言\nx\n```")).toMatch(/<pre\b/);
   });
 
   it("行内代码", () => {
-    expect(renderMarkdown("用 `npm run verify` 校验")).toContain("<code>npm run verify</code>");
+    expect(renderMarkdown("用 `npm run verify` 校验")).toContain(">npm run verify</code>");
   });
 
   it("链接保留 href 与 title", () => {
@@ -82,8 +104,8 @@ describe("renderMarkdown · 基础语法", () => {
   it("表格（R-17 的标签基础）", () => {
     const html = renderMarkdown("| a | b |\n|---|---|\n| 1 | 2 |");
     expect(html).toContain("<table>");
-    expect(html).toContain("<th>a</th>");
-    expect(html).toContain("<td>1</td>");
+    expect(html).toContain(">a</span></th>");
+    expect(html).toContain(">1</span></td>");
   });
 
   it("表格列对齐信息保留", () => {
@@ -91,8 +113,8 @@ describe("renderMarkdown · 基础语法", () => {
   });
 
   it("删除线与引用块", () => {
-    expect(renderMarkdown("~~删了~~")).toContain("<del>删了</del>");
-    expect(renderMarkdown("> 引用")).toContain("<blockquote>");
+    expect(renderMarkdown("~~删了~~")).toContain("<del><span class=\"md-source-text\" data-source-start=\"2\" data-source-end=\"4\">删了</span></del>");
+    expect(renderMarkdown("> 引用")).toContain("<blockquote data-block-start=");
   });
 
   it("分割线与换行", () => {
@@ -101,7 +123,7 @@ describe("renderMarkdown · 基础语法", () => {
 
   it("文档里的内联 HTML 会被保留（走白名单过滤，而不是整段丢弃）", () => {
     const html = renderMarkdown('文字 <b>加粗</b> 与 <br> 换行');
-    expect(html).toContain("<b>加粗</b>");
+    expect(html).toContain("<b><span class=\"md-source-text\" data-source-start=\"6\" data-source-end=\"8\">加粗</span></b>");
     expect(html).toContain("<br>");
   });
 

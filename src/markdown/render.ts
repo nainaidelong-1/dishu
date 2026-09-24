@@ -36,6 +36,7 @@ import rehypeRaw from "rehype-raw";
 import rehypeSanitize, { defaultSchema } from "rehype-sanitize";
 import rehypeSlug from "rehype-slug";
 import rehypeStringify from "rehype-stringify";
+import { decodeNamedCharacterReference } from "decode-named-character-reference";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import remarkParse from "remark-parse";
@@ -106,17 +107,60 @@ const schema = {
     // 高亮 span 放行 hljs / 占位类名 / KaTeX 类名与内部类名。
     // 真正的收窄在 rehypeScrubKatexStyles：公式子树内的类名原样保留（KaTeX 排版依赖它们），
     // 子树外只留 hljs / md-blocked-image——写在 schema 里的正则做不到"按祖先判断"。
-    span: ["className", "style", "ariaHidden"],
+    span: [
+      "className",
+      "style",
+      "ariaHidden",
+      "dataSourceStart",
+      "dataSourceEnd",
+      "dataSourceMap",
+      "dataSourceKind",
+    ],
     // 页内跳转依赖标题 id（R-19）
-    h1: ["id"],
-    h2: ["id"],
-    h3: ["id"],
-    h4: ["id"],
-    h5: ["id"],
-    h6: ["id"],
+    h1: [...(defaultSchema.attributes?.h1 ?? []), "id", "dataBlockStart", "dataBlockEnd", "dataEditStart", "dataEditEnd", "dataEditKind", "dataEditable", "title"],
+    h2: [...(defaultSchema.attributes?.h2 ?? []), "id", "dataBlockStart", "dataBlockEnd", "dataEditStart", "dataEditEnd", "dataEditKind", "dataEditable", "title"],
+    h3: [...(defaultSchema.attributes?.h3 ?? []), "id", "dataBlockStart", "dataBlockEnd", "dataEditStart", "dataEditEnd", "dataEditKind", "dataEditable", "title"],
+    h4: [...(defaultSchema.attributes?.h4 ?? []), "id", "dataBlockStart", "dataBlockEnd", "dataEditStart", "dataEditEnd", "dataEditKind", "dataEditable", "title"],
+    h5: [...(defaultSchema.attributes?.h5 ?? []), "id", "dataBlockStart", "dataBlockEnd", "dataEditStart", "dataEditEnd", "dataEditKind", "dataEditable", "title"],
+    h6: [...(defaultSchema.attributes?.h6 ?? []), "id", "dataBlockStart", "dataBlockEnd", "dataEditStart", "dataEditEnd", "dataEditKind", "dataEditable", "title"],
+    p: [...(defaultSchema.attributes?.p ?? []), "dataBlockStart", "dataBlockEnd", "dataEditStart", "dataEditEnd", "dataEditKind", "dataEditable", "title"],
+    li: [
+      ...(defaultSchema.attributes?.li ?? []),
+      "dataBlockStart",
+      "dataBlockEnd",
+      "dataEditStart",
+      "dataEditEnd",
+      "dataEditKind",
+      "dataEditable",
+      "title",
+    ],
+    blockquote: [...(defaultSchema.attributes?.blockquote ?? []), "dataBlockStart", "dataBlockEnd", "dataEditStart", "dataEditEnd", "dataEditKind", "dataEditable", "title"],
+    td: [...(defaultSchema.attributes?.td ?? []), "dataBlockStart", "dataBlockEnd", "dataEditStart", "dataEditEnd", "dataEditKind", "dataEditable", "title"],
+    th: [...(defaultSchema.attributes?.th ?? []), "dataBlockStart", "dataBlockEnd", "dataEditStart", "dataEditEnd", "dataEditKind", "dataEditable", "title"],
+    pre: [...(defaultSchema.attributes?.pre ?? []), "dataBlockStart", "dataBlockEnd"],
+    code: [
+      ...(defaultSchema.attributes?.code ?? []),
+      "dataBlockStart",
+      "dataBlockEnd",
+      "dataSourceStart",
+      "dataSourceEnd",
+      "dataSourceKind",
+      "dataEditStart",
+      "dataEditEnd",
+      "dataEditKind",
+      "dataEditable",
+      "title",
+    ],
     // 默认 schema 不放行 img 的 alt——那会让所有图片失去替代文本，直接伤到可访问性。
     // alt / title 都不参与执行，放行是安全的。
-    img: [...(defaultSchema.attributes?.img ?? []), "alt", "title"],
+    img: [
+      ...(defaultSchema.attributes?.img ?? []),
+      "alt",
+      "title",
+      "dataSourceStart",
+      "dataSourceEnd",
+      "dataSourceKind",
+    ],
     // markdown 的 `[文字](url "标题")` 会生成 title，丢掉就少了原生提示
     a: [...(defaultSchema.attributes?.a ?? []), "title"],
     // 表格滚动容器（见 rehypeWrapTables）
@@ -187,7 +231,7 @@ function isKatexRoot(node: Record<string, unknown>): boolean {
 }
 
 /** 非公式元素允许保留的类名（高亮与占位图） */
-const NON_KATEX_CLASS = /^(hljs(-|$)|md-blocked-image)/;
+const NON_KATEX_CLASS = /^(hljs(-|$)|md-blocked-image|md-source-text)/;
 
 /**
  * KaTeX 与净化的交界处理，放在 sanitize **之前**：
@@ -265,6 +309,20 @@ function walk(node: unknown, visit: (node: Record<string, unknown>) => void): vo
   }
 }
 
+/** Preserve the source positions of math nodes before rehype-katex replaces them. */
+function remarkCollectMathRanges() {
+  return (tree: unknown, file: { data?: Record<string, unknown> }): void => {
+    const ranges: Array<{ from: number; to: number }> = [];
+    walk(tree, (node) => {
+      if (node.type !== "inlineMath" && node.type !== "math") return;
+      const offsets = positionOffsets(node);
+      if (offsets) ranges.push(offsets);
+    });
+    file.data ??= {};
+    file.data.mathSourceRanges = ranges;
+  };
+}
+
 /**
  * 禁止远程图片自动加载。
  *
@@ -286,7 +344,13 @@ function rehypeBlockRemoteImages() {
 
       const alt = properties.alt;
       node.tagName = "span";
-      node.properties = { className: ["md-blocked-image"], title: src };
+      node.properties = {
+        className: ["md-blocked-image"],
+        title: src,
+        ...(typeof properties.dataSourceStart === "number" ? { dataSourceStart: properties.dataSourceStart } : {}),
+        ...(typeof properties.dataSourceEnd === "number" ? { dataSourceEnd: properties.dataSourceEnd } : {}),
+        ...(typeof properties.dataSourceKind === "string" ? { dataSourceKind: properties.dataSourceKind } : {}),
+      };
       node.children = [
         {
           type: "text",
@@ -337,6 +401,349 @@ function rehypeWrapTables() {
   };
 }
 
+type OffsetPosition = {
+  start?: { offset?: number };
+  end?: { offset?: number };
+};
+
+function positionOffsets(node: Record<string, unknown>): { from: number; to: number } | null {
+  const position = node.position as OffsetPosition | undefined;
+  const from = position?.start?.offset;
+  const to = position?.end?.offset;
+  return typeof from === "number" && typeof to === "number" && to >= from ? { from, to } : null;
+}
+
+/**
+ * Build a visible UTF-16 boundary → Markdown offset map for one parsed text leaf.
+ * Most text is unchanged and needs no serialized map. Escapes and character
+ * references are recorded only when their visible and source lengths differ.
+ */
+function visibleOffsetMap(raw: string, visible: string, absoluteStart: number): number[] | null {
+  const tokens: Array<{ value: string; from: number; to: number }> = [];
+  let cursor = 0;
+
+  while (cursor < raw.length) {
+    const start = cursor;
+    if (raw[cursor] === "\\" && cursor + 1 < raw.length && /[!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~]/.test(raw[cursor + 1] ?? "")) {
+      cursor += 2;
+      tokens.push({ value: raw.slice(start + 1, cursor), from: absoluteStart + start, to: absoluteStart + cursor });
+      continue;
+    }
+
+    if (raw[cursor] === "&") {
+      const match = /^&(?:#(?:[xX][0-9a-fA-F]+|[0-9]+)|[A-Za-z][A-Za-z0-9]+);/.exec(raw.slice(cursor));
+      if (match) {
+        const body = match[0].slice(1, -1);
+        let decoded: string | false = false;
+        if (body.startsWith("#x") || body.startsWith("#X")) {
+          const point = Number.parseInt(body.slice(2), 16);
+          if (Number.isFinite(point) && point <= 0x10ffff && !(point >= 0xd800 && point <= 0xdfff)) {
+            decoded = String.fromCodePoint(point);
+          }
+        } else if (body.startsWith("#")) {
+          const point = Number.parseInt(body.slice(1), 10);
+          if (Number.isFinite(point) && point <= 0x10ffff && !(point >= 0xd800 && point <= 0xdfff)) {
+            decoded = String.fromCodePoint(point);
+          }
+        } else {
+          decoded = decodeNamedCharacterReference(body);
+        }
+        if (decoded !== false) {
+          cursor += match[0].length;
+          tokens.push({ value: decoded, from: absoluteStart + start, to: absoluteStart + cursor });
+          continue;
+        }
+      }
+    }
+
+    const point = raw.codePointAt(cursor);
+    const char = point === undefined ? raw[cursor] ?? "" : String.fromCodePoint(point);
+    cursor += char.length;
+    tokens.push({ value: char, from: absoluteStart + start, to: absoluteStart + cursor });
+  }
+
+  if (tokens.map((token) => token.value).join("") !== visible) {
+    // Parser extensions may normalize a construct we do not know. A proportional
+    // fallback still keeps source targeting within this leaf instead of the file.
+    const boundaries = [absoluteStart];
+    for (let index = 1; index <= visible.length; index += 1) {
+      boundaries.push(absoluteStart + Math.round((raw.length * index) / Math.max(visible.length, 1)));
+    }
+    return boundaries;
+  }
+
+  const boundaries = [absoluteStart];
+  for (const token of tokens) {
+    const visibleLength = token.value.length;
+    for (let index = 1; index <= visibleLength; index += 1) {
+      boundaries.push(index === visibleLength ? token.to : token.from);
+    }
+  }
+  return boundaries.every((offset, index) => offset === absoluteStart + index) ? null : boundaries;
+}
+
+function lineStartAt(source: string, offset: number): number {
+  return source.lastIndexOf("\n", Math.max(0, offset - 1)) + 1;
+}
+
+function emptyTableCellRange(source: string, offset: number): { from: number; to: number } {
+  const lineStart = lineStartAt(source, offset);
+  const lineEndAt = source.indexOf("\n", lineStart);
+  const lineEnd = lineEndAt === -1 ? source.length : lineEndAt;
+  const leftPipe = source.lastIndexOf("|", Math.min(offset, lineEnd));
+  const rightPipe = source.indexOf("|", Math.max(lineStart, leftPipe + 1));
+  const rawFrom = leftPipe === -1 ? lineStart : leftPipe + 1;
+  const rawTo = rightPipe === -1 || rightPipe > lineEnd ? lineEnd : rightPipe;
+  let from = rawFrom;
+  let to = rawTo;
+  while (from < to && /[ \t]/.test(source[from] ?? "")) from += 1;
+  while (to > from && /[ \t]/.test(source[to - 1] ?? "")) to -= 1;
+  if (from === to && rawTo - rawFrom >= 2) return { from: rawFrom + 1, to: rawTo - 1 };
+  if (from === to) return { from: rawFrom, to: rawTo };
+  return { from, to };
+}
+
+function headingContentRange(source: string, from: number, to: number): { from: number; to: number } {
+  const lineStart = lineStartAt(source, from);
+  const lineEndIndex = source.indexOf("\n", from);
+  const lineEnd = lineEndIndex === -1 || lineEndIndex > to ? to : lineEndIndex;
+  const line = source.slice(lineStart, lineEnd);
+  const prefix = /^(?: {0,3})(?:#{1,6})(?:[ \t]+|$)/.exec(line)?.[0].length ?? 0;
+  let contentEnd = lineEnd;
+  const closing = /[ \t]+#+[ \t]*$/.exec(source.slice(lineStart + prefix, lineEnd));
+  if (closing) contentEnd -= closing[0].length;
+  return { from: lineStart + prefix, to: Math.max(lineStart + prefix, contentEnd) };
+}
+
+function listItemContentStart(source: string, from: number): { from: number; continuationIndent: string } | null {
+  const lineStart = lineStartAt(source, from);
+  const line = source.slice(lineStart, source.indexOf("\n", lineStart) === -1 ? undefined : source.indexOf("\n", lineStart));
+  const match = /^(\s*(?:[-+*]|\d+[.)]))[ \t]+(?:\[[ xX]\][ \t]+)?/.exec(line);
+  if (!match) return null;
+  return { from: lineStart + match[0].length, continuationIndent: " ".repeat(match[0].length) };
+}
+
+function codeContentRange(source: string, from: number, to: number): { from: number; to: number } | null {
+  const raw = source.slice(from, to);
+  const opening = /^(?: {0,3})(`{3,}|~{3,})[^\r\n]*(?:\r?\n)/.exec(raw);
+  if (!opening) return null;
+  const closePattern = /(?:^|\r?\n)( {0,3})(`{3,}|~{3,})[ \t]*(?:\r?\n)?$/gm;
+  let closing: RegExpExecArray | null = null;
+  for (let match = closePattern.exec(raw); match; match = closePattern.exec(raw)) {
+    if (match[2]?.[0] === opening[1]?.[0] && (match[2]?.length ?? 0) >= (opening[1]?.length ?? 0)) closing = match;
+  }
+  if (!closing) return null;
+  const closeLineOffset = closing.index + (closing[0].startsWith("\r\n") ? 2 : closing[0].startsWith("\n") ? 1 : 0);
+  return { from: from + opening[0].length, to: from + closeLineOffset };
+}
+
+function inlineCodeContentRange(source: string, from: number, to: number): { from: number; to: number } | null {
+  const raw = source.slice(from, to);
+  const opening = /^(`+)([\s\S]*?)\1$/.exec(raw);
+  if (!opening) return null;
+  let contentFrom = from + opening[1].length;
+  let contentTo = to - opening[1].length;
+  const content = source.slice(contentFrom, contentTo);
+  if (content.startsWith(" ") && content.endsWith(" ") && content.trim() !== "") {
+    contentFrom += 1;
+    contentTo -= 1;
+  }
+  return { from: contentFrom, to: contentTo };
+}
+
+function hasNestedEditableStructure(node: Record<string, unknown>): boolean {
+  let nested = false;
+  const inspect = (child: unknown): void => {
+    if (typeof child !== "object" || child === null || nested) return;
+    const record = child as Record<string, unknown>;
+    if (record.type === "element" && ["ul", "ol", "blockquote", "pre"].includes(String(record.tagName))) {
+      nested = true;
+      return;
+    }
+    if (Array.isArray(record.children)) for (const item of record.children) inspect(item);
+  };
+  if (Array.isArray(node.children)) for (const child of node.children) inspect(child);
+  return nested;
+}
+
+/** Attach safe source offsets to rendered leaves and editable Markdown blocks. */
+function rehypeSourceMetadata() {
+  return (tree: unknown, file: { value?: unknown; data?: Record<string, unknown> }): void => {
+    const source = String(file.value ?? "");
+    const mathRanges = Array.isArray(file.data?.mathSourceRanges)
+      ? file.data.mathSourceRanges as Array<{ from: number; to: number }>
+      : [];
+    let mathRangeIndex = 0;
+
+    const visit = (
+      node: unknown,
+      parent: Record<string, unknown> | null,
+      childIndex: number,
+      insideCode: boolean,
+      insideKatex: boolean,
+      insideEditableContainer: boolean,
+    ): void => {
+      if (typeof node !== "object" || node === null) return;
+      const record = node as Record<string, unknown>;
+      const type = record.type;
+      const tagName = typeof record.tagName === "string" ? record.tagName : "";
+      const properties = (record.properties ??= {}) as Record<string, unknown>;
+      for (const name of [
+        "dataSourceStart",
+        "dataSourceEnd",
+        "dataSourceMap",
+        "dataSourceKind",
+        "dataBlockStart",
+        "dataBlockEnd",
+        "dataEditStart",
+        "dataEditEnd",
+        "dataEditKind",
+        "dataEditable",
+      ]) delete properties[name];
+      const classNames = Array.isArray(properties.className) ? properties.className.map(String) : [];
+      const hasKatexClass = classNames.some((name) => name === "katex" || name === "katex-display");
+      const isKatexRoot = tagName === "span" && !insideKatex && hasKatexClass;
+      const isPre = insideCode || tagName === "pre";
+      const isKatex = insideKatex || (tagName === "span" && classNames.some((name) => name.startsWith("katex")));
+      const offsets = positionOffsets(record);
+
+      const inInlineCode = parent?.tagName === "code" && !isPre;
+      if (type === "text" && parent && !isPre && !inInlineCode && !isKatex && offsets && typeof record.value === "string" && record.value !== "") {
+        const raw = source.slice(offsets.from, offsets.to);
+        const map = visibleOffsetMap(raw, record.value, offsets.from);
+        const wrapper: Record<string, unknown> = {
+          type: "element",
+          tagName: "span",
+          properties: {
+            className: ["md-source-text"],
+            dataSourceStart: offsets.from,
+            dataSourceEnd: offsets.to,
+            ...(map ? { dataSourceMap: JSON.stringify(map) } : {}),
+          },
+          children: [record],
+          position: record.position,
+        };
+        const children = parent.children as unknown[];
+        children[childIndex] = wrapper;
+        return;
+      }
+
+      if (type === "element" && offsets) {
+        if (tagName === "img") {
+          properties.dataSourceStart = offsets.from;
+          properties.dataSourceEnd = offsets.to;
+          properties.dataSourceKind = "token";
+        }
+
+        const setBlock = (): void => {
+          properties.dataBlockStart = offsets.from;
+          properties.dataBlockEnd = offsets.to;
+        };
+        const setEditable = (from: number, to: number, kind: string): void => {
+          properties.dataEditStart = from;
+          properties.dataEditEnd = to;
+          properties.dataEditKind = kind;
+          properties.dataEditable = "true";
+          properties.title = "双击编辑此区块";
+        };
+
+        if (/^h[1-6]$/.test(tagName)) {
+          setBlock();
+          const range = headingContentRange(source, offsets.from, offsets.to);
+          setEditable(range.from, range.to, "heading");
+        } else if (tagName === "p" && !insideCode && !isKatex) {
+          setBlock();
+          if (!insideEditableContainer) setEditable(offsets.from, offsets.to, "paragraph");
+        } else if (tagName === "li" && !hasNestedEditableStructure(record)) {
+          const marker = listItemContentStart(source, offsets.from);
+          if (marker) {
+            setBlock();
+            properties.dataEditStart = marker.from;
+            properties.dataEditEnd = offsets.to;
+            properties.dataEditKind = "list";
+            properties.dataEditable = "true";
+            properties.title = "双击编辑此列表项";
+          }
+        } else if (tagName === "blockquote") {
+          setBlock();
+          if (!hasNestedEditableStructure(record)) {
+            setEditable(offsets.from, offsets.to, "quote");
+          }
+        } else if (tagName === "td" || tagName === "th") {
+          setBlock();
+          const leafOffsets: number[] = [];
+          const collectTextOffsets = (child: unknown): void => {
+            if (typeof child !== "object" || child === null) return;
+            const childRecord = child as Record<string, unknown>;
+            if (childRecord.type === "text") {
+              const childRange = positionOffsets(childRecord);
+              if (childRange) leafOffsets.push(childRange.from, childRange.to);
+            }
+            if (Array.isArray(childRecord.children)) for (const item of childRecord.children) collectTextOffsets(item);
+          };
+          if (Array.isArray(record.children)) for (const child of record.children) collectTextOffsets(child);
+          if (leafOffsets.length > 0) {
+            setEditable(Math.min(...leafOffsets), Math.max(...leafOffsets), "table-cell");
+          } else {
+            const range = emptyTableCellRange(source, offsets.from);
+            setEditable(range.from, range.to, "table-cell");
+          }
+        } else if (tagName === "pre") {
+          setBlock();
+        } else if (tagName === "code" && isPre) {
+          const codeRange = codeContentRange(source, offsets.from, offsets.to);
+          if (codeRange) {
+            properties.dataSourceStart = codeRange.from;
+            properties.dataSourceEnd = codeRange.to;
+            properties.dataSourceKind = "code";
+            properties.dataEditStart = codeRange.from;
+            properties.dataEditEnd = codeRange.to;
+            properties.dataEditKind = "code";
+            properties.dataEditable = "true";
+            properties.dataBlockStart = offsets.from;
+            properties.dataBlockEnd = offsets.to;
+            properties.title = "双击编辑代码块";
+          }
+        } else if (tagName === "code" && offsets) {
+          const inlineRange = inlineCodeContentRange(source, offsets.from, offsets.to);
+          if (inlineRange) {
+            properties.dataSourceStart = inlineRange.from;
+            properties.dataSourceEnd = inlineRange.to;
+            properties.dataSourceKind = "inline";
+          }
+        }
+      }
+
+      if (type === "element" && isKatexRoot) {
+        const mathRange = mathRanges[mathRangeIndex++];
+        if (mathRange) {
+          properties.dataSourceStart = mathRange.from;
+          properties.dataSourceEnd = mathRange.to;
+          properties.dataSourceKind = "token";
+        }
+      }
+
+      const children = record.children;
+      if (!Array.isArray(children)) return;
+      for (let index = 0; index < children.length; index += 1) {
+        const child = children[index];
+        // A list item and a quote are the editable block; their inner paragraphs
+        // remain mapped for selection but do not open a competing edit session.
+        visit(
+          child,
+          record,
+          index,
+          isPre,
+          isKatex,
+          insideEditableContainer || tagName === "blockquote" || tagName === "li",
+        );
+      }
+    };
+
+    visit(tree, null, -1, false, false, false);
+  };
+}
+
 /**
  * 把工作区内的相对路径图片换成**可加载的 URL**（R-18）。
  *
@@ -383,6 +790,7 @@ const processor = unified()
   .use(remarkParse)
   .use(remarkGfm)
   .use(remarkMath)
+  .use(remarkCollectMathRanges)
   .use(remarkRehype, { allowDangerousHtml: true })
   .use(rehypeRaw)
   // trust: false —— 禁止 \href / \htmlClass / \includegraphics 等"能写进 DOM 的"宏，
@@ -391,6 +799,7 @@ const processor = unified()
   .use(rehypeSlug)
   // ignoreMissing：文档里写了不认识的语言时要照常显示，不能抛错把整篇预览打掉
   .use(rehypeHighlight, { detect: false, ignoreMissing: true })
+  .use(rehypeSourceMetadata)
   // 顺序很重要：**先**拦远程图片（处理文档里原本写的 http(s)），**再**重写工作区相对路径。
   // 反过来的话，重写产生的 `mdasset://` 会被拦截器当成"远程图片"替换成占位——
   // 这个 bug 是被 render.test.ts 抓出来的。

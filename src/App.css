@@ -222,6 +222,8 @@ body {
 /* ---------- 顶栏 ---------- */
 
 .app-header {
+  position: relative;
+  z-index: 31;
   display: flex;
   align-items: center;
   gap: var(--space-3);
@@ -982,6 +984,7 @@ body {
 /* ============ 预览视图 ============ */
 
 .preview {
+  position: relative;
   min-width: 0;
   min-height: 0;
   width: 100%;
@@ -989,6 +992,20 @@ body {
   overflow: auto;
   background: var(--bg-solid);
   scroll-behavior: smooth;
+}
+
+.preview-edit-tip {
+  position: absolute;
+  z-index: 2;
+  top: 10px;
+  right: 14px;
+  padding: 3px 8px;
+  color: var(--fg-tertiary);
+  background: color-mix(in srgb, var(--bg-solid) 88%, transparent);
+  border: 1px solid var(--separator);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-xs);
+  pointer-events: none;
 }
 
 .preview:focus {
@@ -1004,6 +1021,39 @@ body {
   line-height: var(--leading-read);
   color: var(--fg);
   user-select: text;
+}
+
+.markdown-body .md-source-selection {
+  color: inherit;
+  background: var(--cm-selection);
+  border-radius: 2px;
+}
+
+.markdown-body .md-source-active-block {
+  outline: 1px solid color-mix(in srgb, var(--accent) 48%, transparent);
+  outline-offset: 3px;
+  border-radius: 2px;
+}
+
+.markdown-body .md-source-active-token {
+  outline: 1px solid color-mix(in srgb, var(--accent) 48%, transparent);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+.markdown-body [data-editable="true"] {
+  cursor: text;
+}
+
+.markdown-body [data-editable="true"]:hover {
+  outline: 1px dashed color-mix(in srgb, var(--accent) 42%, transparent);
+  outline-offset: 2px;
+}
+
+.markdown-body [data-md-editing="true"] {
+  outline: 1px solid var(--accent);
+  outline-offset: 3px;
+  background: color-mix(in srgb, var(--accent) 5%, transparent);
 }
 
 /* 标题：靠字重与留白建立层级，不用下划线或装饰线 */
