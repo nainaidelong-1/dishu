@@ -24,6 +24,7 @@ import { useCloseGuard } from "./workspace/useCloseGuard";
 import { useWorkspace } from "./workspace/useWorkspace";
 import { useSettings } from "./settings/useSettings";
 import { subscribeToDroppedPaths } from "./runtime/openPathEvents";
+import { subscribeToPendingOpenPaths } from "./runtime/pendingOpenPaths";
 import type { UnlistenFn } from "@tauri-apps/api/event";
 
 function App() {
@@ -62,12 +63,17 @@ function App() {
   const appBodyRef = useRef<HTMLDivElement>(null);
   const sidebarRef = useRef<HTMLElement>(null);
   const openExternalPathRef = useRef(workspace.openExternalPath);
+  const openWorkspaceRef = useRef(workspace.openWorkspace);
   const noticeRef = useRef(workspace.notice);
+  const settingsRef = useRef(settings);
+  const startupQueueRef = useRef(Promise.resolve());
 
   useEffect(() => {
     openExternalPathRef.current = workspace.openExternalPath;
+    openWorkspaceRef.current = workspace.openWorkspace;
     noticeRef.current = workspace.notice;
-  }, [workspace.openExternalPath, workspace.notice]);
+    settingsRef.current = settings;
+  }, [settings, workspace.openExternalPath, workspace.openWorkspace, workspace.notice]);
 
   // R-33：Tauri 报告原生拖放路径；浏览器形态没有本机文件路径可供打开。
   useEffect(() => {
@@ -168,13 +174,58 @@ function App() {
   // 关闭窗口时的保护也走同一个应用内确认框（原生确认框在本环境会静默放行）
   useCloseGuard(workspace.isDirty, environment.kind, confirmDiscard);
 
-  // R-02：启动时恢复上次的工作区。只在 Tauri 形态做——
-  // 浏览器形态的工作区是内存示例，恢复它没有意义。
+  // R-02 / R-34：先接收命令行与第二实例路径，再决定是否恢复上次工作区。
   const resumedRef = useRef(false);
   useEffect(() => {
     if (environment.kind !== "tauri" || resumedRef.current) return;
     resumedRef.current = true;
-    if (settings.lastWorkspaceRoot) void workspace.openWorkspace(settings.lastWorkspaceRoot);
+    let active = true;
+    let unlistenPaths: UnlistenFn | null = null;
+    const enqueuePath = (path: string): Promise<void> => {
+      startupQueueRef.current = startupQueueRef.current
+        .then(() => {
+          if (active) return openExternalPathRef.current(path);
+        })
+        .catch((error: unknown) => {
+          if (active) noticeRef.current(String(error));
+        });
+      return startupQueueRef.current;
+    };
+
+    void subscribeToPendingOpenPaths(
+      enqueuePath,
+      (error) => {
+        if (active) noticeRef.current(`接收启动路径失败：${String(error)}`);
+      },
+    )
+      .then(({ unlisten, initialPathCount }) => {
+        if (!active) {
+          unlisten();
+          return;
+        }
+        unlistenPaths = unlisten;
+        // 命令行已指定文件或目录时，以该路径为准。
+        if (initialPathCount === 0 && settingsRef.current.lastWorkspaceRoot) {
+          startupQueueRef.current = startupQueueRef.current.then(() => {
+            if (active) return openWorkspaceRef.current(settingsRef.current.lastWorkspaceRoot!);
+          });
+        }
+      })
+      .catch((error: unknown) => {
+        if (!active) return;
+        noticeRef.current(`启动路径初始化失败：${String(error)}`);
+        const lastWorkspaceRoot = settingsRef.current.lastWorkspaceRoot;
+        if (lastWorkspaceRoot) {
+          startupQueueRef.current = startupQueueRef.current.then(() => {
+            if (active) return openWorkspaceRef.current(lastWorkspaceRoot);
+          });
+        }
+      });
+
+    return () => {
+      active = false;
+      unlistenPaths?.();
+    };
     // 只在首帧恢复一次；依赖刻意留空
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
