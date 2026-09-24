@@ -29,8 +29,8 @@ export interface Settings {
   sidebarWidth: number;
   /** 大纲面板高度，px（R-39） */
   outlineHeight: number;
-  /** 上次打开的工作区（R-02），null 表示没有记录 */
-  lastWorkspaceRoot: string | null;
+  /** 已加载的工作区根目录（R-02），按打开顺序保存 */
+  workspaceRoots: string[];
 }
 
 export const SETTINGS_KEY = "mdreader.settings.v1";
@@ -44,7 +44,7 @@ export const DEFAULT_SETTINGS: Settings = {
   splitRatio: 0.5,
   sidebarWidth: 272,
   outlineHeight: 200,
-  lastWorkspaceRoot: null,
+  workspaceRoots: [],
 };
 
 /** R-27 的可调范围；滑杆与校验共用这一份 */
@@ -119,10 +119,14 @@ export function parseSettings(raw: unknown): Settings {
       if (raw === null) return DEFAULT_SETTINGS.outlineHeight;
       return clamp(raw, OUTLINE_HEIGHT_RANGE.min, OUTLINE_HEIGHT_RANGE.max);
     })(),
-    lastWorkspaceRoot:
-      typeof source.lastWorkspaceRoot === "string" && source.lastWorkspaceRoot !== ""
-        ? source.lastWorkspaceRoot
-        : null,
+    workspaceRoots: (() => {
+      const candidates = Array.isArray(source.workspaceRoots)
+        ? source.workspaceRoots
+        : typeof source.lastWorkspaceRoot === "string"
+          ? [source.lastWorkspaceRoot]
+          : [];
+      return [...new Set(candidates.filter((root): root is string => typeof root === "string" && root !== ""))];
+    })(),
   };
 }
 

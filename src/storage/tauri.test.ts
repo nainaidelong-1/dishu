@@ -37,10 +37,14 @@ import {
 describe("TauriStorageProvider · 命令与参数映射", () => {
   let provider: TauriStorageProvider;
 
-  beforeEach(() => {
+  beforeEach(async () => {
     invokeMock.mockReset();
-    invokeMock.mockResolvedValue(undefined);
+    invokeMock.mockImplementation(async (command: string, args: { root?: string } = {}) =>
+      command === "open_workspace" ? { root: args.root, name: "work" } : undefined,
+    );
     provider = new TauriStorageProvider();
+    await provider.openWorkspace("C:\\work");
+    invokeMock.mockClear();
   });
 
   it("openWorkspace 调用 open_workspace 并透传返回值", async () => {
@@ -50,6 +54,13 @@ describe("TauriStorageProvider · 命令与参数映射", () => {
 
     expect(invokeMock).toHaveBeenCalledWith("open_workspace", { root: "C:\\work" });
     expect(info).toEqual({ root: "C:\\work", name: "work" });
+  });
+
+  it("closeWorkspace 只注销当前根目录", async () => {
+    await provider.closeWorkspace();
+
+    expect(invokeMock).toHaveBeenCalledWith("close_workspace", { root: "C:\\work" });
+    await expect(provider.listDirectory("")).rejects.toThrow("尚未打开工作区");
   });
 
   it("inspectExternalPath 委托 Rust 按真实路径类型解析", async () => {
@@ -66,7 +77,7 @@ describe("TauriStorageProvider · 命令与参数映射", () => {
 
   it("listDirectory / readFile 使用 path 参数", async () => {
     await provider.listDirectory("docs");
-    expect(invokeMock).toHaveBeenCalledWith("list_directory", { path: "docs" });
+    expect(invokeMock).toHaveBeenCalledWith("list_directory", { root: "C:\\work", path: "docs" });
 
     invokeMock.mockResolvedValue({
       path: "a.md",
@@ -76,7 +87,7 @@ describe("TauriStorageProvider · 命令与参数映射", () => {
       mtimeMs: 1,
     });
     await provider.readFile("a.md");
-    expect(invokeMock).toHaveBeenCalledWith("read_file", { path: "a.md" });
+    expect(invokeMock).toHaveBeenCalledWith("read_file", { root: "C:\\work", path: "a.md" });
   });
 
   it("writeFile 把可选参数显式转成 null，并返回 mtimeMs", async () => {
@@ -85,6 +96,7 @@ describe("TauriStorageProvider · 命令与参数映射", () => {
     const result = await provider.writeFile("a.md", "内容");
 
     expect(invokeMock).toHaveBeenCalledWith("write_file", {
+      root: "C:\\work",
       path: "a.md",
       text: "内容",
       eol: null,
@@ -104,6 +116,7 @@ describe("TauriStorageProvider · 命令与参数映射", () => {
     });
 
     expect(invokeMock).toHaveBeenCalledWith("write_file", {
+      root: "C:\\work",
       path: "a.md",
       text: "内容",
       eol: "crlf",
@@ -115,12 +128,14 @@ describe("TauriStorageProvider · 命令与参数映射", () => {
   it("createFile 未给内容时传 null", async () => {
     await provider.createFile("新文件.md");
     expect(invokeMock).toHaveBeenCalledWith("create_file", {
+      root: "C:\\work",
       path: "新文件.md",
       text: null,
     });
 
     await provider.createFile("另一个.md", "初始内容");
     expect(invokeMock).toHaveBeenCalledWith("create_file", {
+      root: "C:\\work",
       path: "另一个.md",
       text: "初始内容",
     });
@@ -128,17 +143,17 @@ describe("TauriStorageProvider · 命令与参数映射", () => {
 
   it("createDirectory / rename / remove / exists 的命令名与参数", async () => {
     await provider.createDirectory("docs/new");
-    expect(invokeMock).toHaveBeenCalledWith("create_directory", { path: "docs/new" });
+    expect(invokeMock).toHaveBeenCalledWith("create_directory", { root: "C:\\work", path: "docs/new" });
 
     await provider.rename("a.md", "b.md");
-    expect(invokeMock).toHaveBeenCalledWith("rename", { from: "a.md", to: "b.md" });
+    expect(invokeMock).toHaveBeenCalledWith("rename", { root: "C:\\work", from: "a.md", to: "b.md" });
 
     await provider.remove("a.md");
-    expect(invokeMock).toHaveBeenCalledWith("remove", { path: "a.md" });
+    expect(invokeMock).toHaveBeenCalledWith("remove", { root: "C:\\work", path: "a.md" });
 
     invokeMock.mockResolvedValue(true);
     await expect(provider.exists("a.md")).resolves.toBe(true);
-    expect(invokeMock).toHaveBeenCalledWith("exists", { path: "a.md" });
+    expect(invokeMock).toHaveBeenCalledWith("exists", { root: "C:\\work", path: "a.md" });
   });
 });
 
@@ -196,6 +211,8 @@ describe("toStorageError · 后端错误还原", () => {
   it("invoke 拒绝时抛出的已经是错误类实例", async () => {
     const provider = new TauriStorageProvider();
     invokeMock.mockReset();
+    invokeMock.mockResolvedValue({ root: "C:\\work", name: "work" });
+    await provider.openWorkspace("C:\\work");
     invokeMock.mockRejectedValue({ kind: "Conflict", path: "a.md", message: "冲突" });
 
     await expect(provider.readFile("a.md")).rejects.toBeInstanceOf(ConflictError);
@@ -207,9 +224,11 @@ describe("TauriStorageProvider · 变更监听", () => {
   let handler: ((event: { payload: unknown }) => void) | null;
   let unlisten: ReturnType<typeof vi.fn>;
 
-  beforeEach(() => {
+  beforeEach(async () => {
     invokeMock.mockReset();
-    invokeMock.mockResolvedValue(undefined);
+    invokeMock.mockImplementation(async (command: string, args: { root?: string } = {}) =>
+      command === "open_workspace" ? { root: args.root, name: "work" } : undefined,
+    );
     listenMock.mockReset();
 
     handler = null;
@@ -221,6 +240,8 @@ describe("TauriStorageProvider · 变更监听", () => {
       },
     );
     provider = new TauriStorageProvider();
+    await provider.openWorkspace("C:\\work");
+    invokeMock.mockClear();
   });
 
   it("订阅 storage://change 事件名，并在首个订阅者时启动后端监听", async () => {
@@ -228,22 +249,23 @@ describe("TauriStorageProvider · 变更监听", () => {
 
     expect(listenMock).toHaveBeenCalledWith(CHANGE_EVENT, expect.any(Function));
     expect(CHANGE_EVENT).toBe("storage://change");
-    expect(invokeMock).toHaveBeenCalledWith("watch_workspace", {});
+    expect(invokeMock).toHaveBeenCalledWith("watch_workspace", { root: "C:\\work" });
   });
 
   it("按路径前缀过滤事件", async () => {
     const received: FileChange[] = [];
     await provider.watch("docs", (change) => received.push(change));
 
-    handler!({ payload: { path: "docs/a.md", kind: "modified" } });
-    handler!({ payload: { path: "docs/sub/b.md", kind: "created" } });
+    handler!({ payload: { root: "C:\\work", path: "docs/a.md", kind: "modified" } });
+    handler!({ payload: { root: "C:\\work", path: "docs/sub/b.md", kind: "created" } });
+    handler!({ payload: { root: "C:\\other", path: "docs/other.md", kind: "created" } });
     // 前缀相同的兄弟目录不算子项
-    handler!({ payload: { path: "docs-archive/c.md", kind: "created" } });
-    handler!({ payload: { path: "README.md", kind: "modified" } });
+    handler!({ payload: { root: "C:\\work", path: "docs-archive/c.md", kind: "created" } });
+    handler!({ payload: { root: "C:\\work", path: "README.md", kind: "modified" } });
 
     expect(received).toEqual([
-      { path: "docs/a.md", kind: "modified" },
-      { path: "docs/sub/b.md", kind: "created" },
+      { root: "C:\\work", path: "docs/a.md", kind: "modified" },
+      { root: "C:\\work", path: "docs/sub/b.md", kind: "created" },
     ]);
   });
 
@@ -251,8 +273,8 @@ describe("TauriStorageProvider · 变更监听", () => {
     const received: FileChange[] = [];
     await provider.watch("", (change) => received.push(change));
 
-    handler!({ payload: { path: "README.md", kind: "modified" } });
-    handler!({ payload: { path: "docs/a.md", kind: "deleted" } });
+    handler!({ payload: { root: "C:\\work", path: "README.md", kind: "modified" } });
+    handler!({ payload: { root: "C:\\work", path: "docs/a.md", kind: "deleted" } });
 
     expect(received).toHaveLength(2);
   });
@@ -262,7 +284,7 @@ describe("TauriStorageProvider · 变更监听", () => {
     await provider.watch("", (change) => received.push(change));
 
     handler!({ payload: null });
-    handler!({ payload: { path: 123 } });
+    handler!({ payload: { root: "C:\\work", path: 123 } });
     handler!({ payload: undefined });
 
     expect(received).toEqual([]);
@@ -337,6 +359,10 @@ describe("图片资源 URL（R-18）", () => {
 
     expect(url).toContain("%E5%9B%BE%20%E7%89%87/a%20b.png");
     expect(url).not.toContain(" ");
+  });
+
+  it("Tauri 资源 URL 携带对应工作区根目录", () => {
+    expect(assetUrlFor("assets/demo.png", "D:\\文档")).toContain("root=D%3A%5C%E6%96%87%E6%A1%A3");
   });
 
   it("越界路径拿不到 URL（返回 null，而不是抛给渲染管线）", () => {

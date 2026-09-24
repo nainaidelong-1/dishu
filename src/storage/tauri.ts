@@ -54,7 +54,7 @@ export async function inspectExternalPath(path: string): Promise<ExternalPathTar
 }
 
 /** 每段单独编码：`assets/图 1.png` → `assets/%E5%9B%BE%201.png`（斜杠保持分隔语义） */
-export function assetUrlFor(relPath: RelPath): string {
+export function assetUrlFor(relPath: RelPath, workspaceRoot?: string): string {
   const normalized = normalizeRelPath(relPath);
   const encoded = normalized
     .split("/")
@@ -63,7 +63,8 @@ export function assetUrlFor(relPath: RelPath): string {
   const host = typeof navigator !== "undefined" && /Windows/i.test(navigator.userAgent)
     ? `http://${ASSET_SCHEME}.localhost`
     : `${ASSET_SCHEME}://localhost`;
-  return `${host}/${encoded}`;
+  const rootQuery = workspaceRoot === undefined ? "" : `?root=${encodeURIComponent(workspaceRoot)}`;
+  return `${host}/${encoded}${rootQuery}`;
 }
 
 /** 后端错误的序列化形态 */
@@ -110,11 +111,14 @@ export function toStorageError(raw: unknown): StorageError {
 }
 
 export class TauriStorageProvider implements StorageProvider {
-  /**
-   * 变更订阅者计数：后端只有一个全局监听器，
-   * 所以第一个订阅者才真正开始监听，最后一个退订时才真正停掉。
-   */
+  /** 同一根目录内多个前端订阅共享一个后端监听器。 */
   private watcherConsumers = 0;
+  private workspaceRoot: string | null = null;
+
+  private root(): string {
+    if (this.workspaceRoot === null) throw new StorageError("尚未打开工作区");
+    return this.workspaceRoot;
+  }
 
   private async call<T>(command: string, args: Record<string, unknown> = {}): Promise<T> {
     try {
@@ -125,15 +129,24 @@ export class TauriStorageProvider implements StorageProvider {
   }
 
   async openWorkspace(root: string): Promise<WorkspaceInfo> {
-    return this.call<WorkspaceInfo>("open_workspace", { root });
+    const info = await this.call<WorkspaceInfo>("open_workspace", { root });
+    this.workspaceRoot = info.root;
+    return info;
+  }
+
+  async closeWorkspace(): Promise<void> {
+    const root = this.workspaceRoot;
+    if (root === null) return;
+    await this.call<void>("close_workspace", { root });
+    this.workspaceRoot = null;
   }
 
   async listDirectory(path: RelPath): Promise<DirEntry[]> {
-    return this.call<DirEntry[]>("list_directory", { path });
+    return this.call<DirEntry[]>("list_directory", { root: this.root(), path });
   }
 
   async readFile(path: RelPath): Promise<FileContent> {
-    return this.call<FileContent>("read_file", { path });
+    return this.call<FileContent>("read_file", { root: this.root(), path });
   }
 
   async writeFile(
@@ -143,6 +156,7 @@ export class TauriStorageProvider implements StorageProvider {
   ): Promise<{ mtimeMs: number }> {
     // 显式传 null：后端的 Option<T> 遇到 null 即为 None，比省略字段更明确
     return this.call<{ mtimeMs: number }>("write_file", {
+      root: this.root(),
       path,
       text,
       eol: options.eol ?? null,
@@ -152,41 +166,42 @@ export class TauriStorageProvider implements StorageProvider {
   }
 
   async createFile(path: RelPath, text?: string): Promise<void> {
-    await this.call<void>("create_file", { path, text: text ?? null });
+    await this.call<void>("create_file", { root: this.root(), path, text: text ?? null });
   }
 
   async createDirectory(path: RelPath): Promise<void> {
-    await this.call<void>("create_directory", { path });
+    await this.call<void>("create_directory", { root: this.root(), path });
   }
 
   async rename(from: RelPath, to: RelPath): Promise<void> {
-    await this.call<void>("rename", { from, to });
+    await this.call<void>("rename", { root: this.root(), from, to });
   }
 
   async remove(path: RelPath): Promise<void> {
-    await this.call<void>("remove", { path });
+    await this.call<void>("remove", { root: this.root(), path });
   }
 
   resolveAssetUrl(path: RelPath): string | null {
     // 只做 URL 拼装，不碰磁盘：真正的读取发生在 WebView 请求这个 URL 时，
     // 由 Rust 侧的协议处理函数做边界校验（越界、非图片、超大一律拒绝）
     try {
-      return assetUrlFor(path);
+      return assetUrlFor(path, this.root());
     } catch {
       return null;
     }
   }
 
   async exists(path: RelPath): Promise<boolean> {
-    return this.call<boolean>("exists", { path });
+    return this.call<boolean>("exists", { root: this.root(), path });
   }
 
   async watch(path: RelPath, onChange: (change: FileChange) => void): Promise<Unwatch> {
     const scope = normalizeRelPath(path);
+    const root = this.root();
 
     const unlisten: UnlistenFn = await listen<FileChange>(CHANGE_EVENT, (event) => {
       const change = event.payload;
-      if (!change || typeof change.path !== "string") return;
+      if (!change || change.root !== root || typeof change.path !== "string") return;
       // 后端推送工作区内全部变更，具体的监听范围由前端按路径前缀过滤
       if (!isUnderPath(change.path, scope)) return;
       onChange(change);
@@ -195,7 +210,7 @@ export class TauriStorageProvider implements StorageProvider {
     this.watcherConsumers += 1;
     if (this.watcherConsumers === 1) {
       try {
-        await this.call<void>("watch_workspace", {});
+        await this.call<void>("watch_workspace", { root });
       } catch (error) {
         // 监听器启动失败要把刚注册的订阅回滚，否则计数会永远偏高
         this.watcherConsumers -= 1;
@@ -211,7 +226,7 @@ export class TauriStorageProvider implements StorageProvider {
       unlisten();
       this.watcherConsumers = Math.max(0, this.watcherConsumers - 1);
       if (this.watcherConsumers === 0) {
-        void this.call<void>("unwatch_workspace", {}).catch(() => {
+        void this.call<void>("unwatch_workspace", { root }).catch(() => {
           // 停止监听失败不该抛给调用方：最坏情况只是多收几条事件
         });
       }

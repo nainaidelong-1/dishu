@@ -48,7 +48,7 @@ export class MemoryStorageProvider implements StorageProvider {
   private readonly directories = new Set<RelPath>([""]);
   private readonly watchers = new Set<MemoryWatcher>();
   private clock = 1_700_000_000_000;
-  private workspace: WorkspaceInfo = { root: "memory://workspace", name: "workspace" };
+  private workspace: WorkspaceInfo | null = { root: "memory://workspace", name: "workspace" };
 
   /**
    * @param initial 预置内容，键为工作区相对路径（含必要父目录，会自动补齐）
@@ -102,7 +102,7 @@ export class MemoryStorageProvider implements StorageProvider {
   private emit(path: RelPath, kind: FileChangeKind): void {
     for (const watcher of this.watchers) {
       if (isUnderPath(path, watcher.path)) {
-        watcher.onChange({ path, kind });
+        watcher.onChange({ root: this.workspace?.root ?? "", path, kind });
       }
     }
   }
@@ -125,6 +125,11 @@ export class MemoryStorageProvider implements StorageProvider {
     };
     this.directories.add("");
     return this.workspace;
+  }
+
+  async closeWorkspace(): Promise<void> {
+    this.workspace = null;
+    this.watchers.clear();
   }
 
   async listDirectory(path: RelPath): Promise<DirEntry[]> {

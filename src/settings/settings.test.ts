@@ -30,7 +30,7 @@ describe("parseSettings", () => {
       splitRatio: 0.6,
       sidebarWidth: 320,
       outlineHeight: 240,
-      lastWorkspaceRoot: "D:\\docs",
+      workspaceRoots: ["D:\\docs", "D:\\notes"],
     });
     expect(settings).toEqual({
       theme: "dark",
@@ -40,7 +40,7 @@ describe("parseSettings", () => {
       splitRatio: 0.6,
       sidebarWidth: 320,
       outlineHeight: 240,
-      lastWorkspaceRoot: "D:\\docs",
+      workspaceRoots: ["D:\\docs", "D:\\notes"],
     });
   });
 
@@ -106,11 +106,12 @@ describe("parseSettings", () => {
     });
   });
 
-  it("lastWorkspaceRoot 只接受非空字符串", () => {
-    expect(parseSettings({ lastWorkspaceRoot: "D:\\docs" }).lastWorkspaceRoot).toBe("D:\\docs");
-    expect(parseSettings({ lastWorkspaceRoot: "" }).lastWorkspaceRoot).toBeNull();
-    expect(parseSettings({ lastWorkspaceRoot: 42 }).lastWorkspaceRoot).toBeNull();
-    expect(parseSettings({}).lastWorkspaceRoot).toBeNull();
+  it("工作区根列表过滤非法项、去重，并迁移旧的单根设置", () => {
+    expect(parseSettings({ workspaceRoots: ["D:\\docs", "", 42, "D:\\docs", "D:\\notes"] }).workspaceRoots)
+      .toEqual(["D:\\docs", "D:\\notes"]);
+    expect(parseSettings({ lastWorkspaceRoot: "D:\\docs" }).workspaceRoots).toEqual(["D:\\docs"]);
+    expect(parseSettings({ workspaceRoots: [""] }).workspaceRoots).toEqual([]);
+    expect(parseSettings({}).workspaceRoots).toEqual([]);
   });
 
   it("null / 非对象输入返回默认值", () => {

@@ -18,8 +18,8 @@ import type { TreeEntryKind } from "../workspace/useWorkspace";
 
 /** 文件树里正在进行的一次编辑（R-06） */
 export type TreeEdit =
-  | { kind: "create"; parent: RelPath; entryKind: TreeEntryKind }
-  | { kind: "rename"; path: RelPath; currentName: string };
+  | { kind: "create"; parent: RelPath; entryKind: TreeEntryKind; workspaceRoot?: string }
+  | { kind: "rename"; path: RelPath; currentName: string; workspaceRoot?: string };
 
 export interface FileTreeProps {
   entriesFor(path: RelPath): DirEntry[];

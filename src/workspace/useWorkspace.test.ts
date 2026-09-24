@@ -18,10 +18,11 @@ const TEST_ROOT = "memory://test-workspace";
 
 function createTestEnvironment(initial: Record<string, string>) {
   const provider = new MemoryStorageProvider(initial);
+  let providerCalls = 0;
   const environment: WorkspaceEnvironment = {
     kind: "browser",
-    createProvider: () => provider,
-    pickDirectory: async () => TEST_ROOT,
+    createProvider: () => providerCalls++ === 0 ? provider : new MemoryStorageProvider(initial),
+    pickDirectories: async () => [TEST_ROOT],
     resolveExternalPath: async () => ({ root: TEST_ROOT, filePath: null }),
   };
   return { provider, environment };
@@ -101,7 +102,7 @@ describe("打开工作区与文件树", () => {
     const environment: WorkspaceEnvironment = {
       kind: "tauri",
       createProvider: () => provider,
-      pickDirectory: async () => null,
+      pickDirectories: async () => [],
       resolveExternalPath: async () => ({ root: TEST_ROOT, filePath: null }),
     };
     const { result } = renderHook(() => useWorkspace(environment));
@@ -414,7 +415,7 @@ describe("离开保护（R-11）", () => {
     expect(result.current.file?.path).toBe("README.md");
   });
 
-  it("脏状态下重开工作区也会被拦截", async () => {
+  it("重新选择已加载的工作区不会丢弃当前未保存文档", async () => {
     const confirmDiscard = vi.fn(async () => false);
     const { result } = await setup(SAMPLE_WORKSPACE, { confirmDiscard });
     await makeDirty({ result });
@@ -423,8 +424,10 @@ describe("离开保护（R-11）", () => {
       await result.current.openWorkspace();
     });
 
-    expect(confirmDiscard).toHaveBeenCalledTimes(1);
+    expect(confirmDiscard).not.toHaveBeenCalled();
     expect(result.current.workspace).not.toBeNull();
+    expect(result.current.file?.text).toBe("# 改过的内容\n");
+    expect(result.current.isDirty).toBe(true);
   });
 
   it("脏状态下打开同一个文件不拦截（它本来就是要重新读盘）", async () => {
@@ -441,6 +444,51 @@ describe("离开保护（R-11）", () => {
     expect(result.current.isDirty).toBe(false);
     expect(result.current.file?.text).toBe(SAMPLE_WORKSPACE["README.md"]);
     void provider;
+  });
+});
+
+describe("多个工作区根目录（R-01 / R-02 / R-07）", () => {
+  it("追加并去重根目录，各自维护树状态，移除时保留目录内容", async () => {
+    const roots = ["memory://first", "memory://second"];
+    const providers: MemoryStorageProvider[] = [];
+    const environment: WorkspaceEnvironment = {
+      kind: "browser",
+      createProvider: () => {
+        const provider = new MemoryStorageProvider({
+          "first.md": "first root\n",
+          "second.md": "second root\n",
+        });
+        providers.push(provider);
+        return provider;
+      },
+      pickDirectories: async () => roots,
+      resolveExternalPath: async () => ({ root: roots[0], filePath: null }),
+    };
+    const { result } = renderHook(() => useWorkspace(environment));
+
+    await act(async () => {
+      await result.current.openWorkspace([roots[0], roots[1], roots[0]]);
+    });
+
+    expect(result.current.workspaces.map((item) => item.root)).toEqual(roots);
+    expect(result.current.entriesFor("", roots[0]).map((item) => item.name)).toEqual(["first.md", "second.md"]);
+    expect(result.current.entriesFor("", roots[1]).map((item) => item.name)).toEqual(["first.md", "second.md"]);
+    expect(providers).toHaveLength(2);
+
+    act(() => result.current.toggleWorkspace(roots[0]));
+    expect(result.current.isWorkspaceCollapsed(roots[0])).toBe(true);
+    expect(result.current.isWorkspaceCollapsed(roots[1])).toBe(false);
+
+    const firstProvider = result.current.providerFor(roots[0]);
+    expect(firstProvider).not.toBeNull();
+    await act(async () => {
+      await result.current.closeWorkspace(roots[0]);
+    });
+
+    expect(result.current.workspaces.map((item) => item.root)).toEqual([roots[1]]);
+    expect(result.current.providerFor(roots[0])).toBeNull();
+    await expect(firstProvider!.exists("first.md")).resolves.toBe(true);
+    expect(result.current.status).toContain("从程序中移除");
   });
 });
 

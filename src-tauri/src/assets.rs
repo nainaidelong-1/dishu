@@ -82,6 +82,17 @@ pub fn rel_path_from_request(uri_path: &str) -> Option<String> {
     Some(decoded)
 }
 
+/// 从协议 URL 的查询参数中读取已注册的工作区根目录。
+pub fn root_from_query(query: Option<&str>) -> Option<String> {
+    for pair in query?.split('&') {
+        let (key, value) = pair.split_once('=')?;
+        if percent_decode(key).as_deref() == Some("root") {
+            return percent_decode(value);
+        }
+    }
+    None
+}
+
 fn respond_error(responder: UriSchemeResponder, status: StatusCode, message: &str) {
     let body = message.as_bytes().to_vec();
     let response = Response::builder()
@@ -108,7 +119,12 @@ pub fn handle(
         return;
     };
 
-    let root = match context.app_handle().state::<WorkspaceState>().root() {
+    let Some(root_arg) = root_from_query(request.uri().query()) else {
+        respond_error(responder, StatusCode::BAD_REQUEST, "缺少工作区路径");
+        return;
+    };
+
+    let root = match context.app_handle().state::<WorkspaceState>().root(&root_arg) {
         Ok(root) => root,
         Err(_) => {
             respond_error(responder, StatusCode::NOT_FOUND, "尚未打开工作区");
@@ -184,6 +200,14 @@ mod tests {
         assert_eq!(rel_path_from_request("/图%20片.png").as_deref(), Some("图 片.png"));
         assert_eq!(rel_path_from_request("/"), None);
         assert_eq!(rel_path_from_request(""), None);
+    }
+
+    #[test]
+    fn 查询参数按百分号编码解析工作区根() {
+        assert_eq!(root_from_query(Some("root=D%3A%5Cdocs")), Some("D:\\docs".into()));
+        assert_eq!(root_from_query(Some("other=x&root=%2Fhome%2Fme")), Some("/home/me".into()));
+        assert_eq!(root_from_query(None), None);
+        assert_eq!(root_from_query(Some("other=x")), None);
     }
 
     #[test]

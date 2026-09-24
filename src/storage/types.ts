@@ -68,6 +68,7 @@ export interface WriteOptions {
 export type FileChangeKind = "created" | "modified" | "deleted";
 
 export interface FileChange {
+  root: string;
   path: RelPath;
   kind: FileChangeKind;
 }
@@ -93,6 +94,9 @@ export interface ExternalPathTarget {
 export interface StorageProvider {
   /** 打开 / 恢复工作区 */
   openWorkspace(root: string): Promise<WorkspaceInfo>;
+
+  /** 从程序已加载的根目录中移除；只停止监听与注销，不修改磁盘内容。 */
+  closeWorkspace(): Promise<void>;
 
   /** 列出某目录的直接子项（不递归） */
   listDirectory(path: RelPath): Promise<DirEntry[]>;

@@ -70,6 +70,18 @@ describe("App", () => {
     expect(screen.queryByTestId("dirty-dot")).toBeNull();
   });
 
+  it("从程序中移除工作区后，回到未打开状态", async () => {
+    render(<App />);
+
+    fireEvent.click(screen.getByTestId("open-workspace"));
+    await waitFor(() => expect(screen.getByTestId("workspace-name")).toHaveTextContent("sample-workspace"));
+    fireEvent.click(screen.getByTestId("remove-workspace-sample-workspace"));
+
+    await waitFor(() => expect(screen.queryByTestId("workspace-name")).toBeNull());
+    expect(screen.getByTestId("open-workspace")).toHaveTextContent("打开工作区");
+    expect(screen.getByText("还没有打开工作区")).toBeInTheDocument();
+  });
+
   it("Ctrl+S 也能保存（R-25）", async () => {
     render(<App />);
 

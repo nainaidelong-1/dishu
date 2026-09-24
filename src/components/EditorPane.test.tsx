@@ -19,6 +19,7 @@ vi.mock("./SourceEditor", () => import("../test/FakeSourceEditor"));
 
 function file(path: string, text = "# 标题\n\n正文\n"): OpenFileState {
   return {
+    workspaceRoot: "memory://sample-workspace",
     path,
     text,
     baselineText: text,

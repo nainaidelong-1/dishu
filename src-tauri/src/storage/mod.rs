@@ -5,13 +5,14 @@
 //! | 前端 (TS) | 后端 (Rust) | 序列化约定 |
 //! |---|---|---|
 //! | `openWorkspace` | `open_workspace` | 入参 `root`，返回 `{ root, name }` |
-//! | 外部路径解析 | `inspect_external_path` | 绝对路径返回 `{ root, filePath }`，不改变当前工作区 |
+//! | `closeWorkspace` | `close_workspace` | 注销指定根目录并停止监听，不删除目录 |
+//! | 外部路径解析 | `inspect_external_path` | 绝对路径返回 `{ root, filePath }`，不改变已加载根目录 |
 //! | `listDirectory` | `list_directory` | 返回 `DirEntry[]`，`kind: "file" \| "directory"` |
 //! | `readFile` | `read_file` | 返回 `{ path, text, eol, encoding, mtimeMs }` |
 //! | `writeFile` | `write_file` | 入参 `expectedMtimeMs` / `eol` / `encoding`，返回 `{ mtimeMs }` |
 //! | `createFile` / `createDirectory` | `create_file` / `create_directory` | |
 //! | `rename` / `remove` / `exists` | `rename` / `remove` / `exists` | |
-//! | `watch` | `watch_workspace` / `unwatch_workspace` | 变更以 `storage://change` 事件推送 |
+//! | `watch` | `watch_workspace` / `unwatch_workspace` | 每个根目录独立监听，事件含 `root` |
 //!
 //! 错误统一序列化为 `{ kind, path, message }`，其中 `kind` 的取值与前端各类错误一一对应
 //! （`NotFound` / `AlreadyExists` / `Conflict` / `OutsideWorkspace` / `WrongKind` / `Io`）。
@@ -89,11 +90,12 @@ mod contract_tests {
         assert_eq!(serde_json::to_value(Eol::Lf).unwrap(), "lf");
 
         let change = serde_json::to_value(FileChange {
+            root: r"C:\work".into(),
             path: "a.md".into(),
             kind: ChangeKind::Created,
         })
         .unwrap();
-        assert_eq!(keys(&change), vec!["kind", "path"]);
+        assert_eq!(keys(&change), vec!["kind", "path", "root"]);
         assert_eq!(change["kind"], "created");
         assert_eq!(
             serde_json::to_value(ChangeKind::Modified).unwrap(),

@@ -306,6 +306,58 @@ body {
   padding: 0 var(--space-2) var(--space-2);
 }
 
+.workspace-group {
+  border-bottom: 1px solid var(--separator);
+}
+
+.workspace-group-head {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  margin: var(--space-1) 0;
+  padding: 0 var(--space-1);
+}
+
+.workspace-group-toggle {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  gap: var(--space-1);
+  min-width: 0;
+  padding: 4px var(--space-1);
+  color: var(--fg-secondary);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-sm);
+  cursor: default;
+}
+
+.workspace-group-toggle:hover {
+  color: var(--fg);
+  background: var(--bg-hover);
+}
+
+.workspace-group-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workspace-group-actions {
+  display: flex;
+  flex: none;
+  gap: 2px;
+}
+
+.workspace-remove {
+  width: auto;
+  padding: 0 4px;
+}
+
 /* 文件树的行：主按钮 + 悬停显示的行内操作 */
 .tree-row {
   position: relative;

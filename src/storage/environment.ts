@@ -23,8 +23,8 @@ export interface WorkspaceEnvironment {
   kind: EnvironmentKind;
   /** 每次调用返回一个新的 provider，便于测试注入 */
   createProvider(): StorageProvider;
-  /** 让用户挑一个目录；返回 null 表示用户取消 */
-  pickDirectory(): Promise<string | null>;
+  /** 让用户挑多个目录；空数组表示用户取消 */
+  pickDirectories(): Promise<string[]>;
   /** 解析拖入的绝对路径；目录成为工作区，文件打开于其所在工作区。 */
   resolveExternalPath(path: string): Promise<ExternalPathTarget>;
 }
@@ -108,11 +108,12 @@ export function createEnvironment(): WorkspaceEnvironment {
     return {
       kind: "tauri",
       createProvider: createTauriStorageProvider,
-      async pickDirectory() {
+      async pickDirectories() {
         // 动态导入：浏览器形态下永远不会加载这个原生插件
         const { open } = await import("@tauri-apps/plugin-dialog");
-        const selected = await open({ directory: true, multiple: false });
-        return typeof selected === "string" ? selected : null;
+        const selected = await open({ directory: true, multiple: true });
+        if (Array.isArray(selected)) return selected.map(String);
+        return typeof selected === "string" ? [selected] : [];
       },
       resolveExternalPath: inspectExternalPath,
     };
@@ -121,8 +122,8 @@ export function createEnvironment(): WorkspaceEnvironment {
   return {
     kind: "browser",
     createProvider: () => new MemoryStorageProvider(SAMPLE_WORKSPACE, SAMPLE_ASSETS),
-    async pickDirectory() {
-      return SAMPLE_WORKSPACE_ROOT;
+    async pickDirectories() {
+      return [SAMPLE_WORKSPACE_ROOT];
     },
     async resolveExternalPath() {
       throw new Error("拖入本地路径仅在桌面版可用");

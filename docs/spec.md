@@ -3,7 +3,7 @@
 | 项 | 内容 |
 |---|---|
 | 文档性质 | **活文档**：记录「决定过什么」与「已做成什么」 |
-| 当前版本 | **spec v8**（2026-09-16） |
+| 当前版本 | **spec v9**（2026-09-24） |
 | 与需求文档的关系 | [`requirements.md`](requirements.md) 定义**要做什么**（R-xx / NFR-xx 编号为唯一需求标识）；本文档记录**决策轨迹、实现位置、验证方式与缺口** |
 | 更新时机 | **与代码改动同一个 commit 内更新**，不允许事后补 |
 
@@ -975,15 +975,16 @@ R-36 只让分屏比例可拖，侧栏宽度与大纲高度仍是写死的（`--
 | 前端方法 | Tauri command | 入参 | 返回 |
 |---|---|---|---|
 | `openWorkspace(root)` | `open_workspace` | `root: string` | `{ root, name }` |
-| `listDirectory(path)` | `list_directory` | `path: string` | `DirEntry[]` |
-| `readFile(path)` | `read_file` | `path: string` | `{ path, text, eol, encoding, mtimeMs }` |
-| `writeFile(path, text, opts)` | `write_file` | `path, text, eol?, encoding?, expectedMtimeMs?` | `{ mtimeMs }` |
-| `createFile(path, text?)` | `create_file` | `path, text?` | `void` |
-| `createDirectory(path)` | `create_directory` | `path: string` | `void` |
-| `rename(from, to)` | `rename` | `from, to` | `void` |
-| `remove(path)` | `remove` | `path: string` | `void`（移入回收站） |
-| `exists(path)` | `exists` | `path: string` | `boolean` |
-| `watch(path, cb)` | `watch_workspace` / `unwatch_workspace` | — | 变更以事件推送（见下） |
+| `closeWorkspace()` | `close_workspace` | `root: string` | `void`（只注销加载状态并停止监听） |
+| `listDirectory(path)` | `list_directory` | `root, path` | `DirEntry[]` |
+| `readFile(path)` | `read_file` | `root, path` | `{ path, text, eol, encoding, mtimeMs }` |
+| `writeFile(path, text, opts)` | `write_file` | `root, path, text, eol?, encoding?, expectedMtimeMs?` | `{ mtimeMs }` |
+| `createFile(path, text?)` | `create_file` | `root, path, text?` | `void` |
+| `createDirectory(path)` | `create_directory` | `root, path` | `void` |
+| `rename(from, to)` | `rename` | `root, from, to` | `void` |
+| `remove(path)` | `remove` | `root, path` | `void`（移入回收站） |
+| `exists(path)` | `exists` | `root, path` | `boolean` |
+| `watch(path, cb)` | `watch_workspace` / `unwatch_workspace` | `root` | 变更以事件推送（见下） |
 
 **枚举取值**
 
@@ -997,8 +998,8 @@ R-36 只让分屏比例可拖，侧栏宽度与大纲高度仍是写死的（`--
 
 `NotFound` · `AlreadyExists` · `Conflict` · `OutsideWorkspace` · `WrongKind` · `Io`
 
-**事件**：`storage://change`，载荷 `{ path, kind }`（工作区相对路径）。
-前端只订阅一次，再按路径前缀自行过滤监听范围；后端已过滤掉原子写入产生的内部临时文件
+**事件**：`storage://change`，载荷 `{ root, path, kind }`（根目录绝对路径与工作区相对路径）。
+前端按根目录和路径前缀过滤监听范围；后端已过滤掉原子写入产生的内部临时文件
 （`.<文件名>.tmp-<时间戳>`），避免每次保存都推一条无意义的"新增文件"。
 
 **契约守护**：`src-tauri/src/storage/mod.rs` 的 `contract_tests` 逐字段断言序列化结果，
@@ -1012,12 +1013,13 @@ R-36 只让分屏比例可拖，侧栏宽度与大纲高度仍是写死的（`--
 
 | 需求 | 实现位置 | 状态 |
 |---|---|---|
-| R-01 选择工作区 | `commands::open_workspace` + `environment::pickDirectory`（原生对话框）+ 顶栏按钮 | **已就绪**（原生路径的运行时行为未实机验证，见第 7 节） |
-| R-02 记忆上次工作区 | `settings/settings.ts`（localStorage）+ App 启动恢复（仅 Tauri 形态） | **已就绪**（浏览器形态恢复内存示例没有意义，刻意跳过） |
-| R-03 文件树展示 | `commands::list_directory` + `components/FileTree.tsx`（目录展开、只看 .md 开关） | **已就绪** |
+| R-01 选择工作区 | `commands::open_workspace` + `environment::pickDirectories`（多选原生对话框）+ 顶栏按钮 | **已就绪** |
+| R-02 记忆已加载工作区 | `settings.workspaceRoots`（localStorage）+ App 启动恢复全部根目录（仅 Tauri 形态） | **已就绪** |
+| R-03 文件树展示 | 每个根目录独立 `FileTree` 分组 + 目录展开、只看 .md 开关 | **已就绪** |
 | R-04 文件树导航 | 同上（点击打开、当前文件高亮） | **已就绪** |
 | R-05 模糊查找文件 | 前端 `paths.ts` 的路径工具 | **部分**：仅基础设施，`Ctrl+P` UI 未做 |
 | R-06 文件 CRUD | `useWorkspace.createEntry/renameEntry/removeEntry` + 文件树行内编辑（侧栏「＋ 文件 / ＋ 文件夹」、行内 ✎ / 🗑）；删除前确认并走系统回收站 | **已就绪** |
+| R-07 工作区信息 | 多根目录侧栏分组 + “从程序中移除”入口（只注销加载状态并停止监听） | **已就绪** |
 | R-08 源码编辑 | `components/SourceEditor.tsx`（**CodeMirror 6**）：markdown 语法高亮、行号、Tab 宽度 2、自动换行 | **已就绪**（围栏代码内嵌语言高亮未接，实测 language-data 急加载开销过大被回退，见 D27） |
 | R-09 编辑基础体验 | 撤销/重做、当前行高亮、多选、括号与引号自动配对（closeBrackets）、搜索替换（内置面板） | **已就绪** |
 | R-10 保存到磁盘 | `fsops::write_atomic`（临时文件 + `sync_all` + `rename`）+ 保存按钮与 `Ctrl+S` | **已就绪** |
@@ -1027,7 +1029,7 @@ R-36 只让分屏比例可拖，侧栏宽度与大纲高度仍是写死的（`--
 | R-14 编码与换行 | `text.rs`（BOM/UTF-8/UTF-16/GBK、行尾保持）+ 可切换 UTF-8/UTF-8 BOM/UTF-16 LE/BE/GBK 的编码标记、未保存状态与非 UTF-8 提示 | **已就绪** |
 | R-16 代码块高亮 | `markdown/render.ts` 的 `rehype-highlight`（lowlight 本地打包，无 CDN）+ `App.css` 自备亮/暗配色 | **部分**：高亮与语言类名已就绪；**语言标签与一键复制未做** |
 | R-17 表格与宽内容 | `rehypeWrapTables` 插入滚动容器 + `th { position: sticky }`；`pre { overflow-x: auto }` | **已就绪** |
-| R-18 图片渲染 | `assets.rs` 自定义协议 `mdasset://`（按工作区相对路径取图、边界校验、只放行图片扩展名）+ 渲染期 URL 重写 + 点击放大层 + 失败占位 | **已就绪**（SVG 以 `<img>` 加载，脚本不执行） |
+| R-18 图片渲染 | `assets.rs` 自定义协议 `mdasset://`（URL 携带已加载根目录，按工作区相对路径取图、边界校验、只放行图片扩展名）+ 渲染期 URL 重写 + 点击放大层 + 失败占位 | **已就绪**（多根目录路由已实现；SVG 以 `<img>` 加载，脚本不执行） |
 | R-19 链接行为 | `markdown/links.ts` + `PreviewPane` + `useWorkspace.openRelativeLink`：`#锚点` 页内滚动、外链交给系统浏览器、**工作区内相对链接以当前目录为基准解析并打开**、越界/不存在/目录均有明确提示 | **部分**：**跨文件锚点定位未做**（guide.md#小节 打开后不滚动） |
 | R-20 内容安全（净化） | `markdown/render.ts`：`rehype-sanitize` 白名单为管线最后一步；`render.test.ts` 有 13 例注入用例；远程图片不加载 | **已就绪** |
 | R-21 渲染性能 | `useDebouncedValue`（120 ms）+ `useMemo`；长文档虚拟化未做 | **部分**：防抖已就绪，未做虚拟化，超长文档未实测 |
@@ -1222,6 +1224,14 @@ type OpenDialogReturn<T> = T['directory'] extends true
 ---
 
 ## 8. 变更记录
+
+### spec v9（2026-09-24）
+
+- **编码选择（R-14）**：编码标记可选择 UTF-8、UTF-8 BOM、UTF-16 LE/BE、GBK；只切换编码也会标记未保存，保存时才转换磁盘内容。
+- **多工作区（R-01/R-02/R-03/R-07）**：目录选择器支持多选，根目录追加并去重；侧栏各根独立折叠；全部根目录持久化并在启动恢复。
+- **从程序中移除根目录**：离开保护通过后注销该根目录并停止监听，磁盘内容保持原样。
+- 存储命令按根目录隔离；文件变更事件和图片资源 URL 带根目录信息。
+- 验证（2026-09-24）：Vitest 397 项、Rust 74 项、Playwright 56 项全部通过；`npm run typecheck`、Vite 生产构建和 Rust release 构建通过。
 
 ### spec v8（2026-09-16）
 

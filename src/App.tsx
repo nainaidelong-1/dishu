@@ -57,6 +57,7 @@ function App() {
   const { settings, update: updateSettings } = useSettings();
   const [caret, setCaret] = useState<CaretPosition>({ line: 1, column: 1 });
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [workspaceRestoreReady, setWorkspaceRestoreReady] = useState(environment.kind === "browser");
   /** 文件树的编辑状态（R-06）：新建/重命名的输入框由 App 统一持有 */
   const [treeEdit, setTreeEdit] = useState<TreeEdit | null>(null);
   /** 面板拖拽（R-39）需要容器的实时矩形 */
@@ -112,9 +113,6 @@ function App() {
     setMode(isMarkdownPath(filePath) ? "split" : "source");
   }, [filePath]);
 
-  /** 新建操作的目标目录：当前文件所在目录，没有打开文件时是工作区根 */
-  const activeDirectory = filePath === null ? "" : dirnameOf(filePath);
-
   // 大纲（R-22）：标题来自预览渲染后的真实 DOM
   const [headings, setHeadings] = useState<HeadingInfo[]>([]);
   const previewRef = useRef<HTMLDivElement | null>(null);
@@ -129,14 +127,16 @@ function App() {
    */
   const imageSrc = useCallback(
     (src: string): string | null => {
-      if (filePath === null) return null;
+      const root = workspace.file?.workspaceRoot;
+      const provider = root ? workspace.providerFor(root) : null;
+      if (filePath === null || provider === null) return null;
       try {
-        return workspace.provider.resolveAssetUrl(joinRelPath(dirnameOf(filePath), src));
+        return provider.resolveAssetUrl(joinRelPath(dirnameOf(filePath), src));
       } catch {
         return null;
       }
     },
-    [filePath, workspace.provider],
+    [filePath, workspace.file?.workspaceRoot, workspace.providerFor],
   );
 
   const scrollToHeading = useCallback((anchor: string): void => {
@@ -205,20 +205,30 @@ function App() {
         }
         unlistenPaths = unlisten;
         // 命令行已指定文件或目录时，以该路径为准。
-        if (initialPathCount === 0 && settingsRef.current.lastWorkspaceRoot) {
+        if (initialPathCount === 0 && settingsRef.current.workspaceRoots.length > 0) {
           startupQueueRef.current = startupQueueRef.current.then(() => {
-            if (active) return openWorkspaceRef.current(settingsRef.current.lastWorkspaceRoot!);
+            if (active) return openWorkspaceRef.current(settingsRef.current.workspaceRoots);
+          }).finally(() => {
+            if (active) setWorkspaceRestoreReady(true);
+          });
+        } else {
+          void startupQueueRef.current.finally(() => {
+            if (active) setWorkspaceRestoreReady(true);
           });
         }
       })
       .catch((error: unknown) => {
         if (!active) return;
         noticeRef.current(`启动路径初始化失败：${String(error)}`);
-        const lastWorkspaceRoot = settingsRef.current.lastWorkspaceRoot;
-        if (lastWorkspaceRoot) {
+        const workspaceRoots = settingsRef.current.workspaceRoots;
+        if (workspaceRoots.length > 0) {
           startupQueueRef.current = startupQueueRef.current.then(() => {
-            if (active) return openWorkspaceRef.current(lastWorkspaceRoot);
+            if (active) return openWorkspaceRef.current(workspaceRoots);
+          }).finally(() => {
+            if (active) setWorkspaceRestoreReady(true);
           });
+        } else {
+          setWorkspaceRestoreReady(true);
         }
       });
 
@@ -230,11 +240,11 @@ function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // 记住当前工作区（R-02）：下次启动直接回到这里
-  const workspaceRoot = workspace.workspace?.root ?? null;
+  // 保存全部已加载根目录（R-02）。恢复完成前不写空列表覆盖旧设置。
+  const workspaceRoots = workspace.workspaces.map((item) => item.root);
   useEffect(() => {
-    if (workspaceRoot !== null) updateSettings({ lastWorkspaceRoot: workspaceRoot });
-  }, [workspaceRoot, updateSettings]);
+    if (workspaceRestoreReady) updateSettings({ workspaceRoots });
+  }, [workspaceRestoreReady, workspaceRoots.join("\u0000"), updateSettings]);
 
   // Ctrl+S / Cmd+S 保存。只注册一次监听，用 ref 取到最新的 save，避免每次渲染都重绑。
   const saveRef = useRef(workspace.save);
@@ -296,10 +306,10 @@ function App() {
           disabled={workspace.busy}
           data-testid="open-workspace"
         >
-          打开工作区
+          {workspace.workspaces.length === 0 ? "打开工作区" : "添加文件夹"}
         </button>
 
-        {workspace.workspace ? (
+        {workspace.workspaces.length > 0 ? (
           <>
             <label className="switch">
               <input
@@ -310,14 +320,6 @@ function App() {
               />
               只看 .md
             </label>
-            <button
-              type="button"
-              className="btn btn-ghost"
-              onClick={() => void workspace.closeWorkspace()}
-              data-testid="close-workspace"
-            >
-              关闭
-            </button>
           </>
         ) : null}
       </header>
@@ -337,61 +339,90 @@ function App() {
       ) : null}
 
       <div
-        className={`app-body${workspace.workspace ? " app-body--workspace" : ""}`}
+        className={`app-body${workspace.workspaces.length > 0 ? " app-body--workspace" : ""}`}
         ref={appBodyRef}
       >
         <aside className="sidebar" aria-label="工作区" ref={sidebarRef}>
-          {workspace.workspace ? (
+          {workspace.workspaces.length > 0 ? (
             <>
-              <div className="sidebar-head" title={workspace.workspace.root} data-testid="workspace-name">
-                {workspace.workspace.name}
-              </div>
-              {/* 新建位置：优先"当前文件所在目录"（多数时候用户就是想在旁边加一篇），否则根目录 */}
-              <div className="sidebar-actions">
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-sm"
-                  title={`新建文件（位置：${activeDirectory === "" ? "工作区根目录" : activeDirectory}）`}
-                  data-testid="new-file"
-                  onClick={() => {
-                    workspace.expandDirectory(activeDirectory);
-                    setTreeEdit({ kind: "create", parent: activeDirectory, entryKind: "file" });
-                  }}
-                >
-                  ＋ 文件
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-sm"
-                  title={`新建文件夹（位置：${activeDirectory === "" ? "工作区根目录" : activeDirectory}）`}
-                  data-testid="new-directory"
-                  onClick={() => {
-                    workspace.expandDirectory(activeDirectory);
-                    setTreeEdit({ kind: "create", parent: activeDirectory, entryKind: "directory" });
-                  }}
-                >
-                  ＋ 文件夹
-                </button>
-              </div>
               <nav className="tree-pane" aria-label="文件树">
-                <FileTree
-                  entriesFor={workspace.entriesFor}
-                  isExpanded={workspace.isExpanded}
-                  currentPath={workspace.file?.path ?? null}
-                  onToggle={(path) => void workspace.toggleDirectory(path)}
-                  onOpen={(path) => void workspace.openFile(path)}
-                  edit={treeEdit}
-                  onEditChange={setTreeEdit}
-                  onCreate={(parent, name, kind) => {
-                    setTreeEdit(null);
-                    void workspace.createEntry(parent, name, kind);
-                  }}
-                  onRename={(path, newName) => {
-                    setTreeEdit(null);
-                    void workspace.renameEntry(path, newName);
-                  }}
-                  onRemove={(path) => void workspace.removeEntry(path)}
-                />
+                {workspace.workspaces.map((info) => {
+                  const collapsed = workspace.isWorkspaceCollapsed(info.root);
+                  const fileInGroup = workspace.file?.workspaceRoot === info.root;
+                  const groupDirectory = fileInGroup && workspace.file
+                    ? dirnameOf(workspace.file.path)
+                    : "";
+                  const groupEdit = treeEdit?.workspaceRoot === info.root ? treeEdit : null;
+                  return (
+                    <section className="workspace-group" key={info.root}>
+                      <div className="workspace-group-head" title={info.root}>
+                        <button
+                          type="button"
+                          className="workspace-group-toggle"
+                          aria-expanded={!collapsed}
+                          aria-label={`${collapsed ? "展开" : "收起"} ${info.name}`}
+                          onClick={() => workspace.toggleWorkspace(info.root)}
+                          data-testid={`workspace-toggle-${info.name}`}
+                        >
+                          <span aria-hidden="true">{collapsed ? "▸" : "▾"}</span>
+                          <span className="workspace-group-name" data-testid="workspace-name">{info.name}</span>
+                        </button>
+                        <div className="workspace-group-actions">
+                          <button
+                            type="button"
+                            className="tree-action"
+                            title={`新建文件（位置：${groupDirectory || "工作区根目录"}）`}
+                            aria-label={`在 ${info.name} 中新建文件`}
+                            data-testid={workspace.workspaces.length === 1 ? "new-file" : `new-file-${info.name}`}
+                            onClick={() => {
+                              workspace.expandDirectory(groupDirectory, info.root);
+                              setTreeEdit({ kind: "create", parent: groupDirectory, entryKind: "file", workspaceRoot: info.root });
+                            }}
+                          >＋</button>
+                          <button
+                            type="button"
+                            className="tree-action"
+                            title={`新建文件夹（位置：${groupDirectory || "工作区根目录"}）`}
+                            aria-label={`在 ${info.name} 中新建文件夹`}
+                            data-testid={workspace.workspaces.length === 1 ? "new-directory" : `new-directory-${info.name}`}
+                            onClick={() => {
+                              workspace.expandDirectory(groupDirectory, info.root);
+                              setTreeEdit({ kind: "create", parent: groupDirectory, entryKind: "directory", workspaceRoot: info.root });
+                            }}
+                          >＋▰</button>
+                          <button
+                            type="button"
+                            className="tree-action tree-action-danger workspace-remove"
+                            title={`从程序中移除 ${info.name}`}
+                            aria-label={`从程序中移除 ${info.name}`}
+                            data-testid={`remove-workspace-${info.name}`}
+                            onClick={() => void workspace.closeWorkspace(info.root)}
+                          >移除</button>
+                        </div>
+                      </div>
+                      {!collapsed ? (
+                        <FileTree
+                          entriesFor={(path) => workspace.entriesFor(path, info.root)}
+                          isExpanded={(path) => workspace.isExpanded(path, info.root)}
+                          currentPath={fileInGroup ? workspace.file?.path ?? null : null}
+                          onToggle={(path) => void workspace.toggleDirectory(path, info.root)}
+                          onOpen={(path) => void workspace.openFile(path, info.root)}
+                          edit={groupEdit}
+                          onEditChange={(next) => setTreeEdit(next ? { ...next, workspaceRoot: info.root } : null)}
+                          onCreate={(parent, name, kind) => {
+                            setTreeEdit(null);
+                            void workspace.createEntry(parent, name, kind, info.root);
+                          }}
+                          onRename={(path, newName) => {
+                            setTreeEdit(null);
+                            void workspace.renameEntry(path, newName, info.root);
+                          }}
+                          onRemove={(path) => void workspace.removeEntry(path, info.root)}
+                        />
+                      ) : null}
+                    </section>
+                  );
+                })}
               </nav>
               {fileIsMarkdown && headings.length > 0 ? (
                 <>
@@ -426,7 +457,7 @@ function App() {
         </aside>
 
         {/* 侧栏宽度（R-39）：手柄是独立的一列，拖动时只改 --sidebar-w */}
-        {workspace.workspace ? (
+        {workspace.workspaces.length > 0 ? (
           <ResizeHandle
             orientation="vertical"
             containerRef={appBodyRef}

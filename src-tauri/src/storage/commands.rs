@@ -1,5 +1,6 @@
-//! Tauri command 层：把 StorageProvider 暴露给前端，并维护当前工作区与监听器状态。
+//! Tauri command 层：把 StorageProvider 暴露给前端，并维护已加载工作区与各自的监听器。
 
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
@@ -15,23 +16,43 @@ use super::text::Eol;
 /// 前端监听的变更事件名（R-12 外部改动检测）
 pub const CHANGE_EVENT: &str = "storage://change";
 
-/// 当前工作区（保存 canonicalize 过的绝对路径，作为所有路径校验的基准）
+/// 当前程序中已加载的工作区根目录。
 #[derive(Default)]
-pub struct WorkspaceState(Mutex<Option<PathBuf>>);
+pub struct WorkspaceState(Mutex<HashSet<PathBuf>>);
 
 impl WorkspaceState {
-    pub fn root(&self) -> Result<PathBuf, StorageError> {
-        self.0
-            .lock()
-            .expect("工作区状态锁中毒")
-            .clone()
-            .ok_or_else(|| StorageError::io("", "尚未打开工作区"))
+    pub fn root(&self, requested: &str) -> Result<PathBuf, StorageError> {
+        let canonical = std::fs::canonicalize(requested)
+            .map_err(|error| StorageError::io(requested, format!("工作区不可用：{error}")))?;
+        if self.0.lock().expect("工作区状态锁中毒").contains(&canonical) {
+            Ok(canonical)
+        } else {
+            Err(StorageError::io(requested, "该工作区未在程序中加载"))
+        }
+    }
+
+    fn add(&self, root: PathBuf) {
+        self.0.lock().expect("工作区状态锁中毒").insert(root);
+    }
+
+    fn remove(&self, requested: &str) -> Option<PathBuf> {
+        let mut roots = self.0.lock().expect("工作区状态锁中毒");
+        let found = roots
+            .iter()
+            .find(|root| paths::display_path(root).eq_ignore_ascii_case(requested))
+            .cloned()?;
+        roots.remove(&found);
+        Some(found)
+    }
+
+    fn roots(&self) -> Vec<PathBuf> {
+        self.0.lock().expect("工作区状态锁中毒").iter().cloned().collect()
     }
 }
 
-/// 文件监听器句柄；置空即停止监听（Drop 会注销）
+/// 每个工作区独立持有一个文件监听器。
 #[derive(Default)]
-pub struct WatcherState(Mutex<Option<RecommendedWatcher>>);
+pub struct WatcherState(Mutex<HashMap<PathBuf, RecommendedWatcher>>);
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -61,6 +82,7 @@ pub enum ChangeKind {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FileChange {
+    pub root: String,
     pub path: String,
     pub kind: ChangeKind,
 }
@@ -74,7 +96,6 @@ pub struct WriteResult {
 #[tauri::command]
 pub fn open_workspace(
     state: State<'_, WorkspaceState>,
-    watcher: State<'_, WatcherState>,
     root: String,
 ) -> Result<WorkspaceInfo, StorageError> {
     let canonical = std::fs::canonicalize(PathBuf::from(&root))
@@ -84,21 +105,32 @@ pub fn open_workspace(
         return Err(StorageError::wrong_kind(&root, "directory"));
     }
 
-    // 换工作区时先停掉旧监听，避免监听器指向旧目录
-    stop_watcher(&watcher);
-
     let name = canonical
         .file_name()
         .map(|value| value.to_string_lossy().to_string())
         .filter(|value| !value.is_empty())
         .unwrap_or_else(|| root.clone());
 
-    *state.0.lock().expect("工作区状态锁中毒") = Some(canonical.clone());
+    state.add(canonical.clone());
 
     Ok(WorkspaceInfo {
         root: paths::display_path(&canonical),
         name,
     })
+}
+
+/// 仅从程序的已加载根目录中注销，并停止其文件监听，不删除任何磁盘内容。
+#[tauri::command]
+pub fn close_workspace(
+    state: State<'_, WorkspaceState>,
+    watcher: State<'_, WatcherState>,
+    root: String,
+) -> Result<(), StorageError> {
+    let canonical = state
+        .remove(&root)
+        .ok_or_else(|| StorageError::io(&root, "该工作区未在程序中加载"))?;
+    stop_watcher(&watcher, &canonical);
+    Ok(())
 }
 
 /// 解析拖入或从第二实例传入的路径，不切换当前工作区。
@@ -107,7 +139,13 @@ pub fn inspect_external_path(
     state: State<'_, WorkspaceState>,
     path: String,
 ) -> Result<ExternalPathTarget, StorageError> {
-    let active_root = state.0.lock().expect("工作区状态锁中毒").clone();
+    let canonical = std::fs::canonicalize(&path)
+        .map_err(|error| StorageError::io(&path, format!("无法打开路径：{error}")))?;
+    let active_root = state
+        .roots()
+        .into_iter()
+        .filter(|root| canonical.starts_with(root))
+        .max_by_key(|root| root.components().count());
     resolve_external_path(Path::new(&path), active_root.as_deref())
 }
 
@@ -151,23 +189,26 @@ fn resolve_external_path(
 #[tauri::command]
 pub fn list_directory(
     state: State<'_, WorkspaceState>,
+    root: String,
     path: String,
 ) -> Result<Vec<DirEntry>, StorageError> {
-    fsops::list_directory(&state.root()?, &path)
+    fsops::list_directory(&state.root(&root)?, &path)
 }
 
 #[tauri::command]
 pub fn read_file(
     state: State<'_, WorkspaceState>,
+    root: String,
     path: String,
 ) -> Result<FileContent, StorageError> {
-    fsops::read_file(&state.root()?, &path)
+    fsops::read_file(&state.root(&root)?, &path)
 }
 
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 pub fn write_file(
     state: State<'_, WorkspaceState>,
+    root: String,
     path: String,
     text: String,
     eol: Option<String>,
@@ -187,7 +228,7 @@ pub fn write_file(
     };
 
     let mtime_ms = fsops::write_file(
-        &state.root()?,
+        &state.root(&root)?,
         &path,
         &text,
         resolved_eol,
@@ -201,52 +242,63 @@ pub fn write_file(
 #[tauri::command]
 pub fn create_file(
     state: State<'_, WorkspaceState>,
+    root: String,
     path: String,
     text: Option<String>,
 ) -> Result<(), StorageError> {
-    fsops::create_file(&state.root()?, &path, &text.unwrap_or_default())
+    fsops::create_file(&state.root(&root)?, &path, &text.unwrap_or_default())
 }
 
 #[tauri::command]
 pub fn create_directory(
     state: State<'_, WorkspaceState>,
+    root: String,
     path: String,
 ) -> Result<(), StorageError> {
-    fsops::create_directory(&state.root()?, &path)
+    fsops::create_directory(&state.root(&root)?, &path)
 }
 
 #[tauri::command]
 pub fn rename(
     state: State<'_, WorkspaceState>,
+    root: String,
     from: String,
     to: String,
 ) -> Result<(), StorageError> {
-    fsops::rename(&state.root()?, &from, &to)
+    fsops::rename(&state.root(&root)?, &from, &to)
 }
 
 #[tauri::command]
-pub fn remove(state: State<'_, WorkspaceState>, path: String) -> Result<(), StorageError> {
-    fsops::remove(&state.root()?, &path)
+pub fn remove(
+    state: State<'_, WorkspaceState>,
+    root: String,
+    path: String,
+) -> Result<(), StorageError> {
+    fsops::remove(&state.root(&root)?, &path)
 }
 
 #[tauri::command]
-pub fn exists(state: State<'_, WorkspaceState>, path: String) -> Result<bool, StorageError> {
-    fsops::exists(&state.root()?, &path)
+pub fn exists(
+    state: State<'_, WorkspaceState>,
+    root: String,
+    path: String,
+) -> Result<bool, StorageError> {
+    fsops::exists(&state.root(&root)?, &path)
 }
 
-/// 开始监听当前工作区（递归），变更通过 `storage://change` 事件推给前端。
-/// 前端只需订阅一次，再按路径前缀自行过滤具体的 watch 范围。
+/// 开始递归监听指定工作区，变更通过 `storage://change` 事件推给前端。
 #[tauri::command]
 pub fn watch_workspace(
     app: AppHandle,
     state: State<'_, WorkspaceState>,
     watcher: State<'_, WatcherState>,
+    root: String,
 ) -> Result<(), StorageError> {
-    let root = state.root()?;
+    let root = state.root(&root)?;
 
     {
         let guard = watcher.0.lock().expect("监听器锁中毒");
-        if guard.is_some() {
+        if guard.contains_key(&root) {
             return Ok(());
         }
     }
@@ -276,6 +328,7 @@ pub fn watch_workspace(
             let _ = app.emit(
                 CHANGE_EVENT,
                 FileChange {
+                    root: paths::display_path(&root_for_callback),
                     path: relative,
                     kind,
                 },
@@ -288,19 +341,28 @@ pub fn watch_workspace(
         .watch(&root, RecursiveMode::Recursive)
         .map_err(|e| StorageError::io("", format!("无法监听工作区：{e}")))?;
 
-    *watcher.0.lock().expect("监听器锁中毒") = Some(handle);
+    watcher
+        .0
+        .lock()
+        .expect("监听器锁中毒")
+        .insert(root, handle);
     Ok(())
 }
 
 #[tauri::command]
-pub fn unwatch_workspace(watcher: State<'_, WatcherState>) -> Result<(), StorageError> {
-    stop_watcher(&watcher);
+pub fn unwatch_workspace(
+    watcher: State<'_, WatcherState>,
+    root: String,
+) -> Result<(), StorageError> {
+    if let Ok(canonical) = std::fs::canonicalize(&root) {
+        stop_watcher(&watcher, &canonical);
+    }
     Ok(())
 }
 
-fn stop_watcher(watcher: &State<'_, WatcherState>) {
+fn stop_watcher(watcher: &State<'_, WatcherState>, root: &Path) {
     if let Ok(mut guard) = watcher.0.lock() {
-        *guard = None;
+        guard.remove(root);
     }
 }
 
@@ -364,6 +426,34 @@ mod external_path_tests {
         let error = resolve_external_path(&missing, None).unwrap_err();
 
         assert!(error.message.contains("无法打开路径"));
+    }
+}
+
+#[cfg(test)]
+mod workspace_state_tests {
+    use super::*;
+
+    #[test]
+    fn 多个根目录可独立注册与注销且注销不删除磁盘目录() {
+        let temporary = tempfile::tempdir().unwrap();
+        let first = temporary.path().join("first");
+        let second = temporary.path().join("second");
+        std::fs::create_dir(&first).unwrap();
+        std::fs::create_dir(&second).unwrap();
+        let first = std::fs::canonicalize(first).unwrap();
+        let second = std::fs::canonicalize(second).unwrap();
+        let state = WorkspaceState::default();
+
+        state.add(first.clone());
+        state.add(second.clone());
+        assert_eq!(state.root(&paths::display_path(&first)).unwrap(), first);
+        assert_eq!(state.root(&paths::display_path(&second)).unwrap(), second);
+
+        let removed = state.remove(&paths::display_path(&first)).unwrap();
+        assert_eq!(removed, first);
+        assert!(removed.is_dir());
+        assert!(state.root(&paths::display_path(&removed)).is_err());
+        assert!(state.root(&paths::display_path(&second)).is_ok());
     }
 }
 

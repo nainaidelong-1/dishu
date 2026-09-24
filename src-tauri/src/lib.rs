@@ -69,6 +69,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             open_paths::take_pending_open_paths,
             storage::commands::open_workspace,
+            storage::commands::close_workspace,
             storage::commands::inspect_external_path,
             storage::commands::list_directory,
             storage::commands::read_file,

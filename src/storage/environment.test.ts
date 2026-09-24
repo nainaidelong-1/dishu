@@ -55,8 +55,8 @@ describe("浏览器形态的环境装配", () => {
     expect(advanced.map((entry) => entry.name)).toEqual(["tips.md"]);
   });
 
-  it("pickDirectory 直接返回示例根，便于自动化测试", async () => {
-    await expect(createEnvironment().pickDirectory()).resolves.toBe(SAMPLE_WORKSPACE_ROOT);
+  it("pickDirectories 返回示例根列表，便于自动化测试", async () => {
+    await expect(createEnvironment().pickDirectories()).resolves.toEqual([SAMPLE_WORKSPACE_ROOT]);
   });
 
   it("浏览器形态拒绝打开本机绝对路径", async () => {
