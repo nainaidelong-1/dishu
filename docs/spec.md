@@ -1044,7 +1044,7 @@ R-36 只让分屏比例可拖，侧栏宽度与大纲高度仍是写死的（`--
 | R-31 操作反馈 | 状态栏消息 + 错误提示条（可关闭）+ 预览里链接处理的即时反馈 | **部分**：尚无成功/失败的统一 toast |
 | R-32 错误兜底 | 后端 6 类错误 + 适配器还原 + 可读 message；`read_file` 大文件上限 | **部分**：错误已能呈现，但编码异常、文件被外部删除等场景的引导未做 |
 | R-33 拖拽打开 | `getCurrentWebview().onDragDropEvent()` + Rust 路径类型解析；文件打开于现有工作区或其父目录，文件夹作为工作区 | **已就绪**；拖放路由、文件打开、文件夹打开与脏状态保护有单测 |
-| R-34 单实例 | `tauri-plugin-single-instance` + 原生待处理路径队列；新实例聚焦主窗口并转交路径 | **已就绪**；argv 解析、路径顺序、队列清空与启动通知有单测 |
+| R-34 单实例 | `tauri-plugin-single-instance` + 原生待处理路径队列；Windows 在初始化 WebView 前限时转发重复启动，新实例聚焦主窗口并转交路径 | **已就绪**；argv 解析、路径顺序、队列清空、启动通知及转发协议有单测；发布版需按 6.y 做桌面启动检查 |
 | R-35 窗口状态 | `tauri-plugin-window-state` 自动恢复并在退出时保存 `SIZE | POSITION` | **已就绪**；Rust 配置测试确认只保存尺寸与位置 |
 | R-36 分栏比例可调 | `components/SplitHandle.tsx`：拖拽 / 双击复位 / 方向键、最小侧宽 240px、比例持久化（`settings.splitRatio`） | **已就绪** |
 | R-37 数学公式 | `markdown/render.ts`：`remark-math` + `rehype-katex`（trust:false）+ MathML 白名单 + **style 收窄插件**；`katex` 的 CSS/字体本地打包 | **已就绪**（已知代价：`$…$` 行内公式会把「价格 $5 与 $10」当成公式，需 `\$` 转义；与 Typora 行为一致） |
@@ -1129,6 +1129,16 @@ Rust 测试覆盖的重点（挑选说明，非全量）：
 
 **没有验证的**：本项目自己的 12 个 storage command（含 `open_workspace` 的成功路径）、
 任何真实文件读写。原因与补法见 7.1。
+
+### 6.y 发布版启动检查
+
+每次改动 Windows 启动或打包逻辑后，按以下顺序在交互式桌面验证根目录的 `mdreader.exe`：
+
+1. 正常关闭现有 mdreader 窗口，确认任务管理器里没有残留的 `mdreader.exe`；若存在无窗口进程，先记录其 PID 和启动时间，再结束该卡住进程。
+2. 执行 `npm run build:exe`，确认打包脚本的内嵌前端检查和根目录 exe 的 SHA-256 对比通过。
+3. 从资源管理器双击根目录 exe，确认窗口持续显示、页面内容可见，且有 WebView2 进程；命令行沙箱内的 `Start-Process` 不能代替这一检查。
+4. 保持第一个窗口打开，再双击根目录 exe 三次。已有窗口应被唤起；每次等待几秒后，`mdreader.exe` 都应只有一个进程，不出现无窗口残留进程。
+5. 运行 `npm run verify` 和 `npm run test:e2e -- --workers=2`；浏览器测试与 Rust 测试顺序运行，避免本机并发过高造成超时。
 
 ---
 
