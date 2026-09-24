@@ -28,6 +28,7 @@ import {
   type ExternalPathTarget,
   type RelPath,
   type StorageProvider,
+  type TextEncoding,
   type Unwatch,
   type WorkspaceInfo,
 } from "../storage/types";
@@ -42,6 +43,8 @@ export interface OpenFileState {
   text: string;
   /** 上次读取或保存时的内容，用来判断脏状态 */
   baselineText: string;
+  /** 上次读取或保存时的编码；仅切换编码也属于未保存改动 */
+  baselineEncoding: string;
   /** 上次读取或保存时磁盘上的修改时间，保存时用于冲突检测（R-12） */
   mtimeMs: number;
   eol: Eol;
@@ -85,6 +88,7 @@ export interface WorkspaceController {
   /** 删除到回收站（R-06）；返回是否执行了删除 */
   removeEntry(path: RelPath): Promise<boolean>;
   setText(text: string): void;
+  setEncoding(encoding: TextEncoding): void;
   save(): Promise<void>;
   /** 冲突时：放弃本地改动，加载磁盘版本 */
   reloadFromDisk(): Promise<void>;
@@ -154,7 +158,10 @@ export function useWorkspace(
 
   const guardDiscard = useCallback(async (): Promise<boolean> => {
     const current = fileRef.current;
-    if (current === null || current.text === current.baselineText) return true;
+    if (
+      current === null ||
+      (current.text === current.baselineText && current.encoding === current.baselineEncoding)
+    ) return true;
     return confirmDiscardRef.current();
   }, []);
 
@@ -192,8 +199,9 @@ export function useWorkspace(
         //   1. 磁盘 == 基线：本来就没变；
         //   2. 磁盘 == 编辑器里的当前内容：这是我们自己刚写下去的那份
         //      （保存的写入本身就会触发监听器，不能自己被自己吓一跳）。
-        const sameAsBaseline = disk.text === current.baselineText;
-        const sameAsBuffer = disk.text === current.text;
+        const sameAsBaseline =
+          disk.text === current.baselineText && disk.encoding === current.baselineEncoding;
+        const sameAsBuffer = disk.text === current.text && disk.encoding === current.encoding;
         setExternallyChanged(!(sameAsBaseline || sameAsBuffer));
       } catch {
         // 读不到（多半是被删了）也按外部改动处理，让用户看到提示
@@ -325,6 +333,7 @@ export function useWorkspace(
             path: content.path,
             text: content.text,
             baselineText: content.text,
+            baselineEncoding: content.encoding,
             mtimeMs: content.mtimeMs,
             eol: content.eol,
             encoding: content.encoding,
@@ -384,7 +393,7 @@ export function useWorkspace(
       if (
         current !== null &&
         current.path !== path &&
-        current.text !== current.baselineText &&
+        (current.text !== current.baselineText || current.encoding !== current.baselineEncoding) &&
         !(await confirmDiscardRef.current())
       ) {
         setStatus("已保留未保存的改动");
@@ -397,6 +406,7 @@ export function useWorkspace(
           path: content.path,
           text: content.text,
           baselineText: content.text,
+          baselineEncoding: content.encoding,
           mtimeMs: content.mtimeMs,
           eol: content.eol,
           encoding: content.encoding,
@@ -580,6 +590,10 @@ export function useWorkspace(
     setFile((prev) => (prev ? { ...prev, text } : prev));
   }, []);
 
+  const setEncoding = useCallback((encoding: TextEncoding): void => {
+    setFile((prev) => (prev ? { ...prev, encoding } : prev));
+  }, []);
+
   /**
    * 解析并打开预览里的工作区内相对链接（R-19）。
    * 相对基准是**当前文件所在目录**；`#锚点` 部分剥离（跨文件锚点定位未做）。
@@ -641,21 +655,26 @@ export function useWorkspace(
   );
 
   /** 保存成功后就地更新基线，避免把"自己写的"误判成外部改动 */
-  const applySaved = useCallback((path: RelPath, text: string, mtimeMs: number): void => {
-    // **同步更新 ref**，这一步不能少：文件监听器的回调是异步的，可能早于 React 重渲染，
-    // 那时 `fileRef.current` 里还是保存前的旧基线，`evaluateExternalChange` 就会把
-    // 我们自己刚写下去的磁盘内容判成"外部改动"——真实文件系统上必现（内存替身里偶尔才撞上）。
-    const current = fileRef.current;
-    if (current !== null && current.path === path) {
-      fileRef.current = { ...current, baselineText: text, mtimeMs };
-    }
-    setFile((prev) =>
-      prev && prev.path === path ? { ...prev, baselineText: text, mtimeMs } : prev,
-    );
-    setExternallyChanged(false);
-    setStatus(`已保存 ${path}`);
-    setError(null);
-  }, []);
+  const applySaved = useCallback(
+    (path: RelPath, text: string, encoding: string, mtimeMs: number): void => {
+      // **同步更新 ref**，这一步不能少：文件监听器的回调是异步的，可能早于 React 重渲染，
+      // 那时 `fileRef.current` 里还是保存前的旧基线，`evaluateExternalChange` 就会把
+      // 我们自己刚写下去的磁盘内容判成"外部改动"——真实文件系统上必现（内存替身里偶尔才撞上）。
+      const current = fileRef.current;
+      if (current !== null && current.path === path) {
+        fileRef.current = { ...current, baselineText: text, baselineEncoding: encoding, mtimeMs };
+      }
+      setFile((prev) =>
+        prev && prev.path === path
+          ? { ...prev, baselineText: text, baselineEncoding: encoding, mtimeMs }
+          : prev,
+      );
+      setExternallyChanged(false);
+      setStatus(`已保存 ${path}`);
+      setError(null);
+    },
+    [],
+  );
 
   const save = useCallback(async (): Promise<void> => {
     const current = fileRef.current;
@@ -668,7 +687,7 @@ export function useWorkspace(
         encoding: current.encoding,
         expectedMtimeMs: current.mtimeMs,
       });
-      applySaved(current.path, current.text, mtimeMs);
+      applySaved(current.path, current.text, current.encoding, mtimeMs);
     } catch (caught) {
       if (caught instanceof ConflictError) {
         setExternallyChanged(true);
@@ -692,7 +711,7 @@ export function useWorkspace(
         eol: current.eol,
         encoding: current.encoding,
       });
-      applySaved(current.path, current.text, mtimeMs);
+      applySaved(current.path, current.text, current.encoding, mtimeMs);
     } catch (caught) {
       setError(messageOf(caught));
     } finally {
@@ -710,6 +729,7 @@ export function useWorkspace(
         path: content.path,
         text: content.text,
         baselineText: content.text,
+        baselineEncoding: content.encoding,
         mtimeMs: content.mtimeMs,
         eol: content.eol,
         encoding: content.encoding,
@@ -743,7 +763,9 @@ export function useWorkspace(
     environmentKind: environment.kind,
     workspace,
     file,
-    isDirty: file !== null && file.text !== file.baselineText,
+    isDirty:
+      file !== null &&
+      (file.text !== file.baselineText || file.encoding !== file.baselineEncoding),
     externallyChanged,
     error,
     status,
@@ -762,6 +784,7 @@ export function useWorkspace(
     renameEntry,
     removeEntry,
     setText,
+    setEncoding,
     save,
     reloadFromDisk,
     overwrite,

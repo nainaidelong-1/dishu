@@ -450,6 +450,7 @@ function App() {
           mode={mode}
           onModeChange={setMode}
           onChange={workspace.setText}
+          onEncodingChange={workspace.setEncoding}
           onSave={() => void workspace.save()}
           onReload={() => void workspace.reloadFromDisk()}
           onOverwrite={() => void workspace.overwrite()}

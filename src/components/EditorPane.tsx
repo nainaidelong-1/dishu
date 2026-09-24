@@ -18,6 +18,7 @@ import { SourceEditor, type SourceEditorHandle } from "./SourceEditor";
 import { EditorToolbar } from "./EditorToolbar";
 import { headingLevelOfLine, type EditorCommand } from "../editor/commands";
 import { SplitHandle, splitColumns } from "./SplitHandle";
+import { TEXT_ENCODING_OPTIONS, type TextEncoding } from "../storage/types";
 
 export type ViewMode = "source" | "split" | "preview";
 
@@ -39,6 +40,7 @@ export interface EditorPaneProps {
   mode: ViewMode;
   onModeChange(mode: ViewMode): void;
   onChange(text: string): void;
+  onEncodingChange(encoding: TextEncoding): void;
   onSave(): void;
   onReload(): void;
   onOverwrite(): void;
@@ -66,6 +68,7 @@ export function EditorPane({
   mode,
   onModeChange,
   onChange,
+  onEncodingChange,
   onSave,
   onReload,
   onOverwrite,
@@ -116,7 +119,7 @@ export function EditorPane({
     );
   }
 
-  const notUtf8 = file.encoding.toLowerCase() !== "utf-8";
+  const notUtf8 = !["utf-8", "utf-8-bom"].includes(file.encoding.toLowerCase());
   const markdown = isMarkdownPath(file.path);
 
   return (
@@ -135,8 +138,21 @@ export function EditorPane({
           <span className="chip" data-testid="eol-chip">
             行尾 {file.eol === "crlf" ? "CRLF" : "LF"}
           </span>
-          <span className={`chip${notUtf8 ? " chip-warn" : ""}`} data-testid="encoding-chip">
-            {file.encoding}
+          <span className={`chip encoding-chip${notUtf8 ? " chip-warn" : ""}`}>
+            <select
+              className="encoding-select"
+              aria-label="文件编码"
+              data-testid="encoding-chip"
+              value={file.encoding}
+              disabled={busy}
+              onChange={(event) => onEncodingChange(event.target.value as TextEncoding)}
+            >
+              {TEXT_ENCODING_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
           </span>
         </span>
 

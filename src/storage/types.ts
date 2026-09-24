@@ -16,6 +16,17 @@ export type RelPath = string;
 /** 行尾风格 */
 export type Eol = "lf" | "crlf";
 
+/** 可在当前文档中选择的目标编码（R-14）。 */
+export const TEXT_ENCODING_OPTIONS = [
+  { value: "utf-8", label: "UTF-8" },
+  { value: "utf-8-bom", label: "UTF-8 BOM" },
+  { value: "utf-16le", label: "UTF-16 LE" },
+  { value: "utf-16be", label: "UTF-16 BE" },
+  { value: "gbk", label: "GBK" },
+] as const;
+
+export type TextEncoding = (typeof TEXT_ENCODING_OPTIONS)[number]["value"];
+
 export interface DirEntry {
   name: string;
   /** 相对工作区根的路径 */

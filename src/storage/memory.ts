@@ -200,7 +200,7 @@ export class MemoryStorageProvider implements StorageProvider {
     this.files.set(target, {
       text: toLf(text),
       eol,
-      encoding: "utf-8",
+      encoding: options.encoding ?? existing?.encoding ?? "utf-8",
       mtimeMs,
     });
 

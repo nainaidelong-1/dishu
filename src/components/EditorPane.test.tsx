@@ -22,6 +22,7 @@ function file(path: string, text = "# 标题\n\n正文\n"): OpenFileState {
     path,
     text,
     baselineText: text,
+    baselineEncoding: "utf-8",
     encoding: "utf-8",
     eol: "lf",
     mtimeMs: 1,
@@ -46,6 +47,7 @@ function renderPane(
 ) {
   const handlers = {
     onChange: vi.fn(),
+    onEncodingChange: vi.fn(),
     onSave: vi.fn(),
     onReload: vi.fn(),
     onOverwrite: vi.fn(),
@@ -198,7 +200,15 @@ describe("EditorPane · 既有行为不能被视觉改动破坏", () => {
     const nonUtf8: OpenFileState = { ...file("gbk.md"), encoding: "gbk" };
     renderPane({ file: nonUtf8 });
     expect(screen.getByTestId("encoding-warning")).toBeInTheDocument();
-    expect(screen.getByTestId("encoding-chip")).toHaveTextContent("gbk");
+    expect(screen.getByTestId("encoding-chip")).toHaveValue("gbk");
+  });
+
+  it("编码选择器可以选择目标保存编码", () => {
+    const { handlers } = renderPane();
+    fireEvent.change(screen.getByTestId("encoding-chip"), { target: { value: "utf-16le" } });
+
+    expect(handlers.onEncodingChange).toHaveBeenCalledWith("utf-16le");
+    expect(screen.getByTestId("encoding-chip")).toHaveValue("utf-8");
   });
 
   it("冲突时给出两种处理入口", () => {

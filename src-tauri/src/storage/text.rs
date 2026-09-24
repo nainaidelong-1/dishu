@@ -52,8 +52,17 @@ pub fn apply_eol(text: &str, eol: Eol) -> String {
 
 /// 探测编码并解码。优先 BOM，其次尝试 UTF-8，最后按 GBK 兜底（中文环境常见）。
 pub fn decode(bytes: &[u8]) -> Decoded {
-    let (cow, encoding) = if let Some((bom_encoding, _)) = Encoding::for_bom(bytes) {
-        let (cow, _, _) = bom_encoding.decode(bytes);
+    if bytes.starts_with(b"\xEF\xBB\xBF") {
+        let (cow, _, _) = UTF_8.decode(&bytes[3..]);
+        return Decoded {
+            text: to_lf(&cow),
+            eol: detect_eol(&cow),
+            encoding: "utf-8-bom".to_string(),
+        };
+    }
+
+    let (cow, encoding) = if let Some((bom_encoding, bom_length)) = Encoding::for_bom(bytes) {
+        let (cow, _, _) = bom_encoding.decode(&bytes[bom_length..]);
         (cow, bom_encoding)
     } else if let Ok(text) = std::str::from_utf8(bytes) {
         return Decoded {
@@ -76,6 +85,35 @@ pub fn decode(bytes: &[u8]) -> Decoded {
 /// 按指定编码与行尾风格编码为字节
 pub fn encode(text: &str, eol: Eol, encoding: &str) -> Result<Vec<u8>, StorageError> {
     let eol_text = apply_eol(text, eol);
+    if encoding.eq_ignore_ascii_case("utf-16le") || encoding.eq_ignore_ascii_case("utf-16be") {
+        let little_endian = encoding.eq_ignore_ascii_case("utf-16le");
+        let mut bytes = if little_endian {
+            vec![0xFF, 0xFE]
+        } else {
+            vec![0xFE, 0xFF]
+        };
+        for unit in eol_text.encode_utf16() {
+            let encoded = if little_endian {
+                unit.to_le_bytes()
+            } else {
+                unit.to_be_bytes()
+            };
+            bytes.extend_from_slice(&encoded);
+        }
+        return Ok(bytes);
+    }
+
+    if encoding.eq_ignore_ascii_case("utf-8-bom") {
+        let (encoded, _, had_errors) = UTF_8.encode(&eol_text);
+        if had_errors {
+            return Err(StorageError::io("", "文本无法编码为 UTF-8"));
+        }
+        let mut bytes = Vec::with_capacity(encoded.len() + 3);
+        bytes.extend_from_slice(b"\xEF\xBB\xBF");
+        bytes.extend_from_slice(&encoded);
+        return Ok(bytes);
+    }
+
     let encoder = Encoding::for_label(encoding.as_bytes()).unwrap_or(UTF_8);
     let (bytes, _, had_errors) = encoder.encode(&eol_text);
 
@@ -133,7 +171,16 @@ mod tests {
         bytes.extend_from_slice("标题".as_bytes());
         let decoded = decode(&bytes);
         assert_eq!(decoded.text, "标题");
-        assert_eq!(decoded.encoding, "utf-8");
+        assert_eq!(decoded.encoding, "utf-8-bom");
+    }
+
+    #[test]
+    fn utf8_bom_编码在写入后仍被识别并保留() {
+        let bytes = encode("中文\na", Eol::Lf, "utf-8-bom").unwrap();
+        assert!(bytes.starts_with(b"\xEF\xBB\xBF"));
+        let decoded = decode(&bytes);
+        assert_eq!(decoded.text, "中文\na");
+        assert_eq!(decoded.encoding, "utf-8-bom");
     }
 
     #[test]
@@ -158,6 +205,24 @@ mod tests {
         let decoded = decode(&with_bom);
         assert_eq!(decoded.text, "hi");
         assert_eq!(decoded.encoding, "utf-16le");
+    }
+
+    #[test]
+    fn utf16le_编码与解码往返保留编码() {
+        let bytes = encode("hi", Eol::Lf, "utf-16le").unwrap();
+        assert!(bytes.starts_with(b"\xFF\xFE"));
+        let decoded = decode(&bytes);
+        assert_eq!(decoded.text, "hi");
+        assert_eq!(decoded.encoding, "utf-16le");
+    }
+
+    #[test]
+    fn utf16be_编码与解码往返保留编码() {
+        let bytes = encode("hi", Eol::Lf, "utf-16be").unwrap();
+        assert!(bytes.starts_with(b"\xFE\xFF"));
+        let decoded = decode(&bytes);
+        assert_eq!(decoded.text, "hi");
+        assert_eq!(decoded.encoding, "utf-16be");
     }
 
     #[test]

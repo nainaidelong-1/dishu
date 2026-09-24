@@ -681,6 +681,22 @@ body {
   background: var(--warn-bg);
 }
 
+.encoding-chip {
+  padding: 0 4px 0 var(--space-2);
+}
+
+.encoding-select {
+  height: 20px;
+  max-width: 112px;
+  padding: 0 2px;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+
 /* 分段控件：三个互斥选项共用一个底槽，视觉上是一个开关而不是三个按钮 */
 .segmented {
   display: inline-flex;

@@ -187,6 +187,24 @@ describe("打开桌面传入路径（R-33）", () => {
 });
 
 describe("编辑与保存（主链路）", () => {
+  it("只切换编码也会标记未保存，并在保存后写入目标编码", async () => {
+    const { result, provider } = await setup();
+
+    await act(async () => {
+      await result.current.openFile("README.md");
+    });
+    act(() => result.current.setEncoding("utf-16le"));
+
+    expect(result.current.isDirty).toBe(true);
+
+    await act(async () => {
+      await result.current.save();
+    });
+
+    expect(result.current.isDirty).toBe(false);
+    await expect(provider.readFile("README.md")).resolves.toMatchObject({ encoding: "utf-16le" });
+  });
+
   it("打开文件、编辑标记为脏、保存写回磁盘并清除脏状态", async () => {
     const { result, provider } = await setup();
 

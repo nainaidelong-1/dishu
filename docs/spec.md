@@ -1024,7 +1024,7 @@ R-36 只让分屏比例可拖，侧栏宽度与大纲高度仍是写死的（`--
 | R-11 脏标记与离开保护 | `isDirty` + **换文件 / 关工作区 / 关窗口三处确认**（`confirmDiscard` + `useCloseGuard`） | **已就绪** |
 | R-12 外部改动冲突检测 | `fsops` 的 `expected_mtime_ms` + `notify` 监听 + 冲突提示条（加载磁盘版本 / 以我为准） | **已就绪** |
 | R-13 视图模式 | `EditorPane` 的分段控件：源码 / 分屏 / 预览三态；非 Markdown 自动锁到源码；受控于 App | **已就绪**（快捷键切换未做，属 R-25） |
-| R-14 编码与换行 | `text.rs`（BOM/UTF-8/UTF-16/GBK、行尾保持）+ 编辑区编码与行尾标记、非 UTF-8 提示 | **已就绪** |
+| R-14 编码与换行 | `text.rs`（BOM/UTF-8/UTF-16/GBK、行尾保持）+ 可切换 UTF-8/UTF-8 BOM/UTF-16 LE/BE/GBK 的编码标记、未保存状态与非 UTF-8 提示 | **已就绪** |
 | R-16 代码块高亮 | `markdown/render.ts` 的 `rehype-highlight`（lowlight 本地打包，无 CDN）+ `App.css` 自备亮/暗配色 | **部分**：高亮与语言类名已就绪；**语言标签与一键复制未做** |
 | R-17 表格与宽内容 | `rehypeWrapTables` 插入滚动容器 + `th { position: sticky }`；`pre { overflow-x: auto }` | **已就绪** |
 | R-18 图片渲染 | `assets.rs` 自定义协议 `mdasset://`（按工作区相对路径取图、边界校验、只放行图片扩展名）+ 渲染期 URL 重写 + 点击放大层 + 失败占位 | **已就绪**（SVG 以 `<img>` 加载，脚本不执行） |
