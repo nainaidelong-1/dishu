@@ -12,6 +12,8 @@ use std::path::Path;
 use open_paths::{paths_from_argv, PendingOpenPaths, PATHS_AVAILABLE_EVENT};
 use storage::{WatcherState, WorkspaceState};
 use tauri::{Emitter, Manager};
+#[cfg(desktop)]
+use tauri_plugin_window_state::StateFlags;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -21,7 +23,7 @@ pub fn run() {
     #[cfg(desktop)]
     let builder = {
         let callback_queue = pending_paths.clone();
-        builder.plugin(tauri_plugin_single_instance::init(move |app, argv, cwd| {
+        let builder = builder.plugin(tauri_plugin_single_instance::init(move |app, argv, cwd| {
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.unminimize();
                 let _ = window.show();
@@ -33,7 +35,12 @@ pub fn run() {
                 callback_queue.enqueue(paths);
                 let _ = app.emit(PATHS_AVAILABLE_EVENT, ());
             }
-        }))
+        }));
+        builder.plugin(
+            tauri_plugin_window_state::Builder::default()
+                .with_state_flags(window_state_flags())
+                .build(),
+        )
     };
 
     #[cfg(not(desktop))]
@@ -76,4 +83,24 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
+}
+
+#[cfg(desktop)]
+fn window_state_flags() -> StateFlags {
+    StateFlags::SIZE | StateFlags::POSITION
+}
+
+#[cfg(all(test, desktop))]
+mod window_state_tests {
+    use super::*;
+
+    #[test]
+    fn 窗口状态仅持久化尺寸与位置() {
+        let flags = window_state_flags();
+
+        assert!(flags.contains(StateFlags::SIZE));
+        assert!(flags.contains(StateFlags::POSITION));
+        assert!(!flags.contains(StateFlags::MAXIMIZED));
+        assert!(!flags.contains(StateFlags::FULLSCREEN));
+    }
 }

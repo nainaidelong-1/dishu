@@ -1043,7 +1043,7 @@ R-36 只让分屏比例可拖，侧栏宽度与大纲高度仍是写死的（`--
 | R-32 错误兜底 | 后端 6 类错误 + 适配器还原 + 可读 message；`read_file` 大文件上限 | **部分**：错误已能呈现，但编码异常、文件被外部删除等场景的引导未做 |
 | R-33 拖拽打开 | `getCurrentWebview().onDragDropEvent()` + Rust 路径类型解析；文件打开于现有工作区或其父目录，文件夹作为工作区 | **已就绪**；拖放路由、文件打开、文件夹打开与脏状态保护有单测 |
 | R-34 单实例 | `tauri-plugin-single-instance` + 原生待处理路径队列；新实例聚焦主窗口并转交路径 | **已就绪**；argv 解析、路径顺序、队列清空与启动通知有单测 |
-| R-35 窗口状态 | — | 未开始 |
+| R-35 窗口状态 | `tauri-plugin-window-state` 自动恢复并在退出时保存 `SIZE | POSITION` | **已就绪**；Rust 配置测试确认只保存尺寸与位置 |
 | R-36 分栏比例可调 | `components/SplitHandle.tsx`：拖拽 / 双击复位 / 方向键、最小侧宽 240px、比例持久化（`settings.splitRatio`） | **已就绪** |
 | R-37 数学公式 | `markdown/render.ts`：`remark-math` + `rehype-katex`（trust:false）+ MathML 白名单 + **style 收窄插件**；`katex` 的 CSS/字体本地打包 | **已就绪**（已知代价：`$…$` 行内公式会把「价格 $5 与 $10」当成公式，需 `\$` 转义；与 Typora 行为一致） |
 | R-38 插入模块与标题格式 | `editor/commands.ts`（纯函数命令层）+ `components/EditorToolbar.tsx`；标题 Ctrl+1…6/Ctrl+0，插入类 Ctrl+Alt+字母；粗体/斜体/链接为工具栏按钮 | **已就绪**（快捷键取舍见 D31） |
