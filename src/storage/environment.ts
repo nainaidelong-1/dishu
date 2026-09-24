@@ -13,7 +13,8 @@
  */
 
 import { MemoryStorageProvider } from "./memory";
-import { createTauriStorageProvider } from "./tauri";
+import { createTauriStorageProvider, inspectExternalPath } from "./tauri";
+import type { ExternalPathTarget } from "./types";
 import type { StorageProvider } from "./types";
 
 export type EnvironmentKind = "tauri" | "browser";
@@ -24,6 +25,8 @@ export interface WorkspaceEnvironment {
   createProvider(): StorageProvider;
   /** 让用户挑一个目录；返回 null 表示用户取消 */
   pickDirectory(): Promise<string | null>;
+  /** 解析拖入的绝对路径；目录成为工作区，文件打开于其所在工作区。 */
+  resolveExternalPath(path: string): Promise<ExternalPathTarget>;
 }
 
 /** 浏览器形态下的虚拟工作区根路径 */
@@ -111,6 +114,7 @@ export function createEnvironment(): WorkspaceEnvironment {
         const selected = await open({ directory: true, multiple: false });
         return typeof selected === "string" ? selected : null;
       },
+      resolveExternalPath: inspectExternalPath,
     };
   }
 
@@ -119,6 +123,9 @@ export function createEnvironment(): WorkspaceEnvironment {
     createProvider: () => new MemoryStorageProvider(SAMPLE_WORKSPACE, SAMPLE_ASSETS),
     async pickDirectory() {
       return SAMPLE_WORKSPACE_ROOT;
+    },
+    async resolveExternalPath() {
+      throw new Error("拖入本地路径仅在桌面版可用");
     },
   };
 }

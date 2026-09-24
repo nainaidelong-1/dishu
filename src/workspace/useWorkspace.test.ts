@@ -22,6 +22,7 @@ function createTestEnvironment(initial: Record<string, string>) {
     kind: "browser",
     createProvider: () => provider,
     pickDirectory: async () => TEST_ROOT,
+    resolveExternalPath: async () => ({ root: TEST_ROOT, filePath: null }),
   };
   return { provider, environment };
 }
@@ -101,6 +102,7 @@ describe("打开工作区与文件树", () => {
       kind: "tauri",
       createProvider: () => provider,
       pickDirectory: async () => null,
+      resolveExternalPath: async () => ({ root: TEST_ROOT, filePath: null }),
     };
     const { result } = renderHook(() => useWorkspace(environment));
 
@@ -127,6 +129,60 @@ describe("打开工作区与文件树", () => {
     expect(result.current.workspace).toBeNull();
     expect(result.current.file).toBeNull();
     expect(result.current.isDirty).toBe(false);
+  });
+});
+
+describe("打开桌面传入路径（R-33）", () => {
+  it("拖入当前工作区中的文件时直接打开该文件", async () => {
+    const { environment, ...view } = await setup();
+    environment.resolveExternalPath = async () => ({
+      root: TEST_ROOT,
+      filePath: "docs/guide.md",
+    });
+
+    await act(async () => {
+      await view.result.current.openExternalPath("C:\\docs\\guide.md");
+    });
+
+    expect(view.result.current.file?.path).toBe("docs/guide.md");
+    expect(view.result.current.file?.text).toContain("使用说明");
+    expect(view.result.current.error).toBeNull();
+  });
+
+  it("拖入文件夹时将它作为工作区打开并清除当前文件", async () => {
+    const { environment, result } = await setup();
+    await act(async () => {
+      await result.current.openFile("README.md");
+    });
+    environment.resolveExternalPath = async () => ({ root: "memory://other", filePath: null });
+
+    await act(async () => {
+      await result.current.openExternalPath("C:\\docs");
+    });
+
+    expect(result.current.workspace?.root).toBe("memory://other");
+    expect(result.current.file).toBeNull();
+    expect(result.current.status).toContain("已打开");
+  });
+
+  it("用户拒绝丢弃改动时不切换工作区或文件", async () => {
+    const confirmDiscard = vi.fn(async () => false);
+    const { environment, result, provider } = await setup(SAMPLE_WORKSPACE, { confirmDiscard });
+    await makeDirty({ result });
+    const openWorkspace = vi.spyOn(provider, "openWorkspace");
+    environment.resolveExternalPath = async () => ({
+      root: "memory://other",
+      filePath: "README.md",
+    });
+
+    await act(async () => {
+      await result.current.openExternalPath("C:\\other\\README.md");
+    });
+
+    expect(confirmDiscard).toHaveBeenCalledOnce();
+    expect(openWorkspace).not.toHaveBeenCalled();
+    expect(result.current.workspace?.root).toBe(TEST_ROOT);
+    expect(result.current.file?.text).toBe("# 改过的内容\n");
   });
 });
 

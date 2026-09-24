@@ -41,6 +41,15 @@ pub struct WorkspaceInfo {
     pub name: String,
 }
 
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExternalPathTarget {
+    /// 作为工作区打开的 canonical 绝对路径
+    pub root: String,
+    /// 文件相对工作区根的路径；目录目标为 None
+    pub file_path: Option<String>,
+}
+
 #[derive(Debug, Clone, Copy, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ChangeKind {
@@ -89,6 +98,53 @@ pub fn open_workspace(
     Ok(WorkspaceInfo {
         root: paths::display_path(&canonical),
         name,
+    })
+}
+
+/// 解析拖入或从第二实例传入的路径，不切换当前工作区。
+#[tauri::command]
+pub fn inspect_external_path(
+    state: State<'_, WorkspaceState>,
+    path: String,
+) -> Result<ExternalPathTarget, StorageError> {
+    let active_root = state.0.lock().expect("工作区状态锁中毒").clone();
+    resolve_external_path(Path::new(&path), active_root.as_deref())
+}
+
+fn resolve_external_path(
+    path: &Path,
+    active_root: Option<&Path>,
+) -> Result<ExternalPathTarget, StorageError> {
+    let canonical = std::fs::canonicalize(path).map_err(|error| {
+        StorageError::io(path.display().to_string(), format!("无法打开路径：{error}"))
+    })?;
+    let metadata = std::fs::metadata(&canonical)
+        .map_err(|error| StorageError::io(path.display().to_string(), error))?;
+
+    if metadata.is_dir() {
+        return Ok(ExternalPathTarget {
+            root: paths::display_path(&canonical),
+            file_path: None,
+        });
+    }
+
+    if !metadata.is_file() {
+        return Err(StorageError::wrong_kind(
+            path.display().to_string(),
+            "文件或目录",
+        ));
+    }
+
+    let root = active_root
+        .filter(|root| canonical.starts_with(root))
+        .map(Path::to_path_buf)
+        .or_else(|| canonical.parent().map(Path::to_path_buf))
+        .ok_or_else(|| StorageError::wrong_kind(path.display().to_string(), "文件或目录"))?;
+
+    let file_path = paths::to_rel(&root, &canonical)?;
+    Ok(ExternalPathTarget {
+        root: paths::display_path(&root),
+        file_path: Some(file_path),
     })
 }
 
@@ -152,7 +208,10 @@ pub fn create_file(
 }
 
 #[tauri::command]
-pub fn create_directory(state: State<'_, WorkspaceState>, path: String) -> Result<(), StorageError> {
+pub fn create_directory(
+    state: State<'_, WorkspaceState>,
+    path: String,
+) -> Result<(), StorageError> {
     fsops::create_directory(&state.root()?, &path)
 }
 
@@ -214,7 +273,13 @@ pub fn watch_workspace(
             if relative.is_empty() {
                 continue;
             }
-            let _ = app.emit(CHANGE_EVENT, FileChange { path: relative, kind });
+            let _ = app.emit(
+                CHANGE_EVENT,
+                FileChange {
+                    path: relative,
+                    kind,
+                },
+            );
         }
     })
     .map_err(|e| StorageError::io("", format!("无法创建文件监听器：{e}")))?;
@@ -236,6 +301,69 @@ pub fn unwatch_workspace(watcher: State<'_, WatcherState>) -> Result<(), Storage
 fn stop_watcher(watcher: &State<'_, WatcherState>) {
     if let Ok(mut guard) = watcher.0.lock() {
         *guard = None;
+    }
+}
+
+#[cfg(test)]
+mod external_path_tests {
+    use super::*;
+
+    #[test]
+    fn 目录解析为工作区根() {
+        let temporary = tempfile::tempdir().unwrap();
+        let directory = temporary.path().join("notes");
+        std::fs::create_dir(&directory).unwrap();
+
+        let target = resolve_external_path(&directory, None).unwrap();
+
+        assert_eq!(
+            target.root,
+            paths::display_path(&std::fs::canonicalize(directory).unwrap())
+        );
+        assert_eq!(target.file_path, None);
+    }
+
+    #[test]
+    fn 当前工作区内的文件保留现有工作区根() {
+        let temporary = tempfile::tempdir().unwrap();
+        let workspace = temporary.path().join("workspace");
+        let docs = workspace.join("docs");
+        std::fs::create_dir_all(&docs).unwrap();
+        let file = docs.join("guide.md");
+        std::fs::write(&file, "# Guide").unwrap();
+        let canonical_workspace = std::fs::canonicalize(workspace).unwrap();
+
+        let target = resolve_external_path(&file, Some(&canonical_workspace)).unwrap();
+
+        assert_eq!(target.root, paths::display_path(&canonical_workspace));
+        assert_eq!(target.file_path.as_deref(), Some("docs/guide.md"));
+    }
+
+    #[test]
+    fn 工作区外文件使用所在目录作为根() {
+        let temporary = tempfile::tempdir().unwrap();
+        let directory = temporary.path().join("notes");
+        std::fs::create_dir(&directory).unwrap();
+        let file = directory.join("draft.md");
+        std::fs::write(&file, "# Draft").unwrap();
+
+        let target = resolve_external_path(&file, None).unwrap();
+
+        assert_eq!(
+            target.root,
+            paths::display_path(&std::fs::canonicalize(directory).unwrap())
+        );
+        assert_eq!(target.file_path.as_deref(), Some("draft.md"));
+    }
+
+    #[test]
+    fn 不存在的拖入路径返回可读错误() {
+        let temporary = tempfile::tempdir().unwrap();
+        let missing = temporary.path().join("missing.md");
+
+        let error = resolve_external_path(&missing, None).unwrap_err();
+
+        assert!(error.message.contains("无法打开路径"));
     }
 }
 

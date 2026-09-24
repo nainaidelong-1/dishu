@@ -24,6 +24,7 @@ import {
   type DirEntry,
   type FileChange,
   type FileContent,
+  type ExternalPathTarget,
   type RelPath,
   type StorageProvider,
   type Unwatch,
@@ -42,6 +43,15 @@ export const CHANGE_EVENT = "storage://change";
  * 前端不拼绝对路径——协议处理函数本身就只接受**工作区相对路径**。
  */
 export const ASSET_SCHEME = "mdasset";
+
+/** 让原生层按真实文件系统类型解析桌面传入的绝对路径（R-33 / R-34）。 */
+export async function inspectExternalPath(path: string): Promise<ExternalPathTarget> {
+  try {
+    return await invoke<ExternalPathTarget>("inspect_external_path", { path });
+  } catch (raw) {
+    throw toStorageError(raw);
+  }
+}
 
 /** 每段单独编码：`assets/图 1.png` → `assets/%E5%9B%BE%201.png`（斜杠保持分隔语义） */
 export function assetUrlFor(relPath: RelPath): string {

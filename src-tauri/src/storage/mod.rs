@@ -5,6 +5,7 @@
 //! | 前端 (TS) | 后端 (Rust) | 序列化约定 |
 //! |---|---|---|
 //! | `openWorkspace` | `open_workspace` | 入参 `root`，返回 `{ root, name }` |
+//! | 外部路径解析 | `inspect_external_path` | 绝对路径返回 `{ root, filePath }`，不改变当前工作区 |
 //! | `listDirectory` | `list_directory` | 返回 `DirEntry[]`，`kind: "file" \| "directory"` |
 //! | `readFile` | `read_file` | 返回 `{ path, text, eol, encoding, mtimeMs }` |
 //! | `writeFile` | `write_file` | 入参 `expectedMtimeMs` / `eol` / `encoding`，返回 `{ mtimeMs }` |
@@ -23,7 +24,8 @@ pub mod paths;
 pub mod text;
 
 pub use commands::{
-    ChangeKind, FileChange, WatcherState, WorkspaceInfo, WorkspaceState, WriteResult, CHANGE_EVENT,
+    ChangeKind, ExternalPathTarget, FileChange, WatcherState, WorkspaceInfo, WorkspaceState,
+    WriteResult, CHANGE_EVENT,
 };
 pub use err::{StorageError, StorageErrorKind};
 pub use fsops::{DirEntry, EntryKind, FileContent};
@@ -61,7 +63,10 @@ mod contract_tests {
             mtime_ms: Some(1),
         })
         .unwrap();
-        assert_eq!(keys(&dir_entry), vec!["kind", "mtimeMs", "name", "path", "size"]);
+        assert_eq!(
+            keys(&dir_entry),
+            vec!["kind", "mtimeMs", "name", "path", "size"]
+        );
         assert_eq!(dir_entry["kind"], "file");
 
         let directory = serde_json::to_value(EntryKind::Directory).unwrap();
@@ -75,7 +80,10 @@ mod contract_tests {
             mtime_ms: 7,
         })
         .unwrap();
-        assert_eq!(keys(&content), vec!["encoding", "eol", "mtimeMs", "path", "text"]);
+        assert_eq!(
+            keys(&content),
+            vec!["encoding", "eol", "mtimeMs", "path", "text"]
+        );
         assert_eq!(content["eol"], "crlf");
 
         assert_eq!(serde_json::to_value(Eol::Lf).unwrap(), "lf");
@@ -87,8 +95,14 @@ mod contract_tests {
         .unwrap();
         assert_eq!(keys(&change), vec!["kind", "path"]);
         assert_eq!(change["kind"], "created");
-        assert_eq!(serde_json::to_value(ChangeKind::Modified).unwrap(), "modified");
-        assert_eq!(serde_json::to_value(ChangeKind::Deleted).unwrap(), "deleted");
+        assert_eq!(
+            serde_json::to_value(ChangeKind::Modified).unwrap(),
+            "modified"
+        );
+        assert_eq!(
+            serde_json::to_value(ChangeKind::Deleted).unwrap(),
+            "deleted"
+        );
 
         let info = serde_json::to_value(WorkspaceInfo {
             root: r"C:\work".into(),
@@ -96,6 +110,14 @@ mod contract_tests {
         })
         .unwrap();
         assert_eq!(keys(&info), vec!["name", "root"]);
+
+        let external_file = serde_json::to_value(ExternalPathTarget {
+            root: r"C:\work".into(),
+            file_path: Some("docs/a.md".into()),
+        })
+        .unwrap();
+        assert_eq!(keys(&external_file), vec!["filePath", "root"]);
+        assert_eq!(external_file["filePath"], "docs/a.md");
 
         let write = serde_json::to_value(WriteResult { mtime_ms: 9 }).unwrap();
         assert_eq!(keys(&write), vec!["mtimeMs"]);

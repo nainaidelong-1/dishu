@@ -58,4 +58,10 @@ describe("浏览器形态的环境装配", () => {
   it("pickDirectory 直接返回示例根，便于自动化测试", async () => {
     await expect(createEnvironment().pickDirectory()).resolves.toBe(SAMPLE_WORKSPACE_ROOT);
   });
+
+  it("浏览器形态拒绝打开本机绝对路径", async () => {
+    await expect(createEnvironment().resolveExternalPath("C:\\notes\\draft.md")).rejects.toThrow(
+      "仅在桌面版可用",
+    );
+  });
 });

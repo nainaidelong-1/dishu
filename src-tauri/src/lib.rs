@@ -18,11 +18,13 @@ pub fn run() {
         .manage(WatcherState::default())
         // 工作区内图片：自定义协议（R-18）。边界校验与其它命令共用 storage::paths，
         // 只服务图片扩展名，不接受绝对路径。
-        .register_asynchronous_uri_scheme_protocol(assets::ASSET_SCHEME, |context, request, responder| {
-            assets::handle(context, request, responder)
-        })
+        .register_asynchronous_uri_scheme_protocol(
+            assets::ASSET_SCHEME,
+            |context, request, responder| assets::handle(context, request, responder),
+        )
         .invoke_handler(tauri::generate_handler![
             storage::commands::open_workspace,
+            storage::commands::inspect_external_path,
             storage::commands::list_directory,
             storage::commands::read_file,
             storage::commands::write_file,

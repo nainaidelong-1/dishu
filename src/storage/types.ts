@@ -71,6 +71,14 @@ export interface WorkspaceInfo {
   name: string;
 }
 
+/** 拖入或从命令行传入的路径解析结果（R-33 / R-34）。 */
+export interface ExternalPathTarget {
+  /** 要作为工作区打开的绝对路径 */
+  root: string;
+  /** 文件在工作区内的相对路径；目录目标为 null */
+  filePath: RelPath | null;
+}
+
 export interface StorageProvider {
   /** 打开 / 恢复工作区 */
   openWorkspace(root: string): Promise<WorkspaceInfo>;

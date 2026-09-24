@@ -21,6 +21,7 @@ import {
   CHANGE_EVENT,
   TauriStorageProvider,
   assetUrlFor,
+  inspectExternalPath,
   toStorageError,
 } from "./tauri";
 import {
@@ -49,6 +50,18 @@ describe("TauriStorageProvider · 命令与参数映射", () => {
 
     expect(invokeMock).toHaveBeenCalledWith("open_workspace", { root: "C:\\work" });
     expect(info).toEqual({ root: "C:\\work", name: "work" });
+  });
+
+  it("inspectExternalPath 委托 Rust 按真实路径类型解析", async () => {
+    invokeMock.mockResolvedValue({ root: "C:\\notes", filePath: "draft.md" });
+
+    await expect(inspectExternalPath("C:\\notes\\draft.md")).resolves.toEqual({
+      root: "C:\\notes",
+      filePath: "draft.md",
+    });
+    expect(invokeMock).toHaveBeenCalledWith("inspect_external_path", {
+      path: "C:\\notes\\draft.md",
+    });
   });
 
   it("listDirectory / readFile 使用 path 参数", async () => {

@@ -23,6 +23,8 @@ import { DISCARD_MESSAGE } from "./workspace/confirm";
 import { useCloseGuard } from "./workspace/useCloseGuard";
 import { useWorkspace } from "./workspace/useWorkspace";
 import { useSettings } from "./settings/useSettings";
+import { subscribeToDroppedPaths } from "./runtime/openPathEvents";
+import type { UnlistenFn } from "@tauri-apps/api/event";
 
 function App() {
   const environment = useMemo(() => createEnvironment(), []);
@@ -59,6 +61,39 @@ function App() {
   /** 面板拖拽（R-39）需要容器的实时矩形 */
   const appBodyRef = useRef<HTMLDivElement>(null);
   const sidebarRef = useRef<HTMLElement>(null);
+  const openExternalPathRef = useRef(workspace.openExternalPath);
+  const noticeRef = useRef(workspace.notice);
+
+  useEffect(() => {
+    openExternalPathRef.current = workspace.openExternalPath;
+    noticeRef.current = workspace.notice;
+  }, [workspace.openExternalPath, workspace.notice]);
+
+  // R-33：Tauri 报告原生拖放路径；浏览器形态没有本机文件路径可供打开。
+  useEffect(() => {
+    if (environment.kind !== "tauri") return;
+
+    let active = true;
+    let unlisten: UnlistenFn | null = null;
+    void subscribeToDroppedPaths(
+      (path) => {
+        if (active) void openExternalPathRef.current(path);
+      },
+      () => noticeRef.current("一次只能拖入一个文件或文件夹"),
+    )
+      .then((stop) => {
+        if (active) unlisten = stop;
+        else stop();
+      })
+      .catch(() => {
+        if (active) noticeRef.current("无法启用文件拖放");
+      });
+
+    return () => {
+      active = false;
+      unlisten?.();
+    };
+  }, [environment.kind]);
 
   // 视图模式（R-13）：受控于 App——大纲点击需要跨组件切换视图（R-22）
   const [mode, setMode] = useState<ViewMode>("split");

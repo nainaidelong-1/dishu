@@ -25,6 +25,7 @@ import {
   StorageError,
   type DirEntry,
   type Eol,
+  type ExternalPathTarget,
   type RelPath,
   type StorageProvider,
   type Unwatch,
@@ -67,6 +68,8 @@ export interface WorkspaceController {
   isExpanded(path: RelPath): boolean;
 
   openWorkspace(target?: string): Promise<void>;
+  /** 打开从桌面拖入的绝对路径（R-33）。 */
+  openExternalPath(path: string): Promise<void>;
   closeWorkspace(): Promise<void>;
   toggleDirectory(path: RelPath): Promise<void>;
   openFile(path: RelPath): Promise<void>;
@@ -273,6 +276,74 @@ export function useWorkspace(
       }
     },
     [environment, provider, loadDirectory, guardDiscard],
+  );
+
+  const openExternalPath = useCallback(
+    async (path: string): Promise<void> => {
+      let target: ExternalPathTarget;
+      try {
+        target = await environment.resolveExternalPath(path);
+      } catch (caught) {
+        setError(messageOf(caught));
+        return;
+      }
+
+      const sameWorkspace = workspace?.root === target.root;
+      const current = fileRef.current;
+      if (
+        sameWorkspace &&
+        (target.filePath === null || current?.path === target.filePath)
+      ) {
+        setStatus(target.filePath === null ? "工作区已打开" : `已打开 ${target.filePath}`);
+        return;
+      }
+
+      if (!(await guardDiscard())) {
+        setStatus("已保留未保存的改动");
+        return;
+      }
+
+      setBusy(true);
+      try {
+        if (!sameWorkspace) {
+          const info = await provider.openWorkspace(target.root);
+          setWorkspace(info);
+          setEntries({});
+          setExpanded([]);
+          setFile(null);
+        }
+
+        const rootEntries = await provider.listDirectory(ROOT);
+        setEntries((previous) => ({
+          ...(sameWorkspace ? previous : {}),
+          [ROOT]: rootEntries,
+        }));
+
+        if (target.filePath !== null) {
+          const content = await provider.readFile(target.filePath);
+          setFile({
+            path: content.path,
+            text: content.text,
+            baselineText: content.text,
+            mtimeMs: content.mtimeMs,
+            eol: content.eol,
+            encoding: content.encoding,
+          });
+          setStatus(`已打开 ${content.path}`);
+        } else {
+          setFile(null);
+          setStatus(`已打开 ${basenameOf(target.root)}`);
+        }
+
+        setExternallyChanged(false);
+        setError(null);
+      } catch (caught) {
+        setError(messageOf(caught));
+      } finally {
+        setBusy(false);
+      }
+    },
+    [environment, guardDiscard, provider, workspace?.root],
   );
 
   const closeWorkspace = useCallback(async (): Promise<void> => {
@@ -681,6 +752,7 @@ export function useWorkspace(
     entriesFor,
     isExpanded,
     openWorkspace,
+    openExternalPath,
     closeWorkspace,
     toggleDirectory,
     openFile,
