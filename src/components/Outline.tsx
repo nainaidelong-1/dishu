@@ -13,11 +13,12 @@ export interface HeadingInfo {
 }
 
 export interface OutlineProps {
+  activeId?: string;
   headings: HeadingInfo[];
   onSelect(id: string): void;
 }
 
-export function Outline({ headings, onSelect }: OutlineProps) {
+export function Outline({ headings, onSelect, activeId }: OutlineProps) {
   if (headings.length === 0) {
     return <p className="outline-empty">本文档没有标题</p>;
   }
@@ -31,6 +32,7 @@ export function Outline({ headings, onSelect }: OutlineProps) {
           <button
             type="button"
             className="outline-item"
+            aria-current={heading.id === activeId ? "location" : undefined}
             style={{ paddingLeft: `${(heading.level - minLevel) * 12 + 8}px` }}
             onClick={() => onSelect(heading.id)}
             title={heading.text}

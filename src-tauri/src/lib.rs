@@ -62,8 +62,13 @@ pub fn run() {
         .setup(|app| {
             let cwd = std::env::current_dir().unwrap_or_default();
             let argv = std::env::args_os().map(|argument| argument.to_string_lossy().into_owned());
-            app.state::<PendingOpenPaths>()
-                .enqueue(paths_from_argv(argv, &cwd));
+            let mut paths = paths_from_argv(argv, &cwd);
+            if paths.is_empty() {
+                if let Some(value) = std::env::var_os("MDREADER_PATHS") {
+                    paths = open_paths::paths_from_environment(&value, &cwd);
+                }
+            }
+            app.state::<PendingOpenPaths>().enqueue(paths);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

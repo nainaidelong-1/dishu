@@ -76,6 +76,7 @@ test("重命名：文件树上跟着变，打开的文件路径也变（R-06）"
 
   await page.getByTestId("tree-rename-README.md").click();
   await typeName(page, "tree-rename-input", "GUIDE.md");
+  await page.getByRole("button", { name: "重命名", exact: true }).click();
 
   await expect(page.getByTestId("tree-item-GUIDE.md")).toBeVisible();
   await expect(page.getByTestId("tree-item-README.md")).toHaveCount(0);

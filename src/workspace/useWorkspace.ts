@@ -10,6 +10,7 @@ import {
   basenameOf,
   dirnameOf,
   isMarkdownPath,
+  isAbsolutePath,
   isUnderPath,
   joinRelPath,
   validateEntryName,
@@ -197,11 +198,14 @@ export function useWorkspace(
     if (!provider) return;
     try {
       const disk = await provider.readFile(path);
+      if (fileRef.current !== current) return;
       const sameAsBaseline = disk.text === current.baselineText && disk.encoding === current.baselineEncoding;
       const sameAsBuffer = disk.text === current.text && disk.encoding === current.encoding;
       setExternallyChanged(!(sameAsBaseline || sameAsBuffer));
-    } catch {
+    } catch (caught) {
+      if (fileRef.current !== current) return;
       setExternallyChanged(true);
+      setError(`无法读取磁盘版本，当前编辑内容已保留：${messageOf(caught)}`);
     }
   }, [providerFor]);
 
@@ -598,7 +602,9 @@ export function useWorkspace(
     if (pathPart.trim() === "") return null;
     let target: RelPath;
     try {
-      target = joinRelPath(dirnameOf(current.path), pathPart);
+      const decoded = decodeURIComponent(pathPart);
+      if (isAbsolutePath(decoded)) throw new OutsideWorkspaceError(decoded);
+      target = joinRelPath(dirnameOf(current.path), decoded);
     } catch (caught) {
       setStatus(caught instanceof OutsideWorkspaceError ? "链接越出了工作区范围，已拒绝" : messageOf(caught));
       return null;

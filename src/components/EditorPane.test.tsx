@@ -71,6 +71,20 @@ function renderPane(
 }
 
 describe("isMarkdownPath", () => {
+  it("compares disk content without replacing the current draft", async () => {
+    const { handlers } = renderPane({ externallyChanged: true, readDisk: async () => "disk text" });
+    fireEvent.click(screen.getByRole("button", { name: "并排对比" }));
+    expect(await screen.findByLabelText("磁盘版本")).toHaveValue("disk text");
+    expect(screen.getByLabelText("我的版本")).toHaveValue("# 标题\n\n正文\n");
+    expect(handlers.onChange).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "关闭对比" }));
+    expect(screen.queryByLabelText("版本对比")).toBeNull();
+  });
+  it("supports a vertical split with an accessible horizontal handle", () => {
+    renderPane({ verticalSplit: true });
+    expect(screen.getByTestId("doc-body")).toHaveClass("doc-body-vertical");
+    expect(screen.getByRole("separator")).toHaveAttribute("aria-orientation", "horizontal");
+  });
   it("识别常见 Markdown 扩展名，忽略大小写", () => {
     for (const path of ["a.md", "docs/b.MD", "x.markdown", "y.mkd", "z.Mdown"]) {
       expect(isMarkdownPath(path), path).toBe(true);

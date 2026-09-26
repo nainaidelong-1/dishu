@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import "./App.css";
+import { QuickOpen, indexFiles } from "./components/QuickOpen";
 import { EditorPane, type ViewMode } from "./components/EditorPane";
 import { FileTree, type TreeEdit } from "./components/FileTree";
 import { Outline, type HeadingInfo } from "./components/Outline";
@@ -57,6 +58,9 @@ function App() {
   const { settings, update: updateSettings } = useSettings();
   const [caret, setCaret] = useState<CaretPosition>({ line: 1, column: 1 });
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [quickOpen, setQuickOpen] = useState(false);
+  const [focusMode, setFocusMode] = useState(false);
+  const [activeHeading, setActiveHeading] = useState("");
   const [workspaceRestoreReady, setWorkspaceRestoreReady] = useState(environment.kind === "browser");
   /** 文件树的编辑状态（R-06）：新建/重命名的输入框由 App 统一持有 */
   const [treeEdit, setTreeEdit] = useState<TreeEdit | null>(null);
@@ -119,6 +123,21 @@ function App() {
   const [pendingAnchor, setPendingAnchor] = useState<string | null>(null);
 
   const handleHeadings = useCallback((next: HeadingInfo[]) => setHeadings(next), []);
+  useEffect(() => {
+    const container = previewRef.current;
+    if (!container) return;
+    const update = () => {
+      const top = container.getBoundingClientRect().top + 40;
+      const nodes = Array.from(container.querySelectorAll<HTMLElement>("h1,h2,h3,h4,h5,h6"));
+      let current = nodes[0]?.id ?? "";
+      for (const node of nodes) { if (node.getBoundingClientRect().top <= top) current = node.id; else break; }
+      if (container.scrollTop > 0 && container.scrollTop + container.clientHeight >= container.scrollHeight - 2) current = nodes[nodes.length - 1]?.id ?? current;
+      setActiveHeading(current);
+    };
+    container.addEventListener("scroll", update, { passive: true });
+    update();
+    return () => container.removeEventListener("scroll", update);
+  }, [headings, mode]);
 
   /**
    * 图片解析（R-18）：以**当前文件所在目录**为基准，把文档里的相对路径解析成工作区路径，
@@ -165,8 +184,8 @@ function App() {
     if (container === null) return;
     const target = resolveAnchor(container, `#${pendingAnchor}`);
     target?.scrollIntoView({ block: "start", behavior: "smooth" });
-    setPendingAnchor(null);
-  }, [pendingAnchor, mode]);
+    if (target) setPendingAnchor(null);
+  }, [pendingAnchor, mode, headings]);
 
   // R-11：脏着关窗口要拦一下。浏览器预览形态走 beforeunload（尽力而为），
   // Tauri 形态用原生对话框，确认后才真正关窗。
@@ -263,6 +282,26 @@ function App() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
+  useEffect(() => {
+    const handler = (event: KeyboardEvent) => {
+      if (event.key === "F8") { event.preventDefault(); setFocusMode(value => !value); return; }
+      if (!(event.ctrlKey || event.metaKey)) return;
+      if (event.key.toLowerCase() === "p") { event.preventDefault(); setQuickOpen(true); }
+      if (event.key === "\\") { event.preventDefault(); setMode(value => value === "split" ? "preview" : value === "preview" ? "source" : "split"); }
+      if (event.altKey && ["ArrowUp", "ArrowDown"].includes(event.key)) {
+        event.preventDefault();
+        void indexFiles(workspace.workspaces, workspace.providerFor).then(files => {
+          const candidates = files.filter(item => !workspace.onlyMarkdown || isMarkdownPath(item.path));
+          const current = candidates.findIndex(item => item.path === workspace.file?.path && item.root === workspace.file?.workspaceRoot);
+          const next = candidates[(current + (event.key === "ArrowDown" ? 1 : -1) + candidates.length) % candidates.length];
+          if (next) return workspace.openFile(next.path, next.root);
+        }).catch(error => workspace.notice(String(error)));
+      }
+    };
+    window.addEventListener("keydown", handler);
+    return () => window.removeEventListener("keydown", handler);
+  }, [workspace]);
+
   return (
     <main className="app">
       <header className="app-header">
@@ -278,6 +317,10 @@ function App() {
         ) : null}
 
         <span className="app-spacer" />
+        <button className="btn btn-ghost" onClick={() => setQuickOpen(true)} title="Ctrl+P">快速打开</button>
+        <button className="btn btn-ghost" aria-pressed={settings.showTree} onClick={() => updateSettings({ showTree: !settings.showTree })}>文件树</button>
+        <button className="btn btn-ghost" aria-pressed={settings.showOutline} onClick={() => updateSettings({ showOutline: !settings.showOutline })}>大纲</button>
+        <button className="btn btn-ghost" aria-pressed={focusMode} onClick={() => setFocusMode(value => !value)} title="F8">{focusMode ? "退出专注" : "专注"}</button>
 
         <div className="settings-anchor">
           <button
@@ -339,13 +382,16 @@ function App() {
       ) : null}
 
       <div
-        className={`app-body${workspace.workspaces.length > 0 ? " app-body--workspace" : ""}`}
+        className={`app-body${workspace.workspaces.length > 0 ? " app-body--workspace" : ""}${focusMode || (!settings.showTree && !settings.showOutline) ? " app-body--focused" : ""}`}
         ref={appBodyRef}
       >
         <aside className="sidebar" aria-label="工作区" ref={sidebarRef}>
           {workspace.workspaces.length > 0 ? (
             <>
-              <nav className="tree-pane" aria-label="文件树">
+              <nav className="tree-pane" aria-label="文件树" hidden={!settings.showTree}>
+                <label>排序 <select aria-label="文件排序" value={settings.treeSort} onChange={e => updateSettings({ treeSort: e.target.value as "name" | "modified" })}>
+                  <option value="name">名称</option><option value="modified">修改时间</option>
+                </select></label>
                 {workspace.workspaces.map((info) => {
                   const collapsed = workspace.isWorkspaceCollapsed(info.root);
                   const fileInGroup = workspace.file?.workspaceRoot === info.root;
@@ -402,7 +448,7 @@ function App() {
                       </div>
                       {!collapsed ? (
                         <FileTree
-                          entriesFor={(path) => workspace.entriesFor(path, info.root)}
+                          entriesFor={(path) => [...workspace.entriesFor(path, info.root)].sort((a, b) => (a.kind === b.kind ? 0 : a.kind === "directory" ? -1 : 1) || (settings.treeSort === "modified" ? (b.mtimeMs ?? 0) - (a.mtimeMs ?? 0) : 0) || a.name.localeCompare(b.name))}
                           isExpanded={(path) => workspace.isExpanded(path, info.root)}
                           currentPath={fileInGroup ? workspace.file?.path ?? null : null}
                           onToggle={(path) => void workspace.toggleDirectory(path, info.root)}
@@ -415,7 +461,7 @@ function App() {
                           }}
                           onRename={(path, newName) => {
                             setTreeEdit(null);
-                            void workspace.renameEntry(path, newName, info.root);
+                            void askConfirm({ title: "确认重命名", message: `将 ${path} 重命名为 ${newName}？`, confirmLabel: "重命名" }).then(confirmed => { if (confirmed) return workspace.renameEntry(path, newName, info.root); });
                           }}
                           onRemove={(path) => void workspace.removeEntry(path, info.root)}
                         />
@@ -424,7 +470,7 @@ function App() {
                   );
                 })}
               </nav>
-              {fileIsMarkdown && headings.length > 0 ? (
+              {settings.showOutline && fileIsMarkdown && headings.length > 0 ? (
                 <>
                   {/* 大纲高度（R-39）：上下拖动，只改 --outline-h */}
                   <ResizeHandle
@@ -442,7 +488,7 @@ function App() {
                   />
                   <section className="outline-pane" aria-label="大纲">
                     <div className="sidebar-head">大纲</div>
-                    <Outline headings={headings} onSelect={handleOutlineSelect} />
+                    <Outline activeId={activeHeading} headings={headings} onSelect={handleOutlineSelect} />
                   </section>
                 </>
               ) : null}
@@ -487,11 +533,15 @@ function App() {
           onOverwrite={() => void workspace.overwrite()}
           onCaretChange={setCaret}
           onNotice={workspace.notice}
-          onOpenRelative={(href) => void workspace.openRelativeLink(href)}
+          onOpenRelative={(href) => { void workspace.openRelativeLink(href).then(path => { if (path && href.includes("#")) { setMode("split"); setPendingAnchor(href.slice(href.indexOf("#") + 1)); } }); }}
           imageSrc={imageSrc}
           previewRef={previewRef}
           onHeadings={handleHeadings}
           splitRatio={settings.splitRatio}
+          tabSize={settings.tabSize}
+          verticalSplit={settings.verticalSplit}
+          onVerticalSplitChange={() => updateSettings({ verticalSplit: !settings.verticalSplit })}
+          readDisk={() => workspace.providerFor(workspace.file!.workspaceRoot)!.readFile(workspace.file!.path).then(content => content.text)}
           onSplitRatioChange={(ratio) => updateSettings({ splitRatio: ratio })}
         />
       </div>
@@ -508,6 +558,8 @@ function App() {
 
       {/* 应用内确认框（R-06 / R-11）：挂在 body 上，不参与主布局 */}
       {confirmNode}
+      {quickOpen ? <QuickOpen roots={workspace.workspaces} providerFor={workspace.providerFor} onlyMarkdown={workspace.onlyMarkdown}
+        onClose={() => setQuickOpen(false)} onOpen={item => { setQuickOpen(false); void workspace.openFile(item.path, item.root); }} /> : null}
     </main>
   );
 }

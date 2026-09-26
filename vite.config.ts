@@ -7,6 +7,8 @@ const host = process.env.TAURI_DEV_HOST;
 // https://vite.dev/config/
 export default defineConfig(() => ({
   plugins: [react()],
+  // Prefer DOM-free entity decoders, shared by the page and render worker.
+  resolve: { conditions: ["worker", "module", "browser", "development|production"] },
 
   // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
   //

@@ -493,6 +493,23 @@ describe("多个工作区根目录（R-01 / R-02 / R-07）", () => {
 });
 
 describe("相对链接（R-19）", () => {
+  it("decodes filenames and rejects encoded path escapes", async () => {
+    const { result } = await setup({ "index.md": "start", "中文 空格.md": "# 目标" });
+    await act(async () => { await result.current.openFile("index.md"); });
+    await act(async () => { await result.current.openRelativeLink(`${encodeURIComponent("中文 空格.md")}#目标`); });
+    expect(result.current.file?.path).toBe("中文 空格.md");
+    await act(async () => { await result.current.openRelativeLink("%2foutside.md"); });
+    expect(result.current.status).toBe("链接越出了工作区范围，已拒绝");
+  });
+  it("reports external deletion while keeping the editable draft", async () => {
+    const { result, provider } = await setup({ "index.md": "original" });
+    await act(async () => { await result.current.openFile("index.md"); });
+    act(() => result.current.setText("my draft"));
+    await act(async () => { await provider.remove("index.md"); });
+    await waitFor(() => expect(result.current.externallyChanged).toBe(true));
+    expect(result.current.file?.text).toBe("my draft");
+    expect(result.current.error).toContain("当前编辑内容已保留");
+  });
   it("以当前文件所在目录为基准解析并打开", async () => {
     const { result } = await setup({
       "docs/index.md": "跳到 [指南](guide.md)\n",

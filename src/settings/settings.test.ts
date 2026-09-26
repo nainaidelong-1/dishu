@@ -33,6 +33,7 @@ describe("parseSettings", () => {
       workspaceRoots: ["D:\\docs", "D:\\notes"],
     });
     expect(settings).toEqual({
+      ...DEFAULT_SETTINGS,
       theme: "dark",
       readingSize: 18,
       readingWidthMode: "fixed",

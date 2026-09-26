@@ -48,6 +48,7 @@ export function applyReadingStyle(settings: Settings): void {
       ? `min(100%, ${READING_AUTO_MAX_CH}ch)`
       : `${settings.readingMeasure}ch`;
   root.style.setProperty("--reading-measure", measure);
+  root.style.setProperty("--leading-read", String(settings.lineHeight));
   root.style.setProperty("--reading-size", `${settings.readingSize}px`);
 }
 
@@ -79,7 +80,7 @@ export function useSettings(): {
   // 阅读排版：写入根元素变量
   useEffect(() => {
     applyReadingStyle(settings);
-  }, [settings.readingSize, settings.readingMeasure, settings.readingWidthMode]);
+  }, [settings.readingSize, settings.readingMeasure, settings.readingWidthMode, settings.lineHeight]);
 
   // 面板尺寸（R-39）：同样写变量，拖拽手柄在拖动时直接改这几个变量
   useEffect(() => {

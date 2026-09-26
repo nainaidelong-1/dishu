@@ -26,8 +26,8 @@ import {
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { HighlightStyle, indentUnit, syntaxHighlighting } from "@codemirror/language";
-import { search, searchKeymap } from "@codemirror/search";
-import { EditorState, type Extension } from "@codemirror/state";
+import { getSearchQuery, searchPanelOpen, search, searchKeymap } from "@codemirror/search";
+import { Compartment, EditorState, type Extension } from "@codemirror/state";
 import {
   EditorView,
   drawSelection,
@@ -38,7 +38,7 @@ import {
   lineNumbers,
 } from "@codemirror/view";
 import { tags as t } from "@lezer/highlight";
-import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
 
 import { specForCommand, type EditorCommand } from "../editor/commands";
 import type { CaretPosition } from "../workspace/caret";
@@ -47,6 +47,9 @@ import type { SourceRange } from "../markdown/sourceRanges";
 /** R-25 的插入/格式快捷键。放在编辑器 keymap 上：只有编辑器聚焦时才拦截，
     不会和窗口级的 Ctrl+S 之类抢事件 */
 export const commandBindings: Array<[string, EditorCommand]> = [
+  ["Mod-b", { type: "wrap", marker: "**" }],
+  ["Mod-i", { type: "wrap", marker: "*" }],
+  ["Mod-k", { type: "link" }],
   // 标题用 Ctrl+1…6（与 Typora 一致），正文 Ctrl+0
   ["Mod-1", { type: "heading", level: 1 }],
   ["Mod-2", { type: "heading", level: 2 }],
@@ -81,6 +84,7 @@ export interface SourceEditorHandle {
 
 export interface SourceEditorProps {
   /** 文档全文（唯一事实来源是工作区状态机，这里只跟随） */
+  tabSize?: number;
   value: string;
   /** 文档路径：用于识别"换了文件"（整体替换、光标复位） */
   path: string;
@@ -199,8 +203,6 @@ const baseExtensions: Extension[] = [
   drawSelection(),
   dropCursor(),
   EditorState.allowMultipleSelections.of(true),
-  indentUnit.of(" ".repeat(TAB_SIZE)),
-  EditorState.tabSize.of(TAB_SIZE),
   EditorView.lineWrapping,
   // 刻意不接 @codemirror/language-data：实测它会把 311 KB（gzip ~100 KB）的语言元数据
   // 变成主包的急加载依赖（modulepreload），换来的是"源码视图里围栏代码的内嵌高亮"——
@@ -213,9 +215,11 @@ const baseExtensions: Extension[] = [
 ];
 
 export const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(function SourceEditor(
-  { value, path, onChange, onCaretChange, onSelectionChange, selection }: SourceEditorProps,
+  { value, path, onChange, onCaretChange, onSelectionChange, selection, tabSize = TAB_SIZE }: SourceEditorProps,
   ref,
 ) {
+  const [matchCount, setMatchCount] = useState<number | null>(null);
+  const indentConfig = useRef(new Compartment());
   const hostRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
   const pathRef = useRef<string | null>(null);
@@ -269,6 +273,15 @@ export const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(fu
     if (hostRef.current === null) return;
 
     const updateListener = EditorView.updateListener.of((update) => {
+      if (searchPanelOpen(update.state)) {
+        const query = getSearchQuery(update.state);
+        let count = 0;
+        if (query.valid) {
+          const cursor = query.getCursor(update.state);
+          while (!cursor.next().done) count++;
+        }
+        setMatchCount(count);
+      } else setMatchCount(null);
       if (update.docChanged) {
         handlersRef.current.onChange(update.state.doc.toString());
       }
@@ -302,7 +315,7 @@ export const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(fu
       indentWithTab,
     ]);
 
-    const extensions: Extension[] = [...baseExtensions, updateListener, commandKeymap];
+    const extensions: Extension[] = [...baseExtensions, indentConfig.current.of([indentUnit.of(" ".repeat(tabSize)), EditorState.tabSize.of(tabSize)]), updateListener, commandKeymap];
     extensionsRef.current = extensions;
 
     const view = new EditorView({
@@ -320,6 +333,10 @@ export const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(fu
     // value/path 由下方同步 effect 负责，这里只需要跑一次
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    viewRef.current?.dispatch({ effects: indentConfig.current.reconfigure([indentUnit.of(" ".repeat(tabSize)), EditorState.tabSize.of(tabSize)]) });
+  }, [tabSize, value]);
 
   // Preview selections can arrive while the source view is hidden. Applying the
   // controlled interval here makes the two views agree as soon as CodeMirror mounts.
@@ -363,5 +380,12 @@ export const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(fu
     }
   }, [value, path]);
 
-  return <div className="source-editor" ref={hostRef} data-testid="editor" />;
+  return <div className="source-editor" data-testid="editor">
+    <div className="source-editor-host" ref={hostRef} onInputCapture={event => {
+      // CodeMirror commits search on keyup/change; also handle paste/IME input immediately.
+      const target = event.target;
+      if (target instanceof HTMLInputElement && target.name === "search") target.dispatchEvent(new Event("change", { bubbles: true }));
+    }} />
+    {matchCount !== null ? <div className="search-count" role="status">{matchCount} 处匹配</div> : null}
+  </div>;
 });

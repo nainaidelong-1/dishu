@@ -8,6 +8,11 @@ use tauri::State;
 
 pub const PATHS_AVAILABLE_EVENT: &str = "app://open-paths-available";
 
+/// Uses the platform PATH separator, preserving spaces in directory names.
+pub fn paths_from_environment(value: &std::ffi::OsStr, cwd: &Path) -> Vec<String> {
+    paths_from_arguments(std::env::split_paths(value).map(|path| path.to_string_lossy().into_owned()), cwd)
+}
+
 #[derive(Clone, Default)]
 pub struct PendingOpenPaths(Arc<Mutex<VecDeque<String>>>);
 
@@ -65,6 +70,15 @@ pub fn take_pending_open_paths(state: State<'_, PendingOpenPaths>) -> Vec<String
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn environment_paths_preserve_spaces_and_resolve_relative_paths() {
+        let value = std::env::join_paths([PathBuf::from("notes folder"), PathBuf::from("other")]).unwrap();
+        let cwd = PathBuf::from(r"C:\launch");
+        let paths = paths_from_environment(&value, &cwd);
+        assert_eq!(paths.len(), 2);
+        assert_eq!(paths[0], crate::storage::paths::display_path(&cwd.join("notes folder")));
+    }
 
     #[test]
     fn 通知事件名固定() {

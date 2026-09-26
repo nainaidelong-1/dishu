@@ -12,7 +12,6 @@
 import {
   useCallback,
   useEffect,
-  useMemo,
   useRef,
   useState,
   type MouseEvent,
@@ -25,7 +24,8 @@ import {
 import { createPortal } from "react-dom";
 
 import { classifyLink, openExternalUrl } from "../markdown/links";
-import { normalizeAnchor, renderMarkdown, resolveAnchor } from "../markdown/render";
+import { normalizeAnchor, resolveAnchor } from "../markdown/render";
+import { useRenderedMarkdown } from "../markdown/useRenderedMarkdown";
 import { useDebouncedValue } from "../markdown/useDebouncedValue";
 import { sourceRangeForPreviewSelection, syncPreviewToSource, type SourceRange } from "../markdown/sourceRanges";
 import { serializeEditableBlock, type EditableBlockKind } from "../markdown/editing";
@@ -81,8 +81,8 @@ export function PreviewPane({
   // 防抖在这里而不是在调用方：调用方用 `key={文件路径}` 复用本组件，
   // 于是切换文件会重新挂载、立刻显示新文件内容（防抖 hook 的首帧不延迟），
   // 而"边打字边重算"被节流。两者各自的期望行为都满足。
-  const settled = useDebouncedValue(markdown, debounceMs);
-  const html = useMemo(() => renderMarkdown(settled, { imageSrc }), [settled, imageSrc]);
+  const debounced = useDebouncedValue(markdown, debounceMs);
+  const { html, source: settled, error: renderError } = useRenderedMarkdown(debounced, imageSrc);
   const internalRef = useRef<HTMLDivElement>(null);
   const containerRef = externalContainerRef ?? internalRef;
   /** 点击放大中的图片（R-18）；null 表示没有 */
@@ -356,6 +356,34 @@ export function PreviewPane({
     );
   }, [html, containerRef, onHeadings]);
 
+  // Controls live outside editable code so labels never become document text.
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+    const controls: HTMLElement[] = [];
+    for (const pre of container.querySelectorAll("pre")) {
+      const code = pre.querySelector("code");
+      if (!code) continue;
+      const bar = document.createElement("div");
+      bar.className = "code-controls";
+      const label = document.createElement("span");
+      label.textContent = Array.from(code.classList).find(name => name.startsWith("language-"))?.slice(9) || "text";
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = "复制代码";
+      button.addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText(code.textContent ?? "");
+          onNotice?.("代码已复制");
+        } catch { onNotice?.("复制失败，请选择代码后按 Ctrl+C"); }
+      });
+      bar.append(label, button);
+      pre.before(bar);
+      controls.push(bar);
+    }
+    return () => controls.forEach(control => control.remove());
+  }, [html, containerRef, onNotice]);
+
   useEffect(() => {
     if (zoom === null) return;
     const onKeyDown = (event: KeyboardEvent): void => {
@@ -387,6 +415,8 @@ export function PreviewPane({
       }}
     >
       <span className="preview-edit-tip" aria-hidden="true">双击区块可编辑</span>
+      {renderError ? <p role="alert">{renderError}</p> : null}
+      {settled !== markdown ? <span role="status">预览更新中…</span> : null}
       {html === "" ? (
         <p className="preview-empty">这个文件是空的。</p>
       ) : (

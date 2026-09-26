@@ -17,6 +17,12 @@ export type ReadingWidthMode = "auto" | "fixed";
 export interface Settings {
   /** 跟随系统 / 亮色 / 暗色（R-26） */
   theme: ThemeMode;
+  tabSize: number;
+  lineHeight: number;
+  verticalSplit: boolean;
+  showTree: boolean;
+  showOutline: boolean;
+  treeSort: "name" | "modified";
   /** 预览正文字号，px（R-27） */
   readingSize: number;
   /** 阅读宽度：自适应 / 固定（R-27） */
@@ -37,6 +43,12 @@ export const SETTINGS_KEY = "mdreader.settings.v1";
 
 export const DEFAULT_SETTINGS: Settings = {
   theme: "system",
+  tabSize: 2,
+  lineHeight: 1.8,
+  verticalSplit: false,
+  showTree: true,
+  showOutline: true,
+  treeSort: "name",
   readingSize: 16,
   // 默认自适应：文档窗口大小差异很大，固定字符宽度在窄分栏里会挤、在宽屏里又浪费
   readingWidthMode: "auto",
@@ -93,6 +105,12 @@ export function parseSettings(raw: unknown): Settings {
 
   return {
     theme,
+    tabSize: clamp(toInt(source.tabSize) ?? 2, 1, 8),
+    lineHeight: typeof source.lineHeight === "number" && Number.isFinite(source.lineHeight) ? clamp(source.lineHeight, 1.2, 2.4) : 1.8,
+    verticalSplit: source.verticalSplit === true,
+    showTree: source.showTree !== false,
+    showOutline: source.showOutline !== false,
+    treeSort: source.treeSort === "modified" ? "modified" : "name",
     readingSize:
       size === null
         ? DEFAULT_SETTINGS.readingSize

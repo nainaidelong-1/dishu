@@ -58,6 +58,7 @@ export function splitColumns(ratio: number): string {
 }
 
 export interface SplitHandleProps {
+  vertical?: boolean;
   /** 分屏容器（grid）的引用：拖动时需要它的实时宽度 */
   containerRef: MutableRefObject<HTMLDivElement | null>;
   /** 当前比例（0–1，表示源码侧占比） */
@@ -66,7 +67,7 @@ export interface SplitHandleProps {
   onChange(ratio: number): void;
 }
 
-export function SplitHandle({ containerRef, ratio, onChange }: SplitHandleProps) {
+export function SplitHandle({ containerRef, ratio, onChange, vertical = false }: SplitHandleProps) {
   const [dragging, setDragging] = useState(false);
   const draftRef = useRef(ratio);
 
@@ -75,9 +76,10 @@ export function SplitHandle({ containerRef, ratio, onChange }: SplitHandleProps)
       const container = containerRef.current;
       if (container === null) return;
       draftRef.current = next;
-      container.style.gridTemplateColumns = splitColumns(next);
+      if (vertical) container.style.gridTemplateRows = splitColumns(next);
+      else container.style.gridTemplateColumns = splitColumns(next);
     },
-    [containerRef],
+    [containerRef, vertical],
   );
 
   const handlePointerDown = useCallback(
@@ -101,9 +103,10 @@ export function SplitHandle({ containerRef, ratio, onChange }: SplitHandleProps)
       if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
       const container = containerRef.current;
       if (container === null) return;
-      paint(ratioFromPointer(event.clientX, container.getBoundingClientRect()));
+      const rect = container.getBoundingClientRect();
+      paint(ratioFromPointer(vertical ? event.clientY : event.clientX, vertical ? { left: rect.top, width: rect.height } : rect));
     },
-    [containerRef, paint],
+    [containerRef, paint, vertical],
   );
 
   const endDrag = useCallback(
@@ -129,8 +132,8 @@ export function SplitHandle({ containerRef, ratio, onChange }: SplitHandleProps)
     <div
       className={`split-handle${dragging ? " is-dragging" : ""}`}
       role="separator"
-      aria-orientation="vertical"
-      aria-label="调整源码与预览的宽度比例"
+      aria-orientation={vertical ? "horizontal" : "vertical"}
+      aria-label={vertical ? "调整源码与预览的高度比例" : "调整源码与预览的宽度比例"}
       aria-valuenow={Math.round(clampSplitRatio(ratio) * 100)}
       aria-valuemin={Math.round(MIN_SPLIT_RATIO * 100)}
       aria-valuemax={Math.round(MAX_SPLIT_RATIO * 100)}
@@ -142,10 +145,10 @@ export function SplitHandle({ containerRef, ratio, onChange }: SplitHandleProps)
       onPointerCancel={endDrag}
       onDoubleClick={() => onChange(0.5)}
       onKeyDown={(event) => {
-        if (event.key === "ArrowLeft") {
+        if (event.key === (vertical ? "ArrowUp" : "ArrowLeft")) {
           event.preventDefault();
           nudge(event.shiftKey ? -KEY_STEP_FAST : -KEY_STEP);
-        } else if (event.key === "ArrowRight") {
+        } else if (event.key === (vertical ? "ArrowDown" : "ArrowRight")) {
           event.preventDefault();
           nudge(event.shiftKey ? KEY_STEP_FAST : KEY_STEP);
         }

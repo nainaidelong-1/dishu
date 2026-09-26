@@ -111,6 +111,15 @@ export function SettingsPopover({ settings, onChange, onClose }: SettingsPopover
         />
       </div>
 
+      <label className="settings-row">正文行高
+        <input aria-label="正文行高" type="number" min="1.2" max="2.4" step="0.1" value={settings.lineHeight}
+          onChange={(e) => onChange({ lineHeight: Math.max(1.2, Math.min(2.4, Number(e.target.value))) })} />
+      </label>
+      <label className="settings-row">Tab 缩进
+        <select aria-label="Tab 缩进" value={settings.tabSize} onChange={(e) => onChange({ tabSize: Number(e.target.value) })}>
+          {[1,2,4,8].map(n => <option key={n} value={n}>{n} 空格</option>)}
+        </select>
+      </label>
       <div className="settings-row">
         <button type="button" className="btn" onClick={onClose} data-testid="settings-done">
           完成

@@ -32,6 +32,10 @@ export function isMarkdownPath(path: string): boolean {
 }
 
 export interface EditorPaneProps {
+  tabSize?: number;
+  verticalSplit?: boolean;
+  onVerticalSplitChange?(): void;
+  readDisk?(): Promise<string>;
   file: OpenFileState | null;
   isDirty: boolean;
   /** 磁盘上的内容已被外部修改（R-12） */
@@ -62,6 +66,10 @@ export interface EditorPaneProps {
 }
 
 export function EditorPane({
+  tabSize = 2,
+  verticalSplit = false,
+  onVerticalSplitChange,
+  readDisk,
   file,
   isDirty,
   externallyChanged,
@@ -82,6 +90,9 @@ export function EditorPane({
   splitRatio,
   onSplitRatioChange,
 }: EditorPaneProps) {
+  const [diskText, setDiskText] = useState<string | null>(null);
+  const compareRequest = useRef(0);
+  useEffect(() => { compareRequest.current++; setDiskText(null); }, [file?.path, externallyChanged]);
   // 分屏容器（grid）的引用：分隔条拖动时直接改它的 grid-template-columns，
   // 不走 React 状态，避免每帧重渲染整棵树
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -166,6 +177,7 @@ export function EditorPane({
         </span>
 
         {/* 视图切换：用分段控件而不是三个按钮，视觉上是一个整体的"开关" */}
+        {mode === "split" ? <button className="btn" onClick={onVerticalSplitChange} aria-label="切换分屏方向">{verticalSplit ? "左右分屏" : "上下分屏"}</button> : null}
         <div className="segmented" role="group" aria-label="视图模式">
           {(
             [
@@ -211,6 +223,10 @@ export function EditorPane({
         <div className="banner banner-warn" role="alert" data-testid="conflict-banner">
           <span>磁盘上的这个文件已被其他程序修改。你的改动尚未丢失，请选择处理方式。</span>
           <span className="banner-actions">
+            <button type="button" className="btn" onClick={() => {
+              const request = ++compareRequest.current;
+              void readDisk?.().then(text => { if (request === compareRequest.current) setDiskText(text); }).catch(error => onNotice?.(`读取磁盘版本失败：${String(error)}`));
+            }}>并排对比</button>
             <button type="button" className="btn" onClick={onReload} data-testid="reload-from-disk">
               加载磁盘版本
             </button>
@@ -226,6 +242,11 @@ export function EditorPane({
         </div>
       ) : null}
 
+      {diskText !== null ? <section className="conflict-comparison" aria-label="版本对比">
+        <header>版本对比（只读）<button className="btn" onClick={() => setDiskText(null)}>关闭对比</button></header>
+        <div><label>我的版本<textarea readOnly value={file.text} aria-label="我的版本" /></label><label>磁盘版本<textarea readOnly value={diskText} aria-label="磁盘版本" /></label></div>
+      </section> : null}
+
       {mode === "preview" ? null : (
         <EditorToolbar
           headingLevel={headingLevelOfLine(currentLine)}
@@ -238,14 +259,15 @@ export function EditorPane({
       )}
 
       <div
-        className={`doc-body doc-body-${mode}`}
+        className={`doc-body doc-body-${mode}${verticalSplit && mode === "split" ? " doc-body-vertical" : ""}`}
         data-testid="doc-body"
         data-mode={mode}
         ref={bodyRef}
-        style={mode === "split" && markdown ? { gridTemplateColumns: splitColumns(splitRatio) } : undefined}
+        style={mode === "split" && markdown ? verticalSplit ? { gridTemplateColumns: "minmax(0, 1fr)", gridTemplateRows: splitColumns(splitRatio) } : { gridTemplateColumns: splitColumns(splitRatio) } : undefined}
       >
         {mode === "preview" ? null : (
           <SourceEditor
+            tabSize={tabSize}
             ref={editorRef}
             value={file.text}
             path={file.path}
@@ -258,6 +280,7 @@ export function EditorPane({
 
         {mode === "split" && markdown ? (
           <SplitHandle
+            vertical={verticalSplit}
             containerRef={bodyRef}
             ratio={splitRatio}
             onChange={onSplitRatioChange}

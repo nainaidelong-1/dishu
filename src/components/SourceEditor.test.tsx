@@ -12,8 +12,10 @@
  */
 
 import { EditorView } from "@codemirror/view";
+import { EditorState } from "@codemirror/state";
+import { openSearchPanel, setSearchQuery, SearchQuery } from "@codemirror/search";
 import { createRef } from "react";
-import { fireEvent, render } from "@testing-library/react";
+import { act, fireEvent, render } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { SourceEditor } from "./SourceEditor";
@@ -36,6 +38,19 @@ function currentView(container: HTMLElement): EditorView {
 }
 
 describe("SourceEditor（真 CodeMirror）", () => {
+  it("changes indentation without destroying the editor and shows live search counts", () => {
+    const props = { value: "word word WORD", path: "a.md", onChange: vi.fn(), onCaretChange: vi.fn() };
+    const { container, rerender } = render(<SourceEditor {...props} tabSize={2} />);
+    const view = currentView(container);
+    rerender(<SourceEditor {...props} tabSize={4} />);
+    expect(currentView(container)).toBe(view);
+    expect(view.state.facet(EditorState.tabSize)).toBe(4);
+    act(() => { openSearchPanel(view); view.dispatch({ effects: setSearchQuery.of(new SearchQuery({ search: "word" })) }); });
+    expect(container.querySelector(".search-count")).toHaveTextContent("3 处匹配");
+    expect(currentView(container)).toBe(view);
+    act(() => { view.dispatch({ effects: setSearchQuery.of(new SearchQuery({ search: "word", caseSensitive: true })) }); });
+    expect(container.querySelector(".search-count")).toHaveTextContent("2 处匹配");
+  });
   it("挂载后渲染出文档内容与行号槽", () => {
     const { container } = render(
       <SourceEditor value={"第一行\n第二行"} path="a.md" onChange={vi.fn()} onCaretChange={vi.fn()} />,
