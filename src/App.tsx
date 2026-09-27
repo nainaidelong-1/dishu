@@ -5,7 +5,7 @@
  * （注入内存 provider）就能驱动完整主链路，不需要原生层。
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent } from "react";
 import type { EditorState } from "@codemirror/state";
 
 import "./App.css";
@@ -29,15 +29,18 @@ import {
   closeSecondaryPane,
   DEFAULT_DOCUMENT_VIEW,
   documentReference,
+  moveDocumentTab,
   paneForDocument,
   readDocumentLayout,
   remapDocumentsInLayout,
   removeDocumentsFromLayout,
   splitDocumentLayout,
+  splitDocumentWithTab,
   writeDocumentLayout,
   type DocumentLayout,
   type DocumentPaneId,
   type DocumentReference,
+  type DocumentSplitEdge,
   type DocumentViewState,
 } from "./workspace/documentTabs";
 import type { DirtyDocumentReference } from "./workspace/confirm";
@@ -49,6 +52,37 @@ import { subscribeToDroppedPaths } from "./runtime/openPathEvents";
 import { subscribeToPendingOpenPaths } from "./runtime/pendingOpenPaths";
 import type { UnlistenFn } from "@tauri-apps/api/event";
 
+const DOCUMENT_TAB_DRAG_TYPE = "application/x-mdreader-document-tab";
+
+type DocumentTabDropHint =
+  | { kind: "insert"; paneId: DocumentPaneId; index: number }
+  | { kind: "panel"; paneId: DocumentPaneId; position: DocumentSplitEdge | "center" };
+
+function documentIdFromTransfer(dataTransfer: DataTransfer, fallback: string | null): string | null {
+  const raw = dataTransfer.getData(DOCUMENT_TAB_DRAG_TYPE);
+  if (!raw) return fallback;
+  try {
+    const value: unknown = JSON.parse(raw);
+    return typeof value === "string" ? value : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function splitEdgeAtPoint(element: HTMLElement, clientX: number, clientY: number): DocumentSplitEdge | "center" {
+  const rect = element.getBoundingClientRect();
+  if (rect.width <= 0 || rect.height <= 0) return "center";
+  const x = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+  const y = Math.max(0, Math.min(1, (clientY - rect.top) / rect.height));
+  const xEdge = Math.min(x, 1 - x);
+  const yEdge = Math.min(y, 1 - y);
+  const nearX = xEdge <= 0.2;
+  const nearY = yEdge <= 0.2;
+  if (!nearX && !nearY) return "center";
+  if (nearX && (!nearY || xEdge <= yEdge)) return x < 0.5 ? "left" : "right";
+  return y < 0.5 ? "top" : "bottom";
+}
+
 function App() {
   const environment = useMemo(() => createEnvironment(), []);
   // 确认一律走应用内模态（R-06 / R-11）：不依赖原生对话框的行为，
@@ -58,6 +92,8 @@ function App() {
   const editorStatesRef = useRef(new Map<string, EditorState>());
   const [unsavedDocuments, setUnsavedDocuments] = useState<DirtyDocumentReference[] | null>(null);
   const resolveUnsavedRef = useRef<((continueOperation: boolean) => void) | null>(null);
+  const [draggedDocumentId, setDraggedDocumentId] = useState<string | null>(null);
+  const [documentTabDropHint, setDocumentTabDropHint] = useState<DocumentTabDropHint | null>(null);
   const confirmDiscard = useCallback((candidates: DirtyDocumentReference[] = []): Promise<boolean> => {
     const dirty = candidates.filter((item) => workspaceRef.current?.isDocumentDirty(item.workspaceRoot, item.path));
     if (dirty.length === 0) return Promise.resolve(true);
@@ -416,6 +452,114 @@ function App() {
     else commitDocumentLayout((current) => ({ ...current, focusedPane: paneId }));
   }, [activateTab, commitDocumentLayout]);
 
+  const beginDocumentTabDrag = useCallback((event: ReactDragEvent<HTMLButtonElement>, reference: DocumentReference, paneId: DocumentPaneId): void => {
+    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.setData(DOCUMENT_TAB_DRAG_TYPE, JSON.stringify(reference.id));
+    setDraggedDocumentId(reference.id);
+    activateTab(reference.id, paneId);
+  }, [activateTab]);
+
+  const endDocumentTabDrag = useCallback((): void => {
+    setDraggedDocumentId(null);
+    setDocumentTabDropHint(null);
+  }, []);
+
+  const commitDocumentTabMove = useCallback((id: string, targetPaneId: DocumentPaneId, targetIndex: number): boolean => {
+    const current = documentLayoutRef.current;
+    const sourcePaneId = paneForDocument(current, id);
+    const reference = sourcePaneId ? current[sourcePaneId].tabs.find((tab) => tab.id === id) : undefined;
+    if (!sourcePaneId || !reference) return false;
+    const next = moveDocumentTab(current, id, targetPaneId, targetIndex);
+    if (next === current) {
+      if (sourcePaneId !== targetPaneId && sourcePaneId === "primary" && current.primary.tabs.length === 1) {
+        workspace.notice("主面板至少保留一个已打开文档");
+      }
+      return false;
+    }
+    workspace.activateDocument(reference.root, reference.path);
+    commitDocumentLayout(() => next);
+    return true;
+  }, [commitDocumentLayout, workspace.activateDocument, workspace.notice]);
+
+  const handleTabDragOver = useCallback((event: ReactDragEvent<HTMLElement>, paneId: DocumentPaneId, targetIndex: number, targetId?: string): void => {
+    const id = documentIdFromTransfer(event.dataTransfer, draggedDocumentId);
+    if (!id || !paneForDocument(documentLayoutRef.current, id)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    event.dataTransfer.dropEffect = "move";
+    let visualIndex = targetIndex;
+    if (targetId) {
+      const rect = event.currentTarget.getBoundingClientRect();
+      if (event.clientX >= rect.left + rect.width / 2) visualIndex += 1;
+    }
+    setDocumentTabDropHint({ kind: "insert", paneId, index: visualIndex });
+  }, [draggedDocumentId]);
+
+  const handleTabDrop = useCallback((event: ReactDragEvent<HTMLElement>, paneId: DocumentPaneId, targetIndex: number, targetId?: string): void => {
+    const id = documentIdFromTransfer(event.dataTransfer, draggedDocumentId);
+    if (!id) return;
+    event.preventDefault();
+    event.stopPropagation();
+    let insertionIndex = targetIndex;
+    if (targetId) {
+      const rect = event.currentTarget.getBoundingClientRect();
+      if (event.clientX >= rect.left + rect.width / 2) insertionIndex += 1;
+    }
+    const current = documentLayoutRef.current;
+    const sourcePaneId = paneForDocument(current, id);
+    if (sourcePaneId === paneId) {
+      const sourceIndex = current[paneId].tabs.findIndex((tab) => tab.id === id);
+      if (sourceIndex >= 0 && sourceIndex < insertionIndex) insertionIndex -= 1;
+    }
+    commitDocumentTabMove(id, paneId, insertionIndex);
+    endDocumentTabDrag();
+  }, [commitDocumentTabMove, draggedDocumentId, endDocumentTabDrag]);
+
+  const handleDocumentPanelDragOver = useCallback((event: ReactDragEvent<HTMLElement>, paneId: DocumentPaneId): void => {
+    const id = documentIdFromTransfer(event.dataTransfer, draggedDocumentId);
+    const current = documentLayoutRef.current;
+    const sourcePaneId = id ? paneForDocument(current, id) : null;
+    if (!sourcePaneId) return;
+    const position = splitEdgeAtPoint(event.currentTarget, event.clientX, event.clientY);
+    if (!current.split && paneId === "primary" && position !== "center") {
+      event.preventDefault();
+      event.stopPropagation();
+      event.dataTransfer.dropEffect = "move";
+      setDocumentTabDropHint({ kind: "panel", paneId, position });
+    } else if (current.split && sourcePaneId !== paneId) {
+      event.preventDefault();
+      event.stopPropagation();
+      event.dataTransfer.dropEffect = "move";
+      setDocumentTabDropHint({ kind: "panel", paneId, position: "center" });
+    }
+  }, [draggedDocumentId]);
+
+  const handleDocumentPanelDrop = useCallback((event: ReactDragEvent<HTMLElement>, paneId: DocumentPaneId): void => {
+    const id = documentIdFromTransfer(event.dataTransfer, draggedDocumentId);
+    if (!id) return;
+    const current = documentLayoutRef.current;
+    const sourcePaneId = paneForDocument(current, id);
+    if (!sourcePaneId) return;
+    event.preventDefault();
+    event.stopPropagation();
+
+    if (current.split) {
+      if (sourcePaneId !== paneId) commitDocumentTabMove(id, paneId, current[paneId].tabs.length);
+    } else if (paneId === "primary") {
+      const position = splitEdgeAtPoint(event.currentTarget, event.clientX, event.clientY);
+      if (position !== "center") {
+        const next = splitDocumentWithTab(current, id, position);
+        if (next !== current) {
+          const reference = current.primary.tabs.find((tab) => tab.id === id);
+          if (reference) workspace.activateDocument(reference.root, reference.path);
+          commitDocumentLayout(() => next);
+          if (current.primary.tabs.length === 1) workspace.notice("已创建空分屏，请从文件树或快速打开选择另一份文档");
+        }
+      }
+    }
+    endDocumentTabDrag();
+  }, [commitDocumentLayout, commitDocumentTabMove, draggedDocumentId, endDocumentTabDrag, workspace.activateDocument, workspace.notice]);
+
   const closeTab = useCallback(async (reference: DocumentReference): Promise<void> => {
     const dirtyReference = { workspaceRoot: reference.root, path: reference.path };
     if (workspace.isDocumentDirty(reference.root, reference.path) && !(await confirmDiscard([dirtyReference]))) return;
@@ -520,6 +664,9 @@ function App() {
         return null;
       }
     };
+    const panelDropPosition = documentTabDropHint?.kind === "panel" && documentTabDropHint.paneId === paneId
+      ? documentTabDropHint.position
+      : null;
 
     const handleRelativeLink = async (href: string): Promise<void> => {
       if (!activeReference || !file) return;
@@ -536,9 +683,15 @@ function App() {
 
     return (
       <section
-        className={`document-panel${documentLayout.focusedPane === paneId ? " document-panel--focused" : ""}`}
+        className={`document-panel${documentLayout.focusedPane === paneId ? " document-panel--focused" : ""}${panelDropPosition ? " document-panel--drop-target" : ""}`}
         aria-label={paneId === "primary" ? "主文档面板" : "第二文档面板"}
         data-testid={`document-panel-${paneId}`}
+        onDragOver={(event) => handleDocumentPanelDragOver(event, paneId)}
+        onDrop={(event) => handleDocumentPanelDrop(event, paneId)}
+        onDragLeave={(event) => {
+          if (event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)) return;
+          setDocumentTabDropHint((current) => current?.kind === "panel" && current.paneId === paneId ? null : current);
+        }}
         onPointerDownCapture={() => {
           if (documentLayoutRef.current.focusedPane !== paneId) focusDocumentPane(paneId);
         }}
@@ -546,20 +699,41 @@ function App() {
           if (documentLayoutRef.current.focusedPane !== paneId) focusDocumentPane(paneId);
         }}
       >
-        <div className="document-tabs" role="tablist" aria-label={`${paneId === "primary" ? "主" : "第二"}面板文档`}>
-          {pane.tabs.map((reference) => {
+        <div
+          className="document-tabs"
+          role="tablist"
+          aria-label={`${paneId === "primary" ? "主" : "第二"}面板文档`}
+          onDragOver={(event) => handleTabDragOver(event, paneId, pane.tabs.length)}
+          onDrop={(event) => handleTabDrop(event, paneId, pane.tabs.length)}
+          onDragLeave={(event) => {
+            if (event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)) return;
+            setDocumentTabDropHint((current) => current?.kind === "insert" && current.paneId === paneId ? null : current);
+          }}
+        >
+          {pane.tabs.map((reference, index) => {
             const tabDirty = workspace.isDocumentDirty(reference.root, reference.path);
+            const insertHint = documentTabDropHint?.kind === "insert" && documentTabDropHint.paneId === paneId
+              ? documentTabDropHint.index
+              : -1;
             return (
-              <div className="document-tab-wrap" key={reference.id}>
+              <div
+                className={`document-tab-wrap${insertHint === index ? " document-tab-wrap--drop-before" : ""}${insertHint === index + 1 ? " document-tab-wrap--drop-after" : ""}`}
+                key={reference.id}
+                onDragOver={(event) => handleTabDragOver(event, paneId, index, reference.id)}
+                onDrop={(event) => handleTabDrop(event, paneId, index, reference.id)}
+              >
                 <button
                   type="button"
                   role="tab"
+                  draggable
                   aria-selected={pane.activeId === reference.id}
                   className={`document-tab${pane.activeId === reference.id ? " is-active" : ""}`}
                   title={`${reference.root} / ${reference.path}`}
                   data-testid="document-tab"
                   data-document-id={reference.id}
                   onClick={() => activateTab(reference.id, paneId)}
+                  onDragStart={(event) => beginDocumentTabDrag(event, reference, paneId)}
+                  onDragEnd={endDocumentTabDrag}
                 >
                   <span>{basenameOf(reference.path)}</span>
                   {tabDirty ? <span className="document-tab-dirty" aria-label="未保存">●</span> : null}
@@ -621,6 +795,16 @@ function App() {
             : undefined}
           onSplitRatioChange={(ratio) => updateSettings({ splitRatio: ratio })}
         />
+        {panelDropPosition ? (
+          <div
+            className={`document-panel-drop-preview document-panel-drop-preview--${panelDropPosition}`}
+            data-testid="document-panel-drop-preview"
+            data-drop-position={panelDropPosition}
+            aria-hidden="true"
+          >
+            <span>{panelDropPosition === "center" ? "移动到此面板" : `放到${panelDropPosition === "left" ? "左侧" : panelDropPosition === "right" ? "右侧" : panelDropPosition === "top" ? "上方" : "下方"}创建分屏`}</span>
+          </div>
+        ) : null}
       </section>
     );
   };

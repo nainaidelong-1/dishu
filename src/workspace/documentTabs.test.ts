@@ -7,11 +7,13 @@ import {
   closeSecondaryPane,
   documentReference,
   emptyDocumentLayout,
+  moveDocumentTab,
   parseDocumentLayout,
   paneForDocument,
   remapDocumentsInLayout,
   removeDocumentsFromLayout,
   splitDocumentLayout,
+  splitDocumentWithTab,
 } from "./documentTabs";
 
 const first = documentReference("C:\\docs", "guide.md");
@@ -50,6 +52,71 @@ describe("document tab layout", () => {
     expect(layout.focusedPane).toBe("primary");
     expect(layout.primary.activeId).toBe(first.id);
     expect(paneForDocument(layout, first.id)).toBe("primary");
+  });
+
+  it("reorders tabs within a pane while retaining the active document", () => {
+    let layout = addDocumentToLayout(emptyDocumentLayout(), first);
+    layout = addDocumentToLayout(layout, second);
+    layout = addDocumentToLayout(layout, third);
+    layout = moveDocumentTab(layout, first.id, "primary", 2);
+
+    expect(layout.primary.tabs.map((tab) => tab.id)).toEqual([second.id, third.id, first.id]);
+    expect(layout.primary.activeId).toBe(third.id);
+  });
+
+  it("moves a tab into the other pane and selects its neighboring source tab", () => {
+    let layout = addDocumentToLayout(emptyDocumentLayout(), first);
+    layout = addDocumentToLayout(layout, second);
+    layout = splitDocumentLayout(layout);
+    layout = addDocumentToLayout(layout, third);
+    layout = moveDocumentTab(layout, second.id, "secondary", 1);
+
+    expect(layout.primary.tabs.map((tab) => tab.id)).toEqual([first.id]);
+    expect(layout.primary.activeId).toBe(first.id);
+    expect(layout.secondary.tabs.map((tab) => tab.id)).toEqual([third.id, second.id]);
+    expect(layout.secondary.activeId).toBe(second.id);
+    expect(layout.focusedPane).toBe("secondary");
+  });
+
+  it("does not leave the primary pane empty when moving its last tab", () => {
+    let layout = addDocumentToLayout(emptyDocumentLayout(), first);
+    layout = splitDocumentLayout(layout);
+    layout = addDocumentToLayout(layout, second);
+    layout = closeDocumentInLayout(layout, first.id);
+    const moved = moveDocumentTab(layout, second.id, "secondary", 0);
+
+    expect(moved).toBe(layout);
+    expect(moved.primary.tabs.map((tab) => tab.id)).toEqual([second.id]);
+  });
+
+  it.each([
+    ["right", "horizontal", "primary", "secondary"],
+    ["left", "horizontal", "secondary", "primary"],
+    ["bottom", "vertical", "primary", "secondary"],
+    ["top", "vertical", "secondary", "primary"],
+  ] as const)("creates a %s split by moving the dragged tab to that edge", (edge, direction, remainingPaneId, draggedPaneId) => {
+    let layout = addDocumentToLayout(emptyDocumentLayout(), first);
+    layout = addDocumentToLayout(layout, second);
+    layout = addDocumentToLayout(layout, third);
+    layout = splitDocumentWithTab(layout, second.id, edge);
+
+    expect(layout.split).toBe(true);
+    expect(layout.direction).toBe(direction);
+    expect(layout[remainingPaneId].tabs.map((tab) => tab.id)).toEqual([first.id, third.id]);
+    expect(layout[remainingPaneId].activeId).toBe(third.id);
+    expect(layout[draggedPaneId].tabs.map((tab) => tab.id)).toEqual([second.id]);
+    expect(layout[draggedPaneId].activeId).toBe(second.id);
+    expect(layout.focusedPane).toBe(draggedPaneId);
+  });
+
+  it("keeps the only tab in place and opens an empty pane when dropped at an edge", () => {
+    const layout = addDocumentToLayout(emptyDocumentLayout(), first);
+    const split = splitDocumentWithTab(layout, first.id, "right");
+
+    expect(split.split).toBe(true);
+    expect(split.primary.tabs).toEqual([first]);
+    expect(split.secondary.tabs).toEqual([]);
+    expect(split.focusedPane).toBe("secondary");
   });
 
   it("keeps a pane with remaining tabs and selects the neighboring tab after close", () => {

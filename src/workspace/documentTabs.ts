@@ -3,6 +3,7 @@ import type { SourceRange } from "../markdown/sourceRanges";
 export type DocumentViewMode = "source" | "split" | "preview";
 export type DocumentPaneId = "primary" | "secondary";
 export type DocumentSplitDirection = "horizontal" | "vertical";
+export type DocumentSplitEdge = "left" | "right" | "top" | "bottom";
 
 export interface DocumentReference {
   id: string;
@@ -206,6 +207,83 @@ export function splitDocumentLayout(layout: DocumentLayout): DocumentLayout {
     ratio: 0.5,
     secondary: emptyPane(),
     focusedPane: "secondary",
+  };
+}
+
+/** Move a tab within its current strip or into the other already-open pane. */
+export function moveDocumentTab(
+  layout: DocumentLayout,
+  id: string,
+  targetPaneId: DocumentPaneId,
+  targetIndex: number,
+): DocumentLayout {
+  const sourcePaneId = paneForDocument(layout, id);
+  if (!sourcePaneId || (targetPaneId === "secondary" && !layout.split)) return layout;
+  const sourcePane = layout[sourcePaneId];
+  const sourceIndex = sourcePane.tabs.findIndex((tab) => tab.id === id);
+  const reference = sourcePane.tabs[sourceIndex];
+  if (!reference) return layout;
+
+  if (sourcePaneId === targetPaneId) {
+    const tabs = sourcePane.tabs.filter((tab) => tab.id !== id);
+    const insertionIndex = Math.max(0, Math.min(tabs.length, Math.floor(targetIndex)));
+    tabs.splice(insertionIndex, 0, reference);
+    if (tabs.every((tab, index) => tab.id === sourcePane.tabs[index]?.id) && layout.focusedPane === targetPaneId) return layout;
+    return { ...layout, [targetPaneId]: { ...sourcePane, tabs }, focusedPane: targetPaneId };
+  }
+
+  // The primary pane anchors the two-pane layout. Keep at least one document there.
+  if (sourcePaneId === "primary" && sourcePane.tabs.length === 1) return layout;
+  const targetPane = layout[targetPaneId];
+  if (targetPane.tabs.some((tab) => tab.id === id)) return layout;
+
+  const sourceTabs = sourcePane.tabs.filter((tab) => tab.id !== id);
+  const sourceActiveId = sourcePane.activeId === id
+    ? sourceTabs[Math.min(sourceIndex, sourceTabs.length - 1)]?.id ?? null
+    : sourcePane.activeId;
+  const targetTabs = [...targetPane.tabs];
+  const insertionIndex = Math.max(0, Math.min(targetTabs.length, Math.floor(targetIndex)));
+  targetTabs.splice(insertionIndex, 0, reference);
+
+  let next: DocumentLayout = {
+    ...layout,
+    [sourcePaneId]: { tabs: sourceTabs, activeId: sourceActiveId },
+    [targetPaneId]: { tabs: targetTabs, activeId: id },
+    focusedPane: targetPaneId,
+  };
+  if (sourcePaneId === "secondary" && sourceTabs.length === 0) {
+    next = { ...next, split: false, secondary: emptyPane(), focusedPane: "primary" };
+  }
+  return next;
+}
+
+/** Create the first split by dropping a tab at an edge of the current document pane. */
+export function splitDocumentWithTab(layout: DocumentLayout, id: string, edge: DocumentSplitEdge): DocumentLayout {
+  if (layout.split || paneForDocument(layout, id) !== "primary") return layout;
+  const sourceIndex = layout.primary.tabs.findIndex((tab) => tab.id === id);
+  const reference = layout.primary.tabs[sourceIndex];
+  if (!reference) return layout;
+
+  const direction: DocumentSplitDirection = edge === "top" || edge === "bottom" ? "vertical" : "horizontal";
+  if (layout.primary.tabs.length === 1) return { ...splitDocumentLayout(layout), direction };
+
+  const remaining = layout.primary.tabs.filter((tab) => tab.id !== id);
+  const remainingActiveId = layout.primary.activeId === id
+    ? remaining[Math.min(sourceIndex, remaining.length - 1)]?.id ?? null
+    : layout.primary.activeId;
+  const draggedToFirst = edge === "left" || edge === "top";
+  const draggedPaneId: DocumentPaneId = draggedToFirst ? "primary" : "secondary";
+  const remainingPane = { tabs: remaining, activeId: remainingActiveId };
+  const draggedPane = { tabs: [reference], activeId: id };
+
+  return {
+    ...layout,
+    primary: draggedToFirst ? draggedPane : remainingPane,
+    secondary: draggedToFirst ? remainingPane : draggedPane,
+    split: true,
+    direction,
+    ratio: 0.5,
+    focusedPane: draggedPaneId,
   };
 }
 

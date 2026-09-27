@@ -27,6 +27,48 @@ test("switching tabs retains each unsaved buffer and duplicate opens reuse the t
   await expect(page.getByRole("tab")).toHaveCount(2);
 });
 
+test("dragging tabs reorders them and preserves the order after restart", async ({ page }) => {
+  await page.getByTestId("tree-item-docs").click();
+  await page.getByTestId("tree-item-docs/guide.md").click();
+  const primary = page.getByTestId("document-panel-primary");
+  const guide = primary.getByRole("tab", { name: /guide\.md/ });
+  const readme = primary.getByRole("tab", { name: /README\.md/ });
+
+  await guide.dragTo(readme, { targetPosition: { x: 4, y: 18 } });
+  await expect(primary.getByRole("tab")).toHaveText(["guide.md", "README.md"]);
+
+  await page.reload();
+  await page.getByTestId("open-workspace").click();
+  await expect(page.getByTestId("document-panel-primary").getByRole("tab")).toHaveText(["guide.md", "README.md"]);
+});
+
+test("dragging a tab to another panel moves the document without duplicating it", async ({ page }) => {
+  await page.getByTestId("tree-item-docs").click();
+  await page.getByTestId("tree-item-docs/guide.md").click();
+  await page.getByTestId("split-documents").click();
+
+  const primary = page.getByTestId("document-panel-primary");
+  const secondary = page.getByTestId("document-panel-secondary");
+  await primary.getByRole("tab", { name: /guide\.md/ }).dragTo(secondary.getByRole("tablist"), { targetPosition: { x: 90, y: 18 } });
+
+  await expect(primary.getByRole("tab")).toHaveText(["README.md"]);
+  await expect(secondary.getByRole("tab")).toHaveText(["guide.md"]);
+});
+
+test("dragging a tab to a panel edge creates a split and opens it there", async ({ page }) => {
+  await page.getByTestId("tree-item-docs").click();
+  await page.getByTestId("tree-item-docs/guide.md").click();
+  const primary = page.getByTestId("document-panel-primary");
+  const box = await primary.boundingBox();
+  if (!box) throw new Error("Primary document pane is missing");
+
+  await primary.getByRole("tab", { name: /guide\.md/ }).dragTo(primary, { targetPosition: { x: box.width - 4, y: box.height / 2 } });
+
+  await expect(page.getByTestId("documents-layout")).toHaveClass(/documents-layout--horizontal/);
+  await expect(page.getByTestId("document-panel-primary").getByRole("tab")).toHaveText(["README.md"]);
+  await expect(page.getByTestId("document-panel-secondary").getByRole("tab")).toHaveText(["guide.md"]);
+});
+
 test("the empty split panel receives the next file and restores its layout after restart", async ({ page }) => {
   await page.getByTestId("split-documents").click();
   await expect(page.getByTestId("document-panel-secondary")).toBeVisible();
