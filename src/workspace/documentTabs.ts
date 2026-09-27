@@ -36,6 +36,9 @@ export interface DocumentLayout {
 }
 
 export const DOCUMENT_LAYOUT_KEY = "mdreader.documents.v1";
+export function documentLayoutStorageKey(windowLabel: string): string {
+  return windowLabel === "main" ? DOCUMENT_LAYOUT_KEY : `${DOCUMENT_LAYOUT_KEY}.${windowLabel}`;
+}
 export const DEFAULT_DOCUMENT_VIEW: DocumentViewState = {
   mode: "split",
   selection: { from: 0, to: 0 },
@@ -146,18 +149,18 @@ export function parseDocumentLayout(value: unknown): DocumentLayout {
   };
 }
 
-export function readDocumentLayout(): DocumentLayout {
+export function readDocumentLayout(storageKey = DOCUMENT_LAYOUT_KEY): DocumentLayout {
   try {
-    const raw = window.localStorage.getItem(DOCUMENT_LAYOUT_KEY);
+    const raw = window.localStorage.getItem(storageKey);
     return raw === null ? emptyDocumentLayout() : parseDocumentLayout(JSON.parse(raw));
   } catch {
     return emptyDocumentLayout();
   }
 }
 
-export function writeDocumentLayout(layout: DocumentLayout): void {
+export function writeDocumentLayout(layout: DocumentLayout, storageKey = DOCUMENT_LAYOUT_KEY): void {
   try {
-    window.localStorage.setItem(DOCUMENT_LAYOUT_KEY, JSON.stringify(layout));
+    window.localStorage.setItem(storageKey, JSON.stringify(layout));
   } catch {
     // Session persistence is best effort when local storage is unavailable.
   }

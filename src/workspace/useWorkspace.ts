@@ -93,6 +93,8 @@ export interface WorkspaceController {
   removeEntry(path: RelPath, root?: string): Promise<boolean>;
   setText(text: string): void;
   setDocumentText(root: string, path: RelPath, text: string): void;
+  /** Restore a document snapshot received from another application window. */
+  restoreDocumentState(document: OpenFileState): void;
   setEncoding(encoding: TextEncoding): void;
   setDocumentEncoding(root: string, path: RelPath, encoding: TextEncoding): void;
   save(): Promise<void>;
@@ -680,6 +682,18 @@ export function useWorkspace(
     updateDocument(root, path, (current) => ({ ...current, text }));
   }, [updateDocument]);
 
+  const restoreDocumentState = useCallback((document: OpenFileState): void => {
+    const key = documentId(document.workspaceRoot, document.path);
+    const restored = { ...document };
+    const nextDocuments = { ...documentsRef.current, [key]: restored };
+    documentsRef.current = nextDocuments;
+    setDocuments(nextDocuments);
+    if (fileRef.current && documentId(fileRef.current.workspaceRoot, fileRef.current.path) === key) {
+      fileRef.current = restored;
+      setFile(restored);
+    }
+  }, []);
+
   const setEncoding = useCallback((encoding: TextEncoding): void => {
     updateFile((current) => current ? { ...current, encoding } : current);
   }, [updateFile]);
@@ -889,6 +903,7 @@ export function useWorkspace(
     removeEntry,
     setText,
     setDocumentText,
+    restoreDocumentState,
     setEncoding,
     setDocumentEncoding,
     save,

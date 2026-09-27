@@ -13,6 +13,7 @@
 
 import { EditorView } from "@codemirror/view";
 import { EditorState, Transaction } from "@codemirror/state";
+import { historyField } from "@codemirror/commands";
 import { openSearchPanel, setSearchQuery, SearchQuery } from "@codemirror/search";
 import { createRef } from "react";
 import { act, fireEvent, render } from "@testing-library/react";
@@ -174,6 +175,44 @@ describe("SourceEditor（真 CodeMirror）", () => {
     expect(currentView(secondRender.container).state.doc.toString()).toBe("原文");
     expect(secondChange).toHaveBeenCalledWith("原文");
     expect(firstChange).toHaveBeenCalledTimes(1);
+  });
+
+  it("序列化后跨窗口恢复撤销历史、光标和未保存文本", () => {
+    let retained: EditorState | undefined;
+    const firstRender = render(
+      <SourceEditor
+        value="原文"
+        path="a.md"
+        onChange={vi.fn()}
+        onCaretChange={vi.fn()}
+        onEditorStateChange={(state) => { retained = state; }}
+      />,
+    );
+    currentView(firstRender.container).dispatch({
+      changes: { from: 2, insert: " 修改" },
+      selection: { anchor: 5 },
+      annotations: Transaction.userEvent.of("input.type"),
+    });
+    expect(retained?.doc.toString()).toBe("原文 修改");
+    const serialized = retained?.toJSON({ history: historyField });
+    firstRender.unmount();
+
+    const editorRef = createRef<import("./SourceEditor").SourceEditorHandle>();
+    const secondRender = render(
+      <SourceEditor
+        ref={editorRef}
+        value="原文 修改"
+        path="a.md"
+        editorStateJSON={serialized}
+        onChange={vi.fn()}
+        onCaretChange={vi.fn()}
+      />,
+    );
+    const restored = currentView(secondRender.container);
+    expect(restored.state.selection.main.head).toBe(5);
+    expect(restored.state.doc.toString()).toBe("原文 修改");
+    expect(editorRef.current?.undo()).toBe(true);
+    expect(restored.state.doc.toString()).toBe("原文");
   });
 
   it("外部 value 变化时整体替换文档（打开另一个文件 / 加载磁盘版本）", () => {

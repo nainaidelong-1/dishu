@@ -52,6 +52,7 @@ export interface EditorPaneProps {
   onChange(text: string): void;
   /** Per-document CodeMirror state retains undo history while tabs and modes change. */
   editorState?: EditorState;
+  editorStateJSON?: unknown;
   onEditorStateChange?(state: EditorState): void;
   onEncodingChange(encoding: TextEncoding): void;
   onSave(): void;
@@ -89,6 +90,7 @@ export function EditorPane({
   onModeChange,
   onChange,
   editorState,
+  editorStateJSON,
   onEditorStateChange,
   onEncodingChange,
   onSave,
@@ -325,6 +327,7 @@ export function EditorPane({
             path={file.path}
             onChange={onChange}
             editorState={editorState}
+            editorStateJSON={editorStateJSON}
             onEditorStateChange={onEditorStateChange}
             onCaretChange={handleCaretChange}
             onSelectionChange={handleSourceSelection}

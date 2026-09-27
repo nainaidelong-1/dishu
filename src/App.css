@@ -975,10 +975,19 @@ body {
   white-space: nowrap;
   font-size: var(--text-sm);
   cursor: grab;
+  touch-action: none;
 }
 
 .document-tab:active {
   cursor: grabbing;
+}
+
+.document-tab.is-dragging {
+  opacity: 0.55;
+}
+
+.document-transfer-conflict-actions {
+  flex-wrap: wrap;
 }
 
 .document-panel-drop-preview {

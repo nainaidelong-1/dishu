@@ -18,10 +18,11 @@ export function useCloseGuard(
   kind: WorkspaceEnvironment["kind"],
   confirmDiscard: ConfirmDiscard,
   documents: DirtyDocumentReference[],
+  onCloseConfirmed?: () => void,
 ): void {
   // 事件回调注册一次，用 ref 读最新状态，避免频繁重绑
-  const stateRef = useRef({ shouldConfirm, confirmDiscard, documents });
-  stateRef.current = { shouldConfirm, confirmDiscard, documents };
+  const stateRef = useRef({ shouldConfirm, confirmDiscard, documents, onCloseConfirmed });
+  stateRef.current = { shouldConfirm, confirmDiscard, documents, onCloseConfirmed };
 
   useEffect(() => {
     if (kind === "tauri") {
@@ -30,10 +31,16 @@ export function useCloseGuard(
 
       void getCurrentWindow()
         .onCloseRequested(async (event) => {
-          if (!stateRef.current.shouldConfirm) return;
+          if (!stateRef.current.shouldConfirm) {
+            stateRef.current.onCloseConfirmed?.();
+            return;
+          }
           event.preventDefault();
           const confirmed = await stateRef.current.confirmDiscard(stateRef.current.documents);
-          if (confirmed) getCurrentWindow().destroy();
+          if (confirmed) {
+            stateRef.current.onCloseConfirmed?.();
+            getCurrentWindow().destroy();
+          }
         })
         .then((dispose) => {
           if (disposed) dispose();

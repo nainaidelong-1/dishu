@@ -1,5 +1,19 @@
 import { expect, test } from "@playwright/test";
 
+async function dragPointerTo(
+  page: import("@playwright/test").Page,
+  source: import("@playwright/test").Locator,
+  target: { x: number; y: number },
+): Promise<void> {
+  const box = await source.boundingBox();
+  if (!box) throw new Error("Document tab is missing");
+  const start = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down();
+  await page.mouse.move(target.x, target.y, { steps: 10 });
+  await page.mouse.up();
+}
+
 test.beforeEach(async ({ page }) => {
   await page.goto("/");
   await page.getByTestId("open-workspace").click();
@@ -33,8 +47,11 @@ test("dragging tabs reorders them and preserves the order after restart", async 
   const primary = page.getByTestId("document-panel-primary");
   const guide = primary.getByRole("tab", { name: /guide\.md/ });
   const readme = primary.getByRole("tab", { name: /README\.md/ });
+  await expect(guide).not.toHaveAttribute("draggable", "true");
 
-  await guide.dragTo(readme, { targetPosition: { x: 4, y: 18 } });
+  const readmeBox = await readme.boundingBox();
+  if (!readmeBox) throw new Error("README tab is missing");
+  await dragPointerTo(page, guide, { x: readmeBox.x + 4, y: readmeBox.y + readmeBox.height / 2 });
   await expect(primary.getByRole("tab")).toHaveText(["guide.md", "README.md"]);
 
   await page.reload();
@@ -49,7 +66,9 @@ test("dragging a tab to another panel moves the document without duplicating it"
 
   const primary = page.getByTestId("document-panel-primary");
   const secondary = page.getByTestId("document-panel-secondary");
-  await primary.getByRole("tab", { name: /guide\.md/ }).dragTo(secondary.getByRole("tablist"), { targetPosition: { x: 90, y: 18 } });
+  const targetStrip = await secondary.getByRole("tablist").boundingBox();
+  if (!targetStrip) throw new Error("Secondary tab strip is missing");
+  await dragPointerTo(page, primary.getByRole("tab", { name: /guide\.md/ }), { x: targetStrip.x + 90, y: targetStrip.y + targetStrip.height / 2 });
 
   await expect(primary.getByRole("tab")).toHaveText(["README.md"]);
   await expect(secondary.getByRole("tab")).toHaveText(["guide.md"]);
@@ -62,7 +81,7 @@ test("dragging a tab to a panel edge creates a split and opens it there", async 
   const box = await primary.boundingBox();
   if (!box) throw new Error("Primary document pane is missing");
 
-  await primary.getByRole("tab", { name: /guide\.md/ }).dragTo(primary, { targetPosition: { x: box.width - 4, y: box.height / 2 } });
+  await dragPointerTo(page, primary.getByRole("tab", { name: /guide\.md/ }), { x: box.x + box.width - 4, y: box.y + box.height / 2 });
 
   await expect(page.getByTestId("documents-layout")).toHaveClass(/documents-layout--horizontal/);
   await expect(page.getByTestId("document-panel-primary").getByRole("tab")).toHaveText(["README.md"]);

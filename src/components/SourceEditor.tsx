@@ -23,7 +23,7 @@ import {
   closeBrackets,
   closeBracketsKeymap,
 } from "@codemirror/autocomplete";
-import { defaultKeymap, history, historyKeymap, indentWithTab, isolateHistory, redo, undo } from "@codemirror/commands";
+import { defaultKeymap, history, historyField, historyKeymap, indentWithTab, isolateHistory, redo, undo } from "@codemirror/commands";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { HighlightStyle, indentUnit, syntaxHighlighting } from "@codemirror/language";
 import { getSearchQuery, searchPanelOpen, search, searchKeymap } from "@codemirror/search";
@@ -98,6 +98,8 @@ export interface SourceEditorProps {
   selection?: SourceRange;
   /** Retained per-document CodeMirror state, including history, across tab switches. */
   editorState?: EditorState;
+  /** Serialized CodeMirror state used when a document arrives from another window. */
+  editorStateJSON?: unknown;
   onEditorStateChange?(state: EditorState): void;
   scrollTop?: number;
   onScrollTopChange?(scrollTop: number): void;
@@ -223,7 +225,7 @@ const baseExtensions: Extension[] = [
 ];
 
 export const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(function SourceEditor(
-  { value, path, onChange, onCaretChange, onSelectionChange, selection, editorState, onEditorStateChange, scrollTop = 0, onScrollTopChange, tabSize = TAB_SIZE }: SourceEditorProps,
+  { value, path, onChange, onCaretChange, onSelectionChange, selection, editorState, editorStateJSON, onEditorStateChange, scrollTop = 0, onScrollTopChange, tabSize = TAB_SIZE }: SourceEditorProps,
   ref,
 ) {
   const [matchCount, setMatchCount] = useState<number | null>(null);
@@ -233,6 +235,7 @@ export const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(fu
   const pathRef = useRef<string | null>(null);
   // 挂载时生成"基础扩展 + 本实例的 updateListener"，重建状态时原样复用
   const extensionsRef = useRef<Extension[] | null>(null);
+  const appliedEditorStateJSONRef = useRef<unknown>(null);
 
   // 回调通过 ref 取最新值：updateListener 在挂载时注册一次，
   // 直接闭包会永远捕获第一轮渲染的旧回调
@@ -346,9 +349,19 @@ export const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(fu
     const extensions: Extension[] = [...baseExtensions, indentConfig.current.of([indentUnit.of(" ".repeat(tabSize)), EditorState.tabSize.of(tabSize)]), updateListener, commandKeymap];
     extensionsRef.current = extensions;
 
-    const state = editorState?.doc.toString() === value
+    let restoredState: EditorState | null = null;
+    if (editorStateJSON !== undefined && editorStateJSON !== null) {
+      try {
+        const candidate = EditorState.fromJSON(editorStateJSON, { doc: value, extensions }, { history: historyField });
+        if (candidate.doc.toString() === value) restoredState = candidate;
+      } catch {
+        // A stale or incompatible transfer should fall back to a fresh editor state.
+      }
+      appliedEditorStateJSONRef.current = editorStateJSON;
+    }
+    const state = restoredState ?? (editorState?.doc.toString() === value
       ? editorState.update({ effects: StateEffect.reconfigure.of(extensions) }).state
-      : EditorState.create({ doc: value, extensions });
+      : EditorState.create({ doc: value, extensions }));
     const view = new EditorView({ parent: hostRef.current, state });
 
     viewRef.current = view;
@@ -375,6 +388,26 @@ export const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(fu
     // value/path 由下方同步 effect 负责，这里只需要跑一次
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    if (editorStateJSON === undefined || editorStateJSON === null || appliedEditorStateJSONRef.current === editorStateJSON) return;
+    const view = viewRef.current;
+    const extensions = extensionsRef.current;
+    if (!view || !extensions) return;
+    try {
+      const nextState = EditorState.fromJSON(editorStateJSON, { doc: value, extensions }, { history: historyField });
+      if (nextState.doc.toString() !== value) return;
+      appliedEditorStateJSONRef.current = editorStateJSON;
+      view.setState(nextState);
+      handlersRef.current.onEditorStateChange?.(nextState);
+      const selection = nextState.selection.main;
+      handlersRef.current.onSelectionChange?.({ from: selection.from, to: selection.to });
+      const line = nextState.doc.lineAt(selection.head);
+      handlersRef.current.onCaretChange({ line: line.number, column: selection.head - line.from + 1 });
+    } catch {
+      // Keep the editor live with its current state if transfer history cannot be restored.
+    }
+  }, [editorStateJSON, value]);
 
   useEffect(() => {
     viewRef.current?.dispatch({ effects: indentConfig.current.reconfigure([indentUnit.of(" ".repeat(tabSize)), EditorState.tabSize.of(tabSize)]) });

@@ -289,6 +289,26 @@ describe("多文档缓冲区", () => {
     await expect(provider.readFile("README.md")).resolves.toMatchObject({ text: "# README 草稿\n", encoding: "utf-16le" });
   });
 
+  it("从另一个窗口恢复文档草稿与编码基线", async () => {
+    const { result } = await setup();
+    await act(async () => { await result.current.openFile("README.md"); });
+    const current = result.current.fileFor(TEST_ROOT, "README.md");
+    expect(current).not.toBeNull();
+
+    act(() => result.current.restoreDocumentState({
+      ...current!,
+      text: "另一窗口的未保存草稿",
+      encoding: "utf-16le",
+    }));
+
+    expect(result.current.fileFor(TEST_ROOT, "README.md")).toMatchObject({
+      text: "另一窗口的未保存草稿",
+      baselineText: SAMPLE_WORKSPACE["README.md"],
+      encoding: "utf-16le",
+    });
+    expect(result.current.isDocumentDirty(TEST_ROOT, "README.md")).toBe(true);
+  });
+
   it("批量关闭工作区时把所有脏文档交给确认回调", async () => {
     const confirmDiscard = vi.fn(async (_documents: DirtyDocumentReference[]) => false);
     const { result } = await setup(SAMPLE_WORKSPACE, { confirmDiscard });

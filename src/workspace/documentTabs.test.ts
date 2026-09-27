@@ -6,6 +6,7 @@ import {
   closeDocumentInLayout,
   closeSecondaryPane,
   documentReference,
+  documentLayoutStorageKey,
   emptyDocumentLayout,
   moveDocumentTab,
   parseDocumentLayout,
@@ -41,6 +42,11 @@ describe("document tab layout", () => {
     expect(split.ratio).toBe(0.5);
     expect(split.secondary).toEqual({ tabs: [], activeId: null });
     expect(split.focusedPane).toBe("secondary");
+  });
+
+  it("stores each native window layout independently while retaining the main layout key", () => {
+    expect(documentLayoutStorageKey("main")).toBe("mdreader.documents.v1");
+    expect(documentLayoutStorageKey("document-a12bc3")).toBe("mdreader.documents.v1.document-a12bc3");
   });
 
   it("activates an existing tab and its pane", () => {
