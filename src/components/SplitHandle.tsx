@@ -59,6 +59,8 @@ export function splitColumns(ratio: number): string {
 
 export interface SplitHandleProps {
   vertical?: boolean;
+  label?: string;
+  testId?: string;
   /** 分屏容器（grid）的引用：拖动时需要它的实时宽度 */
   containerRef: MutableRefObject<HTMLDivElement | null>;
   /** 当前比例（0–1，表示源码侧占比） */
@@ -67,7 +69,7 @@ export interface SplitHandleProps {
   onChange(ratio: number): void;
 }
 
-export function SplitHandle({ containerRef, ratio, onChange, vertical = false }: SplitHandleProps) {
+export function SplitHandle({ containerRef, ratio, onChange, vertical = false, label, testId = "split-handle" }: SplitHandleProps) {
   const [dragging, setDragging] = useState(false);
   const draftRef = useRef(ratio);
 
@@ -133,12 +135,12 @@ export function SplitHandle({ containerRef, ratio, onChange, vertical = false }:
       className={`split-handle${dragging ? " is-dragging" : ""}`}
       role="separator"
       aria-orientation={vertical ? "horizontal" : "vertical"}
-      aria-label={vertical ? "调整源码与预览的高度比例" : "调整源码与预览的宽度比例"}
+      aria-label={label ?? (vertical ? "调整源码与预览的高度比例" : "调整源码与预览的宽度比例")}
       aria-valuenow={Math.round(clampSplitRatio(ratio) * 100)}
       aria-valuemin={Math.round(MIN_SPLIT_RATIO * 100)}
       aria-valuemax={Math.round(MAX_SPLIT_RATIO * 100)}
       tabIndex={0}
-      data-testid="split-handle"
+      data-testid={testId}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={endDrag}

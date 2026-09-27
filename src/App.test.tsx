@@ -1,7 +1,8 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 import App from "./App";
+import { DOCUMENT_LAYOUT_KEY } from "./workspace/documentTabs";
 
 // 编辑器内核（CodeMirror 6）在 jsdom 里起不来；App 层测试关心的是主链路与状态语义，
 // 用同接口的 textarea 替身。真编辑器由 SourceEditor.test.tsx 与端到端（真实浏览器）覆盖。
@@ -17,6 +18,8 @@ vi.mock("./components/SourceEditor", () => import("./test/FakeSourceEditor"));
  * 断言刻意避开具体文案，只依赖 testid 与状态语义，减少文案调整带来的噪音。
  */
 describe("App", () => {
+  beforeEach(() => window.localStorage.removeItem(DOCUMENT_LAYOUT_KEY));
+
   it("能挂载并渲染出主区域与关键控件", () => {
     const { container } = render(<App />);
 
@@ -151,5 +154,86 @@ describe("App", () => {
     fireEvent.click(screen.getByTestId("view-preview"));
     expect(screen.queryByTestId("editor")).toBeNull();
     expect(screen.getByTestId("preview")).toBeInTheDocument();
+  });
+
+  it("多个文档使用独立标签并保留未保存草稿", async () => {
+    render(<App />);
+
+    fireEvent.click(screen.getByTestId("open-workspace"));
+    await waitFor(() => expect(screen.getByTestId("tree-item-README.md")).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId("tree-item-README.md"));
+    await waitFor(() => expect(screen.getByTestId("editor")).toBeInTheDocument());
+    fireEvent.change(screen.getByTestId("editor"), { target: { value: "# README 草稿\n" } });
+
+    fireEvent.click(screen.getByTestId("tree-item-docs"));
+    await waitFor(() => expect(screen.getByTestId("tree-item-docs/guide.md")).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId("tree-item-docs/guide.md"));
+    await waitFor(() => expect(screen.getByTestId("current-path")).toHaveTextContent("docs/guide.md"));
+
+    expect(screen.getAllByRole("tab")).toHaveLength(2);
+    fireEvent.click(screen.getAllByRole("tab").find((tab) => tab.textContent?.includes("README.md"))!);
+    await waitFor(() => expect((screen.getByTestId("editor") as HTMLTextAreaElement).value).toContain("README 草稿"));
+    fireEvent.click(screen.getAllByRole("tab").find((tab) => tab.textContent?.includes("guide.md"))!);
+    await waitFor(() => expect((screen.getByTestId("editor") as HTMLTextAreaElement).value).toContain("使用说明"));
+
+    // 文件树再次打开已经存在的文档只激活原标签，不会生成第二份。
+    fireEvent.click(screen.getByTestId("tree-item-README.md"));
+    expect(screen.getAllByRole("tab")).toHaveLength(2);
+    fireEvent.click(screen.getAllByRole("tab").find((tab) => tab.textContent?.includes("README.md"))!);
+    await waitFor(() => expect((screen.getByTestId("editor") as HTMLTextAreaElement).value).toContain("README 草稿"));
+  });
+
+  it("分屏时文件树在空的第二面板打开文档，方向会保存", async () => {
+    render(<App />);
+
+    fireEvent.click(screen.getByTestId("open-workspace"));
+    await waitFor(() => expect(screen.getByTestId("tree-item-README.md")).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId("tree-item-README.md"));
+    await waitFor(() => expect(screen.getByTestId("document-tab")).toHaveTextContent("README.md"));
+
+    fireEvent.click(screen.getByTestId("split-documents"));
+    expect(screen.getByTestId("document-panel-secondary")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("tree-item-docs"));
+    await waitFor(() => expect(screen.getByTestId("tree-item-docs/guide.md")).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId("tree-item-docs/guide.md"));
+
+    await waitFor(() => expect(screen.getByTestId("document-panel-secondary")).toHaveTextContent("guide.md"));
+    expect(screen.getByTestId("document-panel-primary")).toHaveTextContent("README.md");
+    fireEvent.click(screen.getByTestId("toggle-document-layout"));
+    expect(window.localStorage.getItem(DOCUMENT_LAYOUT_KEY)).toContain('"direction":"vertical"');
+  });
+
+  it("关闭脏标签时列出文档并可取消", async () => {
+    render(<App />);
+
+    fireEvent.click(screen.getByTestId("open-workspace"));
+    await waitFor(() => expect(screen.getByTestId("tree-item-README.md")).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId("tree-item-README.md"));
+    await waitFor(() => expect(screen.getByTestId("editor")).toBeInTheDocument());
+    fireEvent.change(screen.getByTestId("editor"), { target: { value: "# unsaved\n" } });
+    fireEvent.click(screen.getByTestId("close-document-tab"));
+
+    expect(screen.getByTestId("unsaved-documents-dialog")).toHaveTextContent("README.md");
+    fireEvent.click(screen.getByTestId("cancel-unsaved-action"));
+    expect(screen.getByTestId("document-tab").textContent).toContain("README.md");
+    expect((screen.getByTestId("editor") as HTMLTextAreaElement).value).toContain("unsaved");
+  });
+
+  it("关闭脏标签时选择全部保存会写盘后再关闭", async () => {
+    render(<App />);
+
+    fireEvent.click(screen.getByTestId("open-workspace"));
+    await waitFor(() => expect(screen.getByTestId("tree-item-README.md")).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId("tree-item-README.md"));
+    await waitFor(() => expect(screen.getByTestId("editor")).toBeInTheDocument());
+    fireEvent.change(screen.getByTestId("editor"), { target: { value: "# saved before close\n" } });
+    fireEvent.click(screen.getByTestId("close-document-tab"));
+
+    fireEvent.click(screen.getByTestId("save-unsaved-documents"));
+    await waitFor(() => expect(screen.queryByTestId("unsaved-documents-dialog")).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("tab")).toBeNull());
+
+    fireEvent.click(screen.getByTestId("tree-item-README.md"));
+    await waitFor(() => expect((screen.getByTestId("editor") as HTMLTextAreaElement).value).toContain("saved before close"));
   });
 });

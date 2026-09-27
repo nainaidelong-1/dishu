@@ -20,6 +20,7 @@ import { headingLevelOfLine, type EditorCommand } from "../editor/commands";
 import { SplitHandle, splitColumns } from "./SplitHandle";
 import { TEXT_ENCODING_OPTIONS, type TextEncoding } from "../storage/types";
 import type { SourceRange } from "../markdown/sourceRanges";
+import { DEFAULT_DOCUMENT_VIEW, type DocumentViewState } from "../workspace/documentTabs";
 
 export type ViewMode = "source" | "split" | "preview";
 
@@ -37,6 +38,9 @@ export interface EditorPaneProps {
   onVerticalSplitChange?(): void;
   readDisk?(): Promise<string>;
   file: OpenFileState | null;
+  documentId?: string;
+  viewState?: DocumentViewState;
+  onViewStateChange?(state: DocumentViewState): void;
   isDirty: boolean;
   /** 磁盘上的内容已被外部修改（R-12） */
   externallyChanged: boolean;
@@ -71,6 +75,9 @@ export function EditorPane({
   onVerticalSplitChange,
   readDisk,
   file,
+  documentId = file?.path ?? "empty",
+  viewState = DEFAULT_DOCUMENT_VIEW,
+  onViewStateChange,
   isDirty,
   externallyChanged,
   busy,
@@ -98,26 +105,58 @@ export function EditorPane({
   const bodyRef = useRef<HTMLDivElement>(null);
   // 工具栏要知道"当前行是什么格式"：光标行由本组件维护（上层只关心行列号的展示）
   const editorRef = useRef<SourceEditorHandle>(null);
-  const [sourceRange, setSourceRange] = useState<SourceRange>({ from: 0, to: 0 });
-  const [caretLine, setCaretLine] = useState(1);
+  const [sourceRange, setSourceRange] = useState<SourceRange>(viewState.selection);
+  const [caretLine, setCaretLine] = useState(viewState.caretLine);
+  const viewStateRef = useRef(viewState);
+  const onViewStateChangeRef = useRef(onViewStateChange);
+  viewStateRef.current = viewState;
+  onViewStateChangeRef.current = onViewStateChange;
+  const patchViewState = useCallback((change: Partial<DocumentViewState>): void => {
+    onViewStateChangeRef.current?.({ ...viewStateRef.current, ...change });
+  }, []);
   const handleCaretChange = useCallback(
     (position: { line: number; column: number }): void => {
       setCaretLine(position.line);
       onCaretChange(position);
+      patchViewState({ caretLine: position.line, caretColumn: position.column });
     },
-    [onCaretChange],
+    [onCaretChange, patchViewState],
   );
   const handleSourceSelection = useCallback((range: SourceRange): void => {
     setSourceRange((current) => current.from === range.from && current.to === range.to ? current : range);
-  }, []);
+    patchViewState({ selection: range });
+  }, [patchViewState]);
   const handlePreviewSelection = useCallback((range: SourceRange): void => {
     handleSourceSelection(range);
   }, [handleSourceSelection]);
-  // 切换文件时把光标位置复位到开头，避免沿用上一个文档的位置
+  // 切换标签时恢复该文档独立保存的光标和源码选区。
   useEffect(() => {
-    onCaretChange({ line: 1, column: 1 });
-    setSourceRange({ from: 0, to: 0 });
-  }, [file?.path, onCaretChange]);
+    setCaretLine(viewState.caretLine);
+    setSourceRange(viewState.selection);
+    onCaretChange({ line: viewState.caretLine, column: viewState.caretColumn });
+  }, [documentId]);
+
+  useEffect(() => {
+    const container = previewRef?.current;
+    if (!container || mode === "source") return;
+    container.scrollTop = viewState.previewScrollTop;
+    let pending = false;
+    let timer: number | null = null;
+    const onScroll = (): void => {
+      if (pending) return;
+      pending = true;
+      timer = window.setTimeout(() => {
+        timer = null;
+        pending = false;
+        patchViewState({ previewScrollTop: container.scrollTop });
+      }, 100);
+    };
+    container.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      container.removeEventListener("scroll", onScroll);
+      if (timer !== null) window.clearTimeout(timer);
+    };
+  }, [documentId, file?.path, mode, previewRef, patchViewState]);
 
   // 工具栏要显示"当前行是什么格式"。必须放在下面的提前返回**之前**——
   // 放在返回之后会违反 Hooks 规则（没有打开文件时 hook 数量不同），React 会直接报错。
@@ -275,6 +314,8 @@ export function EditorPane({
             onCaretChange={handleCaretChange}
             onSelectionChange={handleSourceSelection}
             selection={sourceRange}
+            scrollTop={viewState.sourceScrollTop}
+            onScrollTopChange={(scrollTop) => patchViewState({ sourceScrollTop: scrollTop })}
           />
         )}
 
@@ -290,7 +331,7 @@ export function EditorPane({
         {mode === "source" || !markdown ? null : (
           // key 用路径：换文件时重新挂载，预览立刻显示新文件，且滚动位置回到顶部
           <PreviewPane
-            key={file.path}
+          key={documentId}
             markdown={file.text}
             sourceRange={sourceRange}
             onSourceSelection={handlePreviewSelection}

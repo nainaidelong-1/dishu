@@ -49,9 +49,9 @@ describe("docs/requirements.md", () => {
     expect(requirements, `变更记录里没有 ${version} 的条目`).toContain(`### ${version}（`);
   });
 
-  it("需求编号无缺号（R-01~R-35、NFR-01~NFR-10）", () => {
+  it("需求编号无缺号（R-01~R-42、NFR-01~NFR-10）", () => {
     const missing: string[] = [];
-    for (let index = 1; index <= 35; index += 1) {
+    for (let index = 1; index <= 42; index += 1) {
       const id = `R-${String(index).padStart(2, "0")}`;
       if (!requirements.includes(id)) missing.push(id);
     }

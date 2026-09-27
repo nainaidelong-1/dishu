@@ -108,28 +108,28 @@ npm run verify      # typecheck + 前端单元测试 + Rust 测试，交付前�
 | 类型 | 工具 | 用例数 | 结果 |
 |---|---|---|---|
 | 类型检查 | tsc | — | 通过 |
-| 前端单元测试 | Vitest + jsdom + Testing Library | **433**（31 个文件，含 9 例真 CodeMirror） | 全绿 |
+| 前端单元测试 | Vitest + jsdom + Testing Library | **451**（32 个文件，含 9 例真 CodeMirror） | 全绿 |
 | Rust 单元测试 | cargo test（lib + bin） | **68**（66 lib + 2 bin） | 全绿；有既有命名警告 |
 | Rust 集成测试 | cargo test --test real_fs | **9** | 全绿 |
-| 端到端 | Playwright（本机 Edge，无头） | **68** | 通过 |
-| 前端构建 | npm run build（tsc + vite build） | 主 JS 1,851.86 KB（gzip 592.81 KB） | 通过；Vite 提示主 chunk 超过 500 KB |
-| 生产资源验收 | Playwright release 配置 | **11** | 全部通过，含构建后的 Worker 与公式渲染 |
-| Windows 原生发布检查 | Explorer + UI Automation | — | 通过；EXE 6.23 MiB，1952ms 到可访问控件，10 秒后仍响应，重复启动后仅 1 个进程 |
+| 端到端 | Playwright（本机 Edge，无头） | **72** | 通过 |
+| 前端构建 | npm run build（tsc + vite build） | 主 JS 1,869.51 KB（gzip 597.89 KB） | 通过；Vite 提示主 chunk 超过 500 KB |
+| 生产资源验收 | Playwright release 配置 | **14** | 全部通过，含构建后的 Worker、公式与多文档恢复 |
+| Windows 原生发布检查 | Explorer + UI Automation | — | 通过；EXE 6.23 MiB，1778ms 到可访问控件，10 秒后仍响应，重复启动后仅 1 个进程 |
 
-前端 433 例中，有 **14 例是文档一致性检查**（`src/docs.test.ts`）：它会验证文档自称的版本号与变更记录对应、
+前端 451 例中，有 **14 例是文档一致性检查**（`src/docs.test.ts`）：它会验证文档自称的版本号与变更记录对应、
 需求编号无缺号、`spec.md` 的决策编号连续、**第 7 节的缺口披露未被删除**，以及 README 列出了测试命令。
 换句话说，本文档与 `docs/` 下的两份文档不是"写完就算"，而是有测试盯着的。
 
 单元测试对编辑器采用**两层策略**：`EditorPane` / `App` 层用同接口的替身（编辑器内核在 jsdom 起不来），
 `SourceEditor.test.tsx` 则在 jsdom 里跑**真 CodeMirror**（stub 掉 ResizeObserver），
 验证"受控状态机 × 非受控编辑器"的两条粘合规则：文档变化往上抛、外部替换不打断光标。
-`markdown/sourceRanges.test.ts` 和 `markdown/editing.test.ts` 还覆盖了 R-40 的精准映射，以及 R-41 的 Markdown 结构保留。
+`markdown/sourceRanges.test.ts` 和 `markdown/editing.test.ts` 还覆盖了 R-40 的精准映射，以及 R-41 的 Markdown 结构保留；R-42 由文档布局/工作区单测和 Edge 标签分屏用例覆盖。
 
 端到端包含完整主链路（编辑 → 保存 → 换文件再回来，内容确为保存后的版本），
 以及渲染与视觉两类断言：标题/强调确实渲染成元素、原文记号不露出、视图三态切换、
 代码块语言类名、表格外层滚动容器与表头吸顶、远程图片不发起任何请求、R-40 双向选中半句话、
 R-41 在真实 Edge 中编辑标题/列表/引用/表格/代码块并保留 Markdown 标记、
-CodeMirror 的行号槽与 Markdown 语法着色、`Ctrl+F` 搜索面板、
+CodeMirror 的行号槽与 Markdown 语法着色、`Ctrl+F` 搜索面板、R-42 多标签草稿保留/去重、点击面板后的文件路由和布局恢复，
 预览正文字号与代码块圆角、暗色主题下正文对比度 ≥ 4.5:1。
 
 ### 浏览器预览模式
@@ -238,12 +238,12 @@ e2e/*.spec.ts         # 端到端测试
 ## 已完成 / 待办
 
 **已完成**
-- [x] 需求基线文档 `docs/requirements.md` v0.6；`docs/spec.md` 决策轨迹与实现记录
+- [x] 需求基线文档 `docs/requirements.md` v0.12；`docs/spec.md` 决策轨迹与实现记录
 - [x] Rust 工具链安装并通过端到端验证（`cargo new` → `cargo build` → 运行产物输出）
 - [x] Tauri 2 脚手架（React + TS + Vite）合并进仓库根
 - [x] 前端构建通过（tsc 无类型错误 + vite build）
 - [x] 自包含发布 EXE 构建（`npm run build:exe`，Tauri custom protocol 内嵌前端，并校验根目录副本）
-- [x] **当前测试基线**：前端 433 例 + Rust 68 例单元 + 9 例真实文件系统集成 + 68 例端到端，全部通过（2026-09-27）
+- [x] **当前测试基线**：前端/Rust/真实文件系统/Edge 端到端测试全部通过；本轮确切数量见上表（2026-09-27）
 - [x] **文档一致性检查**纳入测试（`src/docs.test.ts`），保证文档不脱节、缺口披露不被删
 - [x] **StorageProvider 契约层（前端）**：接口、错误分类、路径边界、内存实现
 - [x] **StorageProvider 实现（Rust）**：路径边界（含符号链接防护）、编码与行尾保持、
@@ -269,6 +269,7 @@ e2e/*.spec.ts         # 端到端测试
 - [x] **分栏可拖拽**（R-36）：拖动分隔条调整源码/预览比例，双击复位、方向键微调、比例持久化
 - [x] **源码与预览双向定位**（R-40）：两侧选中内容互相定位，精确到行内文本，并滚动高亮所属区块
 - [x] **预览区块编辑**（R-41）：双击编辑段落、标题、列表、引用、表格单元格或代码块，自动回写 Markdown 并保留结构标记
+- [x] **多文档标签与双面板**（R-42）：每面板独立标签和文档状态，支持左右/上下分屏、焦点面板打开、批量离开保护与重启布局恢复
 - [x] **数学公式**（R-37）：支持 `$…$` / `$$…$$`、`\(…\)` / `\[…\]` 定界符，并保守识别明显变量和独立多行等式；
       仅转换预览、源码保持原样，代码不参与推断；KaTeX 本地打包且产物经过白名单净化
 - [x] **插入模块与标题格式**（R-38）：工具栏「格式」（正文/H1–H6）、「插入」（公式块/表格/代码块/

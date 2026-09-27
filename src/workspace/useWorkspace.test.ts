@@ -12,6 +12,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { SAMPLE_WORKSPACE, type WorkspaceEnvironment } from "../storage/environment";
 import { MemoryStorageProvider } from "../storage/memory";
+import type { DirtyDocumentReference } from "./confirm";
 import { useWorkspace } from "./useWorkspace";
 
 const TEST_ROOT = "memory://test-workspace";
@@ -30,7 +31,7 @@ function createTestEnvironment(initial: Record<string, string>) {
 
 async function setup(
   initial: Record<string, string> = SAMPLE_WORKSPACE,
-  options?: { confirmDiscard?: () => Promise<boolean>; confirmDelete?: (m: string) => Promise<boolean> },
+  options?: { confirmDiscard?: (documents: DirtyDocumentReference[]) => Promise<boolean>; confirmDelete?: (m: string) => Promise<boolean> },
 ) {
   const { provider, environment } = createTestEnvironment(initial);
   const view = renderHook(() => useWorkspace(environment, options));
@@ -150,7 +151,7 @@ describe("打开桌面传入路径（R-33）", () => {
     expect(view.result.current.error).toBeNull();
   });
 
-  it("拖入文件夹时将它作为工作区打开并清除当前文件", async () => {
+  it("拖入文件夹时将它作为工作区打开并保留已打开文档", async () => {
     const { environment, result } = await setup();
     await act(async () => {
       await result.current.openFile("README.md");
@@ -162,12 +163,12 @@ describe("打开桌面传入路径（R-33）", () => {
     });
 
     expect(result.current.workspace?.root).toBe("memory://other");
-    expect(result.current.file).toBeNull();
+    expect(result.current.file?.path).toBe("README.md");
     expect(result.current.status).toContain("已打开");
   });
 
-  it("用户拒绝丢弃改动时不切换工作区或文件", async () => {
-    const confirmDiscard = vi.fn(async () => false);
+  it("打开另一个工作区的文件时保留旧文档草稿", async () => {
+    const confirmDiscard = vi.fn(async (_documents: DirtyDocumentReference[]) => false);
     const { environment, result, provider } = await setup(SAMPLE_WORKSPACE, { confirmDiscard });
     await makeDirty({ result });
     const openWorkspace = vi.spyOn(provider, "openWorkspace");
@@ -180,10 +181,12 @@ describe("打开桌面传入路径（R-33）", () => {
       await result.current.openExternalPath("C:\\other\\README.md");
     });
 
-    expect(confirmDiscard).toHaveBeenCalledOnce();
+    expect(confirmDiscard).not.toHaveBeenCalled();
     expect(openWorkspace).not.toHaveBeenCalled();
-    expect(result.current.workspace?.root).toBe(TEST_ROOT);
-    expect(result.current.file?.text).toBe("# 改过的内容\n");
+    expect(result.current.workspace?.root).toBe("memory://other");
+    expect(result.current.file?.workspaceRoot).toBe("memory://other");
+    expect(result.current.file?.text).toBe(SAMPLE_WORKSPACE["README.md"]);
+    expect(result.current.documents.find((file) => file.workspaceRoot === TEST_ROOT)?.text).toBe("# 改过的内容\n");
   });
 });
 
@@ -264,6 +267,73 @@ describe("编辑与保存（主链路）", () => {
   });
 });
 
+describe("多文档缓冲区", () => {
+  it("切换标签时保留每个文档的草稿和编码，回切后可以独立保存", async () => {
+    const { result, provider } = await setup();
+    await act(async () => { await result.current.openFile("README.md"); });
+    act(() => {
+      result.current.setText("# README 草稿\n");
+      result.current.setEncoding("utf-16le");
+    });
+    await act(async () => { await result.current.openFile("docs/guide.md"); });
+
+    expect(result.current.file?.path).toBe("docs/guide.md");
+    expect(result.current.documents).toHaveLength(2);
+    expect(result.current.fileFor(TEST_ROOT, "README.md")).toMatchObject({ text: "# README 草稿\n", encoding: "utf-16le" });
+    expect(result.current.isDocumentDirty(TEST_ROOT, "README.md")).toBe(true);
+
+    act(() => { result.current.activateDocument(TEST_ROOT, "README.md"); });
+    expect(result.current.file?.text).toBe("# README 草稿\n");
+    await act(async () => { await result.current.saveDocument(TEST_ROOT, "README.md"); });
+    expect(result.current.isDocumentDirty(TEST_ROOT, "README.md")).toBe(false);
+    await expect(provider.readFile("README.md")).resolves.toMatchObject({ text: "# README 草稿\n", encoding: "utf-16le" });
+  });
+
+  it("批量关闭工作区时把所有脏文档交给确认回调", async () => {
+    const confirmDiscard = vi.fn(async (_documents: DirtyDocumentReference[]) => false);
+    const { result } = await setup(SAMPLE_WORKSPACE, { confirmDiscard });
+    await act(async () => { await result.current.openFile("README.md"); });
+    act(() => result.current.setText("README draft"));
+    await act(async () => { await result.current.openFile("docs/guide.md"); });
+    act(() => result.current.setText("guide draft"));
+
+    await act(async () => { await result.current.closeWorkspace(); });
+
+    expect(confirmDiscard).toHaveBeenCalledOnce();
+    expect(confirmDiscard.mock.calls[0][0]).toEqual(expect.arrayContaining([
+      { workspaceRoot: TEST_ROOT, path: "README.md" },
+      { workspaceRoot: TEST_ROOT, path: "docs/guide.md" },
+    ]));
+    expect(result.current.workspaces).toHaveLength(1);
+    expect(result.current.documents).toHaveLength(2);
+  });
+
+  it("批量保存遇到第一个写入失败时中止后续写入并保留脏文档", async () => {
+    const { result, provider } = await setup();
+    await act(async () => { await result.current.openFile("README.md"); });
+    act(() => result.current.setText("README draft"));
+    await act(async () => { await result.current.openFile("docs/guide.md"); });
+    act(() => result.current.setText("guide draft"));
+    vi.spyOn(provider, "writeFile").mockRejectedValueOnce(new Error("磁盘写入失败"));
+
+    let saved = true;
+    await act(async () => {
+      saved = await result.current.saveDocuments([
+        { workspaceRoot: TEST_ROOT, path: "README.md" },
+        { workspaceRoot: TEST_ROOT, path: "docs/guide.md" },
+      ]);
+    });
+
+    expect(saved).toBe(false);
+    expect(provider.writeFile).toHaveBeenCalledOnce();
+    expect(result.current.error).toContain("磁盘写入失败");
+    expect(result.current.isDocumentDirty(TEST_ROOT, "README.md")).toBe(true);
+    expect(result.current.isDocumentDirty(TEST_ROOT, "docs/guide.md")).toBe(true);
+    await expect(provider.readFile("README.md")).resolves.toMatchObject({ text: SAMPLE_WORKSPACE["README.md"] });
+    await expect(provider.readFile("docs/guide.md")).resolves.toMatchObject({ text: SAMPLE_WORKSPACE["docs/guide.md"] });
+  });
+});
+
 describe("外部改动冲突（R-12）", () => {
   it("自己保存不会被误判为外部改动", async () => {
     const { result } = await setup();
@@ -291,6 +361,17 @@ describe("外部改动冲突（R-12）", () => {
     });
 
     await waitFor(() => expect(result.current.externallyChanged).toBe(true));
+  });
+
+  it("后台标签也会检测磁盘冲突并保留草稿", async () => {
+    const { result, provider } = await setup({ "index.md": "original", "other.md": "other" });
+    await act(async () => { await result.current.openFile("index.md"); });
+    act(() => result.current.setText("my draft"));
+    await act(async () => { await result.current.openFile("other.md"); });
+    await act(async () => { await provider.writeFile("index.md", "disk version"); });
+
+    await waitFor(() => expect(result.current.isDocumentExternallyChanged(TEST_ROOT, "index.md")).toBe(true));
+    expect(result.current.fileFor(TEST_ROOT, "index.md")?.text).toBe("my draft");
   });
 
   it("冲突时保存被拒，且不覆盖对方内容", async () => {
@@ -372,7 +453,7 @@ describe("离开保护（R-11）", () => {
     expect(result.current.file?.path).toBe("README.md");
   });
 
-  it("脏状态下换文件：用户拒绝则留在原地，改动不丢", async () => {
+  it("脏状态下换文件会保留旧标签草稿，不再询问丢弃", async () => {
     const confirmDiscard = vi.fn(async () => false);
     const { result } = await setup(SAMPLE_WORKSPACE, { confirmDiscard });
     await makeDirty({ result });
@@ -381,14 +462,13 @@ describe("离开保护（R-11）", () => {
       await result.current.openFile("docs/guide.md");
     });
 
-    expect(confirmDiscard).toHaveBeenCalledTimes(1);
-    expect(result.current.file?.path).toBe("README.md");
-    expect(result.current.file?.text).toBe("# 改过的内容\n");
-    expect(result.current.isDirty).toBe(true);
-    expect(result.current.status).toBe("已保留未保存的改动");
+    expect(confirmDiscard).not.toHaveBeenCalled();
+    expect(result.current.file?.path).toBe("docs/guide.md");
+    expect(result.current.documents.find((file) => file.path === "README.md")?.text).toBe("# 改过的内容\n");
+    expect(result.current.documents.find((file) => file.path === "README.md")).toMatchObject({ baselineText: SAMPLE_WORKSPACE["README.md"] });
   });
 
-  it("脏状态下换文件：用户确认则丢弃并打开新文件", async () => {
+  it("脏状态下换文件后可以切回并继续编辑旧草稿", async () => {
     const confirmDiscard = vi.fn(async () => true);
     const { result } = await setup(SAMPLE_WORKSPACE, { confirmDiscard });
     await makeDirty({ result });
@@ -399,6 +479,9 @@ describe("离开保护（R-11）", () => {
 
     expect(result.current.file?.path).toBe("docs/guide.md");
     expect(result.current.isDirty).toBe(false);
+    await act(async () => { await result.current.openFile("README.md"); });
+    expect(result.current.file?.text).toBe("# 改过的内容\n");
+    expect(result.current.isDirty).toBe(true);
   });
 
   it("脏状态下关闭工作区：用户拒绝则一切保持原样", async () => {
@@ -430,7 +513,7 @@ describe("离开保护（R-11）", () => {
     expect(result.current.isDirty).toBe(true);
   });
 
-  it("脏状态下打开同一个文件不拦截（它本来就是要重新读盘）", async () => {
+  it("脏状态下重新打开同一文件会恢复现有草稿", async () => {
     const confirmDiscard = vi.fn(async () => false);
     const { provider, result } = await setup(SAMPLE_WORKSPACE, { confirmDiscard });
     await makeDirty({ result });
@@ -440,7 +523,9 @@ describe("离开保护（R-11）", () => {
     });
 
     expect(confirmDiscard).not.toHaveBeenCalled();
-    // 重新读盘后回到磁盘版本
+    expect(result.current.isDirty).toBe(true);
+    expect(result.current.file?.text).toBe("# 改过的内容\n");
+    await act(async () => { await result.current.reloadFromDisk(); });
     expect(result.current.isDirty).toBe(false);
     expect(result.current.file?.text).toBe(SAMPLE_WORKSPACE["README.md"]);
     void provider;
@@ -693,7 +778,7 @@ describe("文件操作：新建 / 重命名 / 删除（R-06）", () => {
     expect(result.current.status).toContain("已移到回收站");
   });
 
-  it("删除前有未保存改动时，先过离开保护；用户拒绝就什么都不做", async () => {
+  it("删除前有未保存改动时，先确认删除再由离开保护取消", async () => {
     const confirmDiscard = vi.fn(async () => false);
     const confirmDelete = vi.fn(async () => true);
     const { result, provider } = await setup(SAMPLE_WORKSPACE, { confirmDiscard, confirmDelete });
@@ -708,8 +793,7 @@ describe("文件操作：新建 / 重命名 / 删除（R-06）", () => {
     });
 
     expect(confirmDiscard).toHaveBeenCalledOnce();
-    // 保护拦下之后不该再问删除
-    expect(confirmDelete).not.toHaveBeenCalled();
+    expect(confirmDelete).toHaveBeenCalledOnce();
     await expect(provider.exists("README.md")).resolves.toBe(true);
     expect(result.current.status).toBe("已取消删除");
   });

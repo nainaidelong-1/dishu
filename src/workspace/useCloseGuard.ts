@@ -11,16 +11,17 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useEffect, useRef } from "react";
 
 import type { WorkspaceEnvironment } from "../storage/environment";
-import type { ConfirmDiscard } from "./confirm";
+import type { ConfirmDiscard, DirtyDocumentReference } from "./confirm";
 
 export function useCloseGuard(
   shouldConfirm: boolean,
   kind: WorkspaceEnvironment["kind"],
   confirmDiscard: ConfirmDiscard,
+  documents: DirtyDocumentReference[],
 ): void {
   // 事件回调注册一次，用 ref 读最新状态，避免频繁重绑
-  const stateRef = useRef({ shouldConfirm, confirmDiscard });
-  stateRef.current = { shouldConfirm, confirmDiscard };
+  const stateRef = useRef({ shouldConfirm, confirmDiscard, documents });
+  stateRef.current = { shouldConfirm, confirmDiscard, documents };
 
   useEffect(() => {
     if (kind === "tauri") {
@@ -31,7 +32,7 @@ export function useCloseGuard(
         .onCloseRequested(async (event) => {
           if (!stateRef.current.shouldConfirm) return;
           event.preventDefault();
-          const confirmed = await stateRef.current.confirmDiscard();
+          const confirmed = await stateRef.current.confirmDiscard(stateRef.current.documents);
           if (confirmed) getCurrentWindow().destroy();
         })
         .then((dispose) => {

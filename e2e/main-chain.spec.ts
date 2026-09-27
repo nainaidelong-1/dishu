@@ -101,8 +101,8 @@ test("编辑后保存，再次打开能看到改动确实写回", async ({ page 
 
   await page.getByTestId("tree-item-README.md").click();
   await expectEditorContains(page, "端到端改过的标题");
-  // 换文件后光标复位：CodeMirror 里光标在开头，预览也从头显示
-  await expect(page.getByTestId("status-caret")).toContainText("行 1");
+  // 切回文档后恢复保存前的光标位置（R-42）
+  await expect(page.getByTestId("status-caret")).toContainText("行 4");
 });
 
 test("Ctrl+S 触发保存", async ({ page }) => {

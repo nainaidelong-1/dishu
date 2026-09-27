@@ -28,7 +28,8 @@ import {
   type Unwatch,
   type WorkspaceInfo,
 } from "../storage/types";
-import { DISCARD_MESSAGE, deleteMessage, type ConfirmDelete, type ConfirmDiscard } from "./confirm";
+import { DISCARD_MESSAGE, deleteMessage, type ConfirmDelete, type ConfirmDiscard, type DirtyDocumentReference } from "./confirm";
+import { documentId } from "./documentTabs";
 
 const ROOT: RelPath = "";
 
@@ -59,7 +60,9 @@ export interface WorkspaceController {
   workspace: WorkspaceInfo | null;
   workspaces: WorkspaceInfo[];
   file: OpenFileState | null;
+  documents: OpenFileState[];
   isDirty: boolean;
+  hasDirtyDocuments: boolean;
   externallyChanged: boolean;
   error: string | null;
   status: string;
@@ -71,12 +74,17 @@ export interface WorkspaceController {
   isWorkspaceCollapsed(root: string): boolean;
 
   openWorkspace(target?: string | string[]): Promise<void>;
-  openExternalPath(path: string): Promise<void>;
+  openExternalPath(path: string): Promise<ExternalPathTarget | null>;
   /** 注销一个已加载根目录并停止其监听；不会触碰磁盘内容。 */
-  closeWorkspace(root?: string): Promise<void>;
+  closeWorkspace(root?: string): Promise<boolean>;
   toggleWorkspace(root: string): void;
   toggleDirectory(path: RelPath, root?: string): Promise<void>;
-  openFile(path: RelPath, root?: string): Promise<void>;
+  openFile(path: RelPath, root?: string): Promise<boolean>;
+  activateDocument(root: string, path: RelPath): boolean;
+  fileFor(root: string, path: RelPath): OpenFileState | null;
+  isDocumentDirty(root: string, path: RelPath): boolean;
+  isDocumentExternallyChanged(root: string, path: RelPath): boolean;
+  closeDocument(root: string, path: RelPath): void;
   openRelativeLink(href: string): Promise<RelPath | null>;
 
   expandDirectory(path: RelPath, root?: string): void;
@@ -84,10 +92,16 @@ export interface WorkspaceController {
   renameEntry(path: RelPath, newName: string, root?: string): Promise<boolean>;
   removeEntry(path: RelPath, root?: string): Promise<boolean>;
   setText(text: string): void;
+  setDocumentText(root: string, path: RelPath, text: string): void;
   setEncoding(encoding: TextEncoding): void;
+  setDocumentEncoding(root: string, path: RelPath, encoding: TextEncoding): void;
   save(): Promise<void>;
+  saveDocument(root: string, path: RelPath): Promise<boolean>;
+  saveDocuments(documents: DirtyDocumentReference[]): Promise<boolean>;
   reloadFromDisk(): Promise<void>;
+  reloadDocument(root: string, path: RelPath): Promise<void>;
   overwrite(): Promise<void>;
+  overwriteDocument(root: string, path: RelPath): Promise<void>;
   setOnlyMarkdown(value: boolean): void;
   dismissError(): void;
   notice(message: string): void;
@@ -131,7 +145,11 @@ export function useWorkspace(
   const activeRootRef = useRef<string | null>(null);
   const [file, setFile] = useState<OpenFileState | null>(null);
   const fileRef = useRef<OpenFileState | null>(null);
-  const [externallyChanged, setExternallyChanged] = useState(false);
+  const [documents, setDocuments] = useState<Record<string, OpenFileState>>({});
+  const documentsRef = useRef<Record<string, OpenFileState>>({});
+  const [externallyChangedIds, setExternallyChangedIds] = useState<string[]>([]);
+  const externallyChangedIdsRef = useRef(new Set<string>());
+  const openFileRef = useRef<(path: RelPath, root?: string) => Promise<boolean>>(async () => false);
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState("尚未打开工作区");
   const [busy, setBusy] = useState(false);
@@ -147,6 +165,52 @@ export function useWorkspace(
     const next = change(fileRef.current);
     fileRef.current = next;
     setFile(next);
+    if (next !== null) {
+      const key = documentId(next.workspaceRoot, next.path);
+      const nextDocuments = { ...documentsRef.current, [key]: next };
+      documentsRef.current = nextDocuments;
+      setDocuments(nextDocuments);
+    }
+  }, []);
+
+  const updateDocument = useCallback((root: string, path: RelPath, change: (current: OpenFileState) => OpenFileState): void => {
+    const key = documentId(root, path);
+    const current = documentsRef.current[key];
+    if (!current) return;
+    const next = change(current);
+    const nextDocuments = { ...documentsRef.current, [documentId(next.workspaceRoot, next.path)]: next };
+    if (documentId(next.workspaceRoot, next.path) !== key) delete nextDocuments[key];
+    documentsRef.current = nextDocuments;
+    setDocuments(nextDocuments);
+    if (fileRef.current && documentId(fileRef.current.workspaceRoot, fileRef.current.path) === key) {
+      fileRef.current = next;
+      setFile(next);
+    }
+  }, []);
+
+  const setExternallyChangedFor = useCallback((id: string, changed: boolean): void => {
+    const next = new Set(externallyChangedIdsRef.current);
+    if (changed) next.add(id);
+    else next.delete(id);
+    externallyChangedIdsRef.current = next;
+    setExternallyChangedIds([...next]);
+  }, []);
+
+  const removeDocuments = useCallback((predicate: (document: OpenFileState) => boolean): void => {
+    const removedIds = new Set(Object.entries(documentsRef.current)
+      .filter(([, document]) => predicate(document))
+      .map(([id]) => id));
+    if (removedIds.size === 0) return;
+    const nextDocuments = Object.fromEntries(Object.entries(documentsRef.current).filter(([id]) => !removedIds.has(id)));
+    documentsRef.current = nextDocuments;
+    setDocuments(nextDocuments);
+    const remainingExternal = new Set([...externallyChangedIdsRef.current].filter((id) => !removedIds.has(id)));
+    externallyChangedIdsRef.current = remainingExternal;
+    setExternallyChangedIds([...remainingExternal]);
+    if (fileRef.current && removedIds.has(documentId(fileRef.current.workspaceRoot, fileRef.current.path))) {
+      fileRef.current = null;
+      setFile(null);
+    }
   }, []);
 
   const activateRoot = useCallback((root: string | null): void => {
@@ -176,9 +240,10 @@ export function useWorkspace(
   );
   confirmDiscardRef.current = options.confirmDiscard ?? confirmDiscardRef.current;
 
-  const guardDiscard = useCallback(async (): Promise<boolean> => {
-    if (!isDirtyFile(fileRef.current)) return true;
-    return confirmDiscardRef.current();
+  const guardDiscard = useCallback(async (candidates: OpenFileState[]): Promise<boolean> => {
+    const dirty = candidates.filter(isDirtyFile);
+    if (dirty.length === 0) return true;
+    return confirmDiscardRef.current(dirty.map(({ workspaceRoot, path }) => ({ workspaceRoot, path })));
   }, []);
 
   const loadDirectory = useCallback(async (path: RelPath, root: string): Promise<void> => {
@@ -192,22 +257,23 @@ export function useWorkspace(
   }, [providerFor, sessionFor, updateSessions]);
 
   const evaluateExternalChange = useCallback(async (root: string, path: RelPath): Promise<void> => {
-    const current = fileRef.current;
-    if (!current || !sameRoot(current.workspaceRoot, root) || current.path !== path) return;
+    const id = documentId(root, path);
+    const current = documentsRef.current[id];
+    if (!current) return;
     const provider = providerFor(root);
     if (!provider) return;
     try {
       const disk = await provider.readFile(path);
-      if (fileRef.current !== current) return;
+      if (documentsRef.current[id] !== current) return;
       const sameAsBaseline = disk.text === current.baselineText && disk.encoding === current.baselineEncoding;
       const sameAsBuffer = disk.text === current.text && disk.encoding === current.encoding;
-      setExternallyChanged(!(sameAsBaseline || sameAsBuffer));
+      setExternallyChangedFor(id, !(sameAsBaseline || sameAsBuffer));
     } catch (caught) {
-      if (fileRef.current !== current) return;
-      setExternallyChanged(true);
+      if (documentsRef.current[id] !== current) return;
+      setExternallyChangedFor(id, true);
       setError(`无法读取磁盘版本，当前编辑内容已保留：${messageOf(caught)}`);
     }
-  }, [providerFor]);
+  }, [providerFor, setExternallyChangedFor]);
 
   const refreshVisibleDirectories = useCallback(async (root: string): Promise<void> => {
     const session = sessionFor(root);
@@ -291,27 +357,16 @@ export function useWorkspace(
     }
   }, [activateRoot, environment, registerWorkspace]);
 
-  const openExternalPath = useCallback(async (path: string): Promise<void> => {
+  const openExternalPath = useCallback(async (path: string): Promise<ExternalPathTarget | null> => {
     let target: ExternalPathTarget;
     try {
       target = await environment.resolveExternalPath(path);
     } catch (caught) {
       setError(messageOf(caught));
-      return;
+      return null;
     }
 
     const registered = sessionsRef.current.find((session) => sameRoot(session.info.root, target.root));
-    const current = fileRef.current;
-    const sameFile = target.filePath !== null && current !== null &&
-      sameRoot(current.workspaceRoot, target.root) && current.path === target.filePath;
-    if (sameFile || (target.filePath === null && registered && current === null && sameRoot(activeRootRef.current ?? "", target.root))) {
-      setStatus(target.filePath === null ? "工作区已加载" : `已打开 ${target.filePath}`);
-      return;
-    }
-    if (!(await guardDiscard())) {
-      setStatus("已保留未保存的改动");
-      return;
-    }
 
     setBusy(true);
     try {
@@ -319,62 +374,51 @@ export function useWorkspace(
       activateRoot(info.root);
       await loadDirectory(ROOT, info.root);
       if (target.filePath !== null) {
-        const provider = providerFor(info.root)!;
-        const content = await provider.readFile(target.filePath);
-        updateFile(() => ({
-          workspaceRoot: info.root,
-          path: content.path,
-          text: content.text,
-          baselineText: content.text,
-          baselineEncoding: content.encoding,
-          mtimeMs: content.mtimeMs,
-          eol: content.eol,
-          encoding: content.encoding,
-        }));
-        setStatus(`已打开 ${content.path}`);
+        if (!(await openFileRef.current(target.filePath, info.root))) return null;
+        setStatus(`已打开 ${target.filePath}`);
       } else {
-        updateFile(() => null);
         setStatus(`已打开 ${basenameOf(target.root)}`);
       }
-      setExternallyChanged(false);
       setError(null);
+      return { ...target, root: info.root };
     } catch (caught) {
       setError(messageOf(caught));
+      return null;
     } finally {
       setBusy(false);
     }
-  }, [activateRoot, environment, guardDiscard, loadDirectory, providerFor, registerWorkspace, updateFile]);
+  }, [activateRoot, environment, loadDirectory, registerWorkspace]);
 
-  const closeWorkspace = useCallback(async (requestedRoot?: string): Promise<void> => {
+  const closeWorkspace = useCallback(async (requestedRoot?: string): Promise<boolean> => {
     const root = requestedRoot ?? rootFor();
-    if (root === null) return;
+    if (root === null) return false;
     const session = sessionFor(root);
-    if (!session) return;
-    if (fileRef.current && sameRoot(fileRef.current.workspaceRoot, root) && !(await guardDiscard())) {
+    if (!session) return false;
+    const candidates = Object.values(documentsRef.current).filter((document) => sameRoot(document.workspaceRoot, root));
+    if (!(await guardDiscard(candidates))) {
       setStatus("已保留未保存的改动");
-      return;
+      return false;
     }
 
     setBusy(true);
     try {
       await session.provider.closeWorkspace();
       providerMapRef.current.delete(session.info.root);
+      removeDocuments((document) => sameRoot(document.workspaceRoot, root));
       updateSessions((current) => current.filter((item) => !sameRoot(item.info.root, root)));
-      if (fileRef.current && sameRoot(fileRef.current.workspaceRoot, root)) {
-        updateFile(() => null);
-        setExternallyChanged(false);
-      }
       const remaining = sessionsRef.current;
       const nextRoot = remaining[remaining.length - 1]?.info.root ?? null;
       activateRoot(nextRoot);
       setError(null);
       setStatus(nextRoot === null ? "尚未打开工作区" : `已从程序中移除 ${session.info.name}`);
+      return true;
     } catch (caught) {
       setError(messageOf(caught));
+      return false;
     } finally {
       setBusy(false);
     }
-  }, [activateRoot, guardDiscard, rootFor, sessionFor, updateFile, updateSessions]);
+  }, [activateRoot, guardDiscard, removeDocuments, rootFor, sessionFor, updateSessions]);
 
   const toggleWorkspace = useCallback((root: string): void => {
     updateSessions((current) => current.map((session) =>
@@ -405,21 +449,27 @@ export function useWorkspace(
     }
   }, [loadDirectory, rootFor, sessionFor, updateSessions]);
 
-  const openFile = useCallback(async (path: RelPath, rootArg?: string): Promise<void> => {
+  const activateDocument = useCallback((root: string, path: RelPath): boolean => {
+    const document = documentsRef.current[documentId(root, path)];
+    if (!document) return false;
+    activateRoot(document.workspaceRoot);
+    fileRef.current = document;
+    setFile(document);
+    setStatus(`已打开 ${document.path}`);
+    return true;
+  }, [activateRoot]);
+
+  const openFile = useCallback(async (path: RelPath, rootArg?: string): Promise<boolean> => {
     const root = rootFor(rootArg);
-    if (root === null) return;
-    const current = fileRef.current;
-    const switching = current !== null && (!sameRoot(current.workspaceRoot, root) || current.path !== path);
-    if (switching && isDirtyFile(current) && !(await confirmDiscardRef.current())) {
-      setStatus("已保留未保存的改动");
-      return;
-    }
+    if (root === null) return false;
+    const cached = documentsRef.current[documentId(root, path)];
+    if (cached) return activateDocument(root, path);
     const provider = providerFor(root);
-    if (!provider) return;
+    if (!provider) return false;
     try {
       const content = await provider.readFile(path);
       activateRoot(root);
-      updateFile(() => ({
+      const opened: OpenFileState = {
         workspaceRoot: root,
         path: content.path,
         text: content.text,
@@ -428,14 +478,39 @@ export function useWorkspace(
         mtimeMs: content.mtimeMs,
         eol: content.eol,
         encoding: content.encoding,
-      }));
-      setExternallyChanged(false);
+      };
+      const key = documentId(opened.workspaceRoot, opened.path);
+      const nextDocuments = { ...documentsRef.current, [key]: opened };
+      documentsRef.current = nextDocuments;
+      setDocuments(nextDocuments);
+      fileRef.current = opened;
+      setFile(opened);
+      setExternallyChangedFor(key, false);
       setError(null);
       setStatus(`已打开 ${content.path}`);
+      return true;
     } catch (caught) {
       setError(messageOf(caught));
+      return false;
     }
-  }, [activateRoot, providerFor, rootFor, updateFile]);
+  }, [activateDocument, activateRoot, providerFor, rootFor, setExternallyChangedFor]);
+  openFileRef.current = openFile;
+
+  const fileFor = useCallback((root: string, path: RelPath): OpenFileState | null => {
+    return documents[documentId(root, path)] ?? null;
+  }, [documents]);
+
+  const isDocumentDirty = useCallback((root: string, path: RelPath): boolean => {
+    return isDirtyFile(documents[documentId(root, path)] ?? null);
+  }, [documents]);
+
+  const isDocumentExternallyChanged = useCallback((root: string, path: RelPath): boolean => {
+    return externallyChangedIds.includes(documentId(root, path));
+  }, [externallyChangedIds]);
+
+  const closeDocument = useCallback((root: string, path: RelPath): void => {
+    removeDocuments((document) => documentId(document.workspaceRoot, document.path) === documentId(root, path));
+  }, [removeDocuments]);
 
   const createEntry = useCallback(async (
     parent: RelPath,
@@ -508,10 +583,26 @@ export function useWorkspace(
       await provider.rename(path, target);
       const remap = (value: RelPath): RelPath =>
         isUnderPath(value, path) ? `${target}${value.slice(path.length)}` : value;
-      const current = fileRef.current;
-      if (current && sameRoot(current.workspaceRoot, root) && isUnderPath(current.path, path)) {
-        updateFile((value) => value ? { ...value, path: remap(value.path) } : value);
+      const previousDocuments = documentsRef.current;
+      const remappedDocuments: Record<string, OpenFileState> = {};
+      const remappedExternal = new Set<string>();
+      for (const [oldId, document] of Object.entries(previousDocuments)) {
+        const next = sameRoot(document.workspaceRoot, root) && isUnderPath(document.path, path)
+          ? { ...document, path: remap(document.path) }
+          : document;
+        const nextId = documentId(next.workspaceRoot, next.path);
+        remappedDocuments[nextId] = next;
+        if (externallyChangedIdsRef.current.has(oldId)) remappedExternal.add(nextId);
       }
+      documentsRef.current = remappedDocuments;
+      setDocuments(remappedDocuments);
+      if (fileRef.current && sameRoot(fileRef.current.workspaceRoot, root) && isUnderPath(fileRef.current.path, path)) {
+        const nextFile = remappedDocuments[documentId(root, remap(fileRef.current.path))] ?? null;
+        fileRef.current = nextFile;
+        setFile(nextFile);
+      }
+      externallyChangedIdsRef.current = remappedExternal;
+      setExternallyChangedIds([...remappedExternal]);
       updateSessions((all) => all.map((session) => {
         if (!sameRoot(session.info.root, root)) return session;
         const entries: Record<RelPath, DirEntry[]> = {};
@@ -528,18 +619,19 @@ export function useWorkspace(
     } finally {
       setBusy(false);
     }
-  }, [loadDirectory, providerFor, rootFor, updateFile, updateSessions]);
+  }, [loadDirectory, providerFor, rootFor, updateSessions]);
 
   const removeEntry = useCallback(async (path: RelPath, rootArg?: string): Promise<boolean> => {
     const root = rootFor(rootArg);
     if (root === null) return false;
-    const current = fileRef.current;
-    const removingOpenFile = current !== null && sameRoot(current.workspaceRoot, root) && isUnderPath(current.path, path);
-    if (removingOpenFile && !(await guardDiscard())) {
+    if (!(await confirmDeleteRef.current(deleteMessage(basenameOf(path))))) {
       setStatus("已取消删除");
       return false;
     }
-    if (!(await confirmDeleteRef.current(deleteMessage(basenameOf(path))))) {
+    const removedDocuments = Object.values(documentsRef.current).filter((document) =>
+      sameRoot(document.workspaceRoot, root) && isUnderPath(document.path, path),
+    );
+    if (!(await guardDiscard(removedDocuments))) {
       setStatus("已取消删除");
       return false;
     }
@@ -548,10 +640,7 @@ export function useWorkspace(
     setBusy(true);
     try {
       await provider.remove(path);
-      if (removingOpenFile) {
-        updateFile(() => null);
-        setExternallyChanged(false);
-      }
+      removeDocuments((document) => sameRoot(document.workspaceRoot, root) && isUnderPath(document.path, path));
       updateSessions((all) => all.map((session) => {
         if (!sameRoot(session.info.root, root)) return session;
         const entries = Object.fromEntries(Object.entries(session.entries)
@@ -572,7 +661,7 @@ export function useWorkspace(
     } finally {
       setBusy(false);
     }
-  }, [guardDiscard, loadDirectory, providerFor, rootFor, updateFile, updateSessions]);
+  }, [guardDiscard, loadDirectory, providerFor, removeDocuments, rootFor, updateSessions]);
 
   const expandDirectory = useCallback((path: RelPath, rootArg?: string): void => {
     const root = rootFor(rootArg);
@@ -587,9 +676,17 @@ export function useWorkspace(
     updateFile((current) => current ? { ...current, text } : current);
   }, [updateFile]);
 
+  const setDocumentText = useCallback((root: string, path: RelPath, text: string): void => {
+    updateDocument(root, path, (current) => ({ ...current, text }));
+  }, [updateDocument]);
+
   const setEncoding = useCallback((encoding: TextEncoding): void => {
     updateFile((current) => current ? { ...current, encoding } : current);
   }, [updateFile]);
+
+  const setDocumentEncoding = useCallback((root: string, path: RelPath, encoding: TextEncoding): void => {
+    updateDocument(root, path, (current) => ({ ...current, encoding }));
+  }, [updateDocument]);
 
   const openRelativeLink = useCallback(async (href: string): Promise<RelPath | null> => {
     const current = fileRef.current;
@@ -632,20 +729,17 @@ export function useWorkspace(
   }, [openFile, providerFor]);
 
   const applySaved = useCallback((root: string, path: RelPath, text: string, encoding: string, mtimeMs: number): void => {
-    const current = fileRef.current;
-    if (current && sameRoot(current.workspaceRoot, root) && current.path === path) {
-      updateFile((value) => value ? { ...value, baselineText: text, baselineEncoding: encoding, mtimeMs } : value);
-    }
-    setExternallyChanged(false);
+    updateDocument(root, path, (value) => ({ ...value, baselineText: text, baselineEncoding: encoding, mtimeMs }));
+    setExternallyChangedFor(documentId(root, path), false);
     setStatus(`已保存 ${path}`);
     setError(null);
-  }, [updateFile]);
+  }, [setExternallyChangedFor, updateDocument]);
 
-  const save = useCallback(async (): Promise<void> => {
-    const current = fileRef.current;
-    if (!current) return;
+  const saveDocument = useCallback(async (root: string, path: RelPath): Promise<boolean> => {
+    const current = documentsRef.current[documentId(root, path)];
+    if (!current) return true;
     const provider = providerFor(current.workspaceRoot);
-    if (!provider) return;
+    if (!provider) return false;
     setBusy(true);
     try {
       const { mtimeMs } = await provider.writeFile(current.path, current.text, {
@@ -654,20 +748,36 @@ export function useWorkspace(
         expectedMtimeMs: current.mtimeMs,
       });
       applySaved(current.workspaceRoot, current.path, current.text, current.encoding, mtimeMs);
+      return true;
     } catch (caught) {
       if (caught instanceof ConflictError) {
-        setExternallyChanged(true);
+        setExternallyChangedFor(documentId(current.workspaceRoot, current.path), true);
         setError(`磁盘上的内容已被其他程序修改，未覆盖：${current.path}`);
       } else {
         setError(messageOf(caught));
       }
+      return false;
     } finally {
       setBusy(false);
     }
-  }, [applySaved, providerFor]);
+  }, [applySaved, providerFor, setExternallyChangedFor]);
 
-  const overwrite = useCallback(async (): Promise<void> => {
+  const save = useCallback(async (): Promise<void> => {
     const current = fileRef.current;
+    if (current) await saveDocument(current.workspaceRoot, current.path);
+  }, [saveDocument]);
+
+  const saveDocuments = useCallback(async (candidates: DirtyDocumentReference[]): Promise<boolean> => {
+    const unique = [...new Set(candidates.map(({ workspaceRoot, path }) => documentId(workspaceRoot, path)))];
+    for (const id of unique) {
+      const document = documentsRef.current[id];
+      if (document && isDirtyFile(document) && !(await saveDocument(document.workspaceRoot, document.path))) return false;
+    }
+    return true;
+  }, [saveDocument]);
+
+  const overwriteDocument = useCallback(async (root: string, path: RelPath): Promise<void> => {
+    const current = documentsRef.current[documentId(root, path)];
     if (!current) return;
     const provider = providerFor(current.workspaceRoot);
     if (!provider) return;
@@ -685,14 +795,19 @@ export function useWorkspace(
     }
   }, [applySaved, providerFor]);
 
-  const reloadFromDisk = useCallback(async (): Promise<void> => {
+  const overwrite = useCallback(async (): Promise<void> => {
     const current = fileRef.current;
+    if (current) await overwriteDocument(current.workspaceRoot, current.path);
+  }, [overwriteDocument]);
+
+  const reloadDocument = useCallback(async (root: string, path: RelPath): Promise<void> => {
+    const current = documentsRef.current[documentId(root, path)];
     if (!current) return;
     const provider = providerFor(current.workspaceRoot);
     if (!provider) return;
     try {
       const content = await provider.readFile(current.path);
-      updateFile(() => ({
+      updateDocument(root, path, () => ({
         ...current,
         path: content.path,
         text: content.text,
@@ -702,13 +817,18 @@ export function useWorkspace(
         eol: content.eol,
         encoding: content.encoding,
       }));
-      setExternallyChanged(false);
+      setExternallyChangedFor(documentId(root, path), false);
       setError(null);
       setStatus(`已重新载入 ${content.path}`);
     } catch (caught) {
       setError(messageOf(caught));
     }
-  }, [providerFor, updateFile]);
+  }, [providerFor, setExternallyChangedFor, updateDocument]);
+
+  const reloadFromDisk = useCallback(async (): Promise<void> => {
+    const current = fileRef.current;
+    if (current) await reloadDocument(current.workspaceRoot, current.path);
+  }, [reloadDocument]);
 
   const entriesFor = useCallback((path: RelPath, rootArg?: string): DirEntry[] => {
     const root = rootFor(rootArg);
@@ -726,11 +846,12 @@ export function useWorkspace(
     return sessionFor(root)?.collapsed ?? false;
   }, [sessionFor]);
 
-  const activeWorkspaceRoot = file?.workspaceRoot ?? activeRoot ?? sessions[sessions.length - 1]?.info.root ?? null;
+  const activeWorkspaceRoot = activeRoot ?? file?.workspaceRoot ?? sessions[sessions.length - 1]?.info.root ?? null;
   const workspace = activeWorkspaceRoot === null
     ? null
     : sessions.find((session) => sameRoot(session.info.root, activeWorkspaceRoot))?.info ?? null;
   const activeProvider = activeWorkspaceRoot === null ? fallbackProvider : providerFor(activeWorkspaceRoot) ?? fallbackProvider;
+  const externallyChanged = file !== null && externallyChangedIds.includes(documentId(file.workspaceRoot, file.path));
 
   return {
     provider: activeProvider,
@@ -739,7 +860,9 @@ export function useWorkspace(
     workspace,
     workspaces: sessions.map((session) => session.info),
     file,
+    documents: Object.values(documents),
     isDirty: isDirtyFile(file),
+    hasDirtyDocuments: Object.values(documents).some(isDirtyFile),
     externallyChanged,
     error,
     status,
@@ -754,16 +877,27 @@ export function useWorkspace(
     toggleWorkspace,
     toggleDirectory,
     openFile,
+    activateDocument,
+    fileFor,
+    isDocumentDirty,
+    isDocumentExternallyChanged,
+    closeDocument,
     openRelativeLink,
     expandDirectory,
     createEntry,
     renameEntry,
     removeEntry,
     setText,
+    setDocumentText,
     setEncoding,
+    setDocumentEncoding,
     save,
+    saveDocument,
+    saveDocuments,
     reloadFromDisk,
+    reloadDocument,
     overwrite,
+    overwriteDocument,
     setOnlyMarkdown,
     dismissError: () => setError(null),
     notice: (message: string) => setStatus(message),

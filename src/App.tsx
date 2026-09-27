@@ -15,12 +15,32 @@ import { Outline, type HeadingInfo } from "./components/Outline";
 import { SettingsPopover } from "./components/SettingsPopover";
 import { StatusBar } from "./components/StatusBar";
 import { createEnvironment } from "./storage/environment";
-import { dirnameOf, isMarkdownPath, joinRelPath } from "./storage/paths";
+import { basenameOf, dirnameOf, isUnderPath, isMarkdownPath, joinRelPath } from "./storage/paths";
 import { resolveAnchor } from "./markdown/render";
 import type { CaretPosition } from "./workspace/caret";
 import { useConfirmPrompt } from "./components/ConfirmDialog";
 import { ResizeHandle } from "./components/ResizeHandle";
-import { DISCARD_MESSAGE } from "./workspace/confirm";
+import { UnsavedDocumentsDialog, type UnsavedDocumentsChoice } from "./components/UnsavedDocumentsDialog";
+import {
+  activateDocumentInLayout,
+  addDocumentToLayout,
+  closeDocumentInLayout,
+  closeSecondaryPane,
+  DEFAULT_DOCUMENT_VIEW,
+  documentReference,
+  paneForDocument,
+  readDocumentLayout,
+  remapDocumentsInLayout,
+  removeDocumentsFromLayout,
+  splitDocumentLayout,
+  writeDocumentLayout,
+  type DocumentLayout,
+  type DocumentPaneId,
+  type DocumentReference,
+  type DocumentViewState,
+} from "./workspace/documentTabs";
+import type { DirtyDocumentReference } from "./workspace/confirm";
+import { SplitHandle } from "./components/SplitHandle";
 import { useCloseGuard } from "./workspace/useCloseGuard";
 import { useWorkspace } from "./workspace/useWorkspace";
 import { useSettings } from "./settings/useSettings";
@@ -33,17 +53,17 @@ function App() {
   // 确认一律走应用内模态（R-06 / R-11）：不依赖原生对话框的行为，
   // 端到端能直接点按钮，且文案与样式跟随应用设计系统
   const { ask: askConfirm, node: confirmNode } = useConfirmPrompt();
-  const confirmDiscard = useCallback(
-    (): Promise<boolean> =>
-      askConfirm({
-        title: "有未保存的改动",
-        message: DISCARD_MESSAGE,
-        confirmLabel: "丢弃并继续",
-        cancelLabel: "留在当前文档",
-        danger: true,
-      }),
-    [askConfirm],
-  );
+  const workspaceRef = useRef<ReturnType<typeof useWorkspace> | null>(null);
+  const [unsavedDocuments, setUnsavedDocuments] = useState<DirtyDocumentReference[] | null>(null);
+  const resolveUnsavedRef = useRef<((continueOperation: boolean) => void) | null>(null);
+  const confirmDiscard = useCallback((candidates: DirtyDocumentReference[] = []): Promise<boolean> => {
+    const dirty = candidates.filter((item) => workspaceRef.current?.isDocumentDirty(item.workspaceRoot, item.path));
+    if (dirty.length === 0) return Promise.resolve(true);
+    return new Promise((resolve) => {
+      resolveUnsavedRef.current = resolve;
+      setUnsavedDocuments(dirty);
+    });
+  }, []);
   const confirmDelete = useCallback(
     (message: string): Promise<boolean> =>
       askConfirm({
@@ -55,7 +75,11 @@ function App() {
     [askConfirm],
   );
   const workspace = useWorkspace(environment, { confirmDiscard, confirmDelete });
+  workspaceRef.current = workspace;
   const { settings, update: updateSettings } = useSettings();
+  const [documentLayout, setDocumentLayout] = useState<DocumentLayout>(() => readDocumentLayout());
+  const documentLayoutRef = useRef(documentLayout);
+  documentLayoutRef.current = documentLayout;
   const [caret, setCaret] = useState<CaretPosition>({ line: 1, column: 1 });
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [quickOpen, setQuickOpen] = useState(false);
@@ -66,19 +90,65 @@ function App() {
   const [treeEdit, setTreeEdit] = useState<TreeEdit | null>(null);
   /** 面板拖拽（R-39）需要容器的实时矩形 */
   const appBodyRef = useRef<HTMLDivElement>(null);
+  const documentsLayoutRef = useRef<HTMLDivElement>(null);
   const sidebarRef = useRef<HTMLElement>(null);
-  const openExternalPathRef = useRef(workspace.openExternalPath);
+  const openExternalPathRef = useRef<(path: string) => Promise<void>>(async () => undefined);
   const openWorkspaceRef = useRef(workspace.openWorkspace);
   const noticeRef = useRef(workspace.notice);
   const settingsRef = useRef(settings);
   const startupQueueRef = useRef(Promise.resolve());
 
+  const commitDocumentLayout = useCallback((change: (current: DocumentLayout) => DocumentLayout): void => {
+    const next = change(documentLayoutRef.current);
+    documentLayoutRef.current = next;
+    setDocumentLayout(next);
+  }, []);
+
+  const addOpenedDocument = useCallback((current: DocumentLayout, reference: DocumentReference, targetPane: DocumentPaneId): DocumentLayout => {
+    const existed = paneForDocument(current, reference.id) !== null;
+    const next = addDocumentToLayout(current, reference, targetPane);
+    if (existed || isMarkdownPath(reference.path)) return next;
+    return {
+      ...next,
+      views: { ...next.views, [reference.id]: { ...DEFAULT_DOCUMENT_VIEW, mode: "source" } },
+    };
+  }, []);
+
+  const openDocument = useCallback(async (path: string, root: string, targetPane?: DocumentPaneId): Promise<void> => {
+    const opened = await workspace.openFile(path, root);
+    if (!opened) return;
+    const reference = documentReference(root, path);
+    commitDocumentLayout((current) => addOpenedDocument(current, reference, targetPane ?? current.focusedPane));
+  }, [addOpenedDocument, commitDocumentLayout, workspace.openFile]);
+
+  const openExternalPath = useCallback(async (path: string): Promise<void> => {
+    const target = await workspace.openExternalPath(path);
+    if (!target?.filePath) return;
+    const reference = documentReference(target.root, target.filePath);
+    commitDocumentLayout((current) => addOpenedDocument(current, reference, current.focusedPane));
+  }, [addOpenedDocument, commitDocumentLayout, workspace.openExternalPath]);
+
+  const settleUnsavedChoice = useCallback(async (choice: UnsavedDocumentsChoice): Promise<void> => {
+    const pending = unsavedDocuments;
+    if (!pending) return;
+    let proceed = choice === "discard";
+    if (choice === "save") proceed = await workspace.saveDocuments(pending);
+    const resolve = resolveUnsavedRef.current;
+    resolveUnsavedRef.current = null;
+    setUnsavedDocuments(null);
+    resolve?.(proceed);
+  }, [unsavedDocuments, workspace.saveDocuments]);
+
   useEffect(() => {
-    openExternalPathRef.current = workspace.openExternalPath;
+    writeDocumentLayout(documentLayout);
+  }, [documentLayout]);
+
+  useEffect(() => {
+    openExternalPathRef.current = openExternalPath;
     openWorkspaceRef.current = workspace.openWorkspace;
     noticeRef.current = workspace.notice;
     settingsRef.current = settings;
-  }, [settings, workspace.openExternalPath, workspace.openWorkspace, workspace.notice]);
+  }, [settings, openExternalPath, workspace.openWorkspace, workspace.notice]);
 
   // R-33：Tauri 报告原生拖放路径；浏览器形态没有本机文件路径可供打开。
   useEffect(() => {
@@ -106,23 +176,39 @@ function App() {
     };
   }, [environment.kind]);
 
-  // 视图模式（R-13）：受控于 App——大纲点击需要跨组件切换视图（R-22）
-  const [mode, setMode] = useState<ViewMode>("split");
+  const focusedPane = documentLayout[documentLayout.focusedPane];
+  const focusedReference = focusedPane.tabs.find((tab) => tab.id === focusedPane.activeId) ?? null;
+  const focusedDocumentId = focusedReference?.id ?? null;
+  const focusedFile = focusedReference
+    ? workspace.fileFor(focusedReference.root, focusedReference.path)
+    : workspace.file;
+  const focusedView = focusedDocumentId ? documentLayout.views[focusedDocumentId] ?? DEFAULT_DOCUMENT_VIEW : DEFAULT_DOCUMENT_VIEW;
+  // 每个文档保存独立视图模式，大纲操作只修改当前文档。
+  const mode: ViewMode = focusedView.mode;
+  const setMode = useCallback((nextMode: ViewMode): void => {
+    if (!focusedDocumentId) return;
+    commitDocumentLayout((current) => ({
+      ...current,
+      views: { ...current.views, [focusedDocumentId]: { ...(current.views[focusedDocumentId] ?? DEFAULT_DOCUMENT_VIEW), mode: nextMode } },
+    }));
+  }, [commitDocumentLayout, focusedDocumentId]);
 
-  // 换文件时复位视图模式：非 Markdown 直接给源码视图
-  const filePath = workspace.file?.path ?? null;
+  const filePath = focusedFile?.path ?? null;
   const fileIsMarkdown = filePath !== null && isMarkdownPath(filePath);
-  useEffect(() => {
-    if (filePath === null) return;
-    setMode(isMarkdownPath(filePath) ? "split" : "source");
-  }, [filePath]);
 
   // 大纲（R-22）：标题来自预览渲染后的真实 DOM
   const [headings, setHeadings] = useState<HeadingInfo[]>([]);
-  const previewRef = useRef<HTMLDivElement | null>(null);
+  const primaryPreviewRef = useRef<HTMLDivElement | null>(null);
+  const secondaryPreviewRef = useRef<HTMLDivElement | null>(null);
+  const previewRef = documentLayout.focusedPane === "primary" ? primaryPreviewRef : secondaryPreviewRef;
   const [pendingAnchor, setPendingAnchor] = useState<string | null>(null);
 
-  const handleHeadings = useCallback((next: HeadingInfo[]) => setHeadings(next), []);
+  const handlePrimaryHeadings = useCallback((next: HeadingInfo[]): void => {
+    if (documentLayoutRef.current.focusedPane === "primary") setHeadings(next);
+  }, []);
+  const handleSecondaryHeadings = useCallback((next: HeadingInfo[]): void => {
+    if (documentLayoutRef.current.focusedPane === "secondary") setHeadings(next);
+  }, []);
   useEffect(() => {
     const container = previewRef.current;
     if (!container) return;
@@ -137,33 +223,14 @@ function App() {
     container.addEventListener("scroll", update, { passive: true });
     update();
     return () => container.removeEventListener("scroll", update);
-  }, [headings, mode]);
-
-  /**
-   * 图片解析（R-18）：以**当前文件所在目录**为基准，把文档里的相对路径解析成工作区路径，
-   * 再交给存储实现换成可加载的 URL。越界（`../../`）或解析不出时返回 null——
-   * 渲染层会保留原 src，浏览器加载失败后界面显示占位。
-   */
-  const imageSrc = useCallback(
-    (src: string): string | null => {
-      const root = workspace.file?.workspaceRoot;
-      const provider = root ? workspace.providerFor(root) : null;
-      if (filePath === null || provider === null) return null;
-      try {
-        return provider.resolveAssetUrl(joinRelPath(dirnameOf(filePath), src));
-      } catch {
-        return null;
-      }
-    },
-    [filePath, workspace.file?.workspaceRoot, workspace.providerFor],
-  );
+  }, [headings, mode, focusedDocumentId]);
 
   const scrollToHeading = useCallback((anchor: string): void => {
     const container = previewRef.current;
     if (container === null) return;
     const target = resolveAnchor(container, `#${anchor}`);
     target?.scrollIntoView({ block: "start", behavior: "smooth" });
-  }, []);
+  }, [previewRef]);
 
   const handleOutlineSelect = useCallback(
     (anchor: string): void => {
@@ -191,7 +258,7 @@ function App() {
   // Tauri 形态用原生对话框，确认后才真正关窗。
   // 关闭窗口时的保护也走同一个应用内确认框（原生确认框在本环境会静默放行）
   // 关闭窗口时的保护也走同一个应用内确认框（原生确认框在本环境会静默放行）
-  useCloseGuard(workspace.isDirty, environment.kind, confirmDiscard);
+  useCloseGuard(workspace.hasDirtyDocuments, environment.kind, confirmDiscard, workspace.documents);
 
   // R-02 / R-34：先接收命令行与第二实例路径，再决定是否恢复上次工作区。
   const resumedRef = useRef(false);
@@ -265,6 +332,28 @@ function App() {
     if (workspaceRestoreReady) updateSettings({ workspaceRoots });
   }, [workspaceRestoreReady, workspaceRoots.join("\u0000"), updateSettings]);
 
+  const restoredDocumentIdsRef = useRef(new Set<string>());
+  const registeredRootsKey = workspaceRoots.join("\u0000");
+  useEffect(() => {
+    if (!workspaceRestoreReady || workspace.workspaces.length === 0) return;
+    let cancelled = false;
+    const restore = async (): Promise<void> => {
+      const layout = documentLayoutRef.current;
+      const references = [...layout.primary.tabs, ...(layout.split ? layout.secondary.tabs : [])];
+      for (const reference of references) {
+        if (cancelled || restoredDocumentIdsRef.current.has(reference.id) || !workspace.providerFor(reference.root)) continue;
+        if (await workspace.openFile(reference.path, reference.root)) restoredDocumentIdsRef.current.add(reference.id);
+      }
+      if (cancelled) return;
+      const current = documentLayoutRef.current;
+      const selectedPane = current[current.focusedPane];
+      const selected = selectedPane.tabs.find((tab) => tab.id === selectedPane.activeId);
+      if (selected) workspace.activateDocument(selected.root, selected.path);
+    };
+    void restore();
+    return () => { cancelled = true; };
+  }, [registeredRootsKey, workspaceRestoreReady, workspace.workspaces.length, workspace.activateDocument, workspace.openFile, workspace.providerFor]);
+
   // Ctrl+S / Cmd+S 保存。只注册一次监听，用 ref 取到最新的 save，避免每次渲染都重绑。
   const saveRef = useRef(workspace.save);
   useEffect(() => {
@@ -287,20 +376,242 @@ function App() {
       if (event.key === "F8") { event.preventDefault(); setFocusMode(value => !value); return; }
       if (!(event.ctrlKey || event.metaKey)) return;
       if (event.key.toLowerCase() === "p") { event.preventDefault(); setQuickOpen(true); }
-      if (event.key === "\\") { event.preventDefault(); setMode(value => value === "split" ? "preview" : value === "preview" ? "source" : "split"); }
+      if (event.key === "\\") { event.preventDefault(); setMode(mode === "split" ? "preview" : mode === "preview" ? "source" : "split"); }
       if (event.altKey && ["ArrowUp", "ArrowDown"].includes(event.key)) {
         event.preventDefault();
         void indexFiles(workspace.workspaces, workspace.providerFor).then(files => {
           const candidates = files.filter(item => !workspace.onlyMarkdown || isMarkdownPath(item.path));
-          const current = candidates.findIndex(item => item.path === workspace.file?.path && item.root === workspace.file?.workspaceRoot);
+          const current = candidates.findIndex(item => item.path === focusedFile?.path && item.root === focusedFile?.workspaceRoot);
           const next = candidates[(current + (event.key === "ArrowDown" ? 1 : -1) + candidates.length) % candidates.length];
-          if (next) return workspace.openFile(next.path, next.root);
+          if (next) return openDocument(next.path, next.root);
         }).catch(error => workspace.notice(String(error)));
       }
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [workspace]);
+  }, [workspace.workspaces, workspace.providerFor, workspace.onlyMarkdown, workspace.notice, focusedFile, mode, setMode, openDocument]);
+
+  const activateTab = useCallback((id: string, paneId?: DocumentPaneId): void => {
+    const current = documentLayoutRef.current;
+    const owner = paneForDocument(current, id);
+    if (!owner) return;
+    const reference = current[owner].tabs.find((tab) => tab.id === id);
+    if (!reference) return;
+    workspace.activateDocument(reference.root, reference.path);
+    commitDocumentLayout((layout) => {
+      const active = activateDocumentInLayout(layout, id);
+      return paneId ? { ...active, focusedPane: paneId } : active;
+    });
+  }, [commitDocumentLayout, workspace.activateDocument]);
+
+  const focusDocumentPane = useCallback((paneId: DocumentPaneId): void => {
+    const pane = documentLayoutRef.current[paneId];
+    if (pane.activeId) activateTab(pane.activeId, paneId);
+    else commitDocumentLayout((current) => ({ ...current, focusedPane: paneId }));
+  }, [activateTab, commitDocumentLayout]);
+
+  const closeTab = useCallback(async (reference: DocumentReference): Promise<void> => {
+    const dirtyReference = { workspaceRoot: reference.root, path: reference.path };
+    if (workspace.isDocumentDirty(reference.root, reference.path) && !(await confirmDiscard([dirtyReference]))) return;
+    const next = closeDocumentInLayout(documentLayoutRef.current, reference.id);
+    workspace.closeDocument(reference.root, reference.path);
+    commitDocumentLayout(() => next);
+    const selectedPane = next[next.focusedPane];
+    const selected = selectedPane.tabs.find((tab) => tab.id === selectedPane.activeId)
+      ?? next.primary.tabs.find((tab) => tab.id === next.primary.activeId)
+      ?? next.secondary.tabs.find((tab) => tab.id === next.secondary.activeId);
+    if (selected) workspace.activateDocument(selected.root, selected.path);
+  }, [commitDocumentLayout, confirmDiscard, workspace.activateDocument, workspace.closeDocument, workspace.isDocumentDirty]);
+
+  const closeSplitPane = useCallback(async (): Promise<void> => {
+    const current = documentLayoutRef.current;
+    if (!current.split) return;
+    if (!(await confirmDiscard(current.secondary.tabs.map((reference) => ({ workspaceRoot: reference.root, path: reference.path }))))) return;
+    for (const reference of current.secondary.tabs) workspace.closeDocument(reference.root, reference.path);
+    const next = closeSecondaryPane(current);
+    commitDocumentLayout(() => next);
+    const selected = next.primary.tabs.find((tab) => tab.id === next.primary.activeId);
+    if (selected) workspace.activateDocument(selected.root, selected.path);
+  }, [commitDocumentLayout, confirmDiscard, workspace.activateDocument, workspace.closeDocument]);
+
+  const closeWorkspace = useCallback(async (root: string): Promise<void> => {
+    if (!(await workspace.closeWorkspace(root))) return;
+    const next = removeDocumentsFromLayout(documentLayoutRef.current, (reference) =>
+      documentReference(root, reference.path).id === reference.id,
+    );
+    commitDocumentLayout(() => next);
+    const selectedPane = next[next.focusedPane];
+    const selected = selectedPane.tabs.find((tab) => tab.id === selectedPane.activeId);
+    if (selected) workspace.activateDocument(selected.root, selected.path);
+  }, [commitDocumentLayout, workspace.activateDocument, workspace.closeWorkspace]);
+
+  const removeWorkspacePath = useCallback(async (path: string, root: string): Promise<void> => {
+    if (!(await workspace.removeEntry(path, root))) return;
+    const next = removeDocumentsFromLayout(documentLayoutRef.current, (reference) =>
+      documentReference(root, reference.path).id === reference.id && isUnderPath(reference.path, path),
+    );
+    commitDocumentLayout(() => next);
+    const selectedPane = next[next.focusedPane];
+    const selected = selectedPane.tabs.find((tab) => tab.id === selectedPane.activeId);
+    if (selected) workspace.activateDocument(selected.root, selected.path);
+  }, [commitDocumentLayout, workspace.activateDocument, workspace.removeEntry]);
+
+  const renameWorkspacePath = useCallback(async (path: string, newName: string, root: string): Promise<void> => {
+    if (!(await workspace.renameEntry(path, newName, root))) return;
+    const target = joinRelPath(dirnameOf(path), newName);
+    commitDocumentLayout((current) => remapDocumentsInLayout(current, root, path, target));
+  }, [commitDocumentLayout, workspace.renameEntry]);
+
+  const updateDocumentView = useCallback((id: string, change: (current: DocumentViewState) => DocumentViewState): void => {
+    commitDocumentLayout((current) => {
+      if (paneForDocument(current, id) === null) return current;
+      return { ...current, views: { ...current.views, [id]: change(current.views[id] ?? { ...DEFAULT_DOCUMENT_VIEW }) } };
+    });
+  }, [commitDocumentLayout]);
+
+  const changeOuterSplitRatio = useCallback((ratio: number): void => {
+    commitDocumentLayout((current) => ({ ...current, ratio }));
+  }, [commitDocumentLayout]);
+
+  useEffect(() => {
+    const container = previewRef.current;
+    if (!container) {
+      setHeadings([]);
+      setActiveHeading("");
+      return;
+    }
+    const nodes = Array.from(container.querySelectorAll<HTMLElement>("h1,h2,h3,h4,h5,h6"));
+    setHeadings(nodes.map((node) => ({
+      id: node.id,
+      text: node.textContent ?? "",
+      level: Number(node.tagName.slice(1)),
+    })));
+    setActiveHeading("");
+  }, [focusedDocumentId, documentLayout.focusedPane, mode]);
+
+  const renderDocumentPane = (paneId: DocumentPaneId) => {
+    const pane = documentLayout[paneId];
+    const activeReference = pane.tabs.find((tab) => tab.id === pane.activeId) ?? null;
+    const file = activeReference ? workspace.fileFor(activeReference.root, activeReference.path) : null;
+    const view = activeReference ? documentLayout.views[activeReference.id] ?? DEFAULT_DOCUMENT_VIEW : DEFAULT_DOCUMENT_VIEW;
+    const dirty = activeReference ? workspace.isDocumentDirty(activeReference.root, activeReference.path) : false;
+    const externalChange = activeReference ? workspace.isDocumentExternallyChanged(activeReference.root, activeReference.path) : false;
+    const panePreviewRef = paneId === "primary" ? primaryPreviewRef : secondaryPreviewRef;
+    const documentImageSrc = (src: string): string | null => {
+      if (!activeReference || !file) return null;
+      const provider = workspace.providerFor(activeReference.root);
+      if (!provider) return null;
+      try {
+        return provider.resolveAssetUrl(joinRelPath(dirnameOf(activeReference.path), src));
+      } catch {
+        return null;
+      }
+    };
+
+    const handleRelativeLink = async (href: string): Promise<void> => {
+      if (!activeReference || !file) return;
+      workspace.activateDocument(activeReference.root, activeReference.path);
+      const path = await workspace.openRelativeLink(href);
+      if (path === null) return;
+      const target = documentReference(activeReference.root, path);
+      await openDocument(path, activeReference.root, paneId);
+      if (href.includes("#")) {
+        updateDocumentView(target.id, (current) => ({ ...current, mode: "split" }));
+        setPendingAnchor(href.slice(href.indexOf("#") + 1));
+      }
+    };
+
+    return (
+      <section
+        className={`document-panel${documentLayout.focusedPane === paneId ? " document-panel--focused" : ""}`}
+        aria-label={paneId === "primary" ? "主文档面板" : "第二文档面板"}
+        data-testid={`document-panel-${paneId}`}
+        onPointerDownCapture={() => {
+          if (documentLayoutRef.current.focusedPane !== paneId) focusDocumentPane(paneId);
+        }}
+        onFocusCapture={() => {
+          if (documentLayoutRef.current.focusedPane !== paneId) focusDocumentPane(paneId);
+        }}
+      >
+        <div className="document-tabs" role="tablist" aria-label={`${paneId === "primary" ? "主" : "第二"}面板文档`}>
+          {pane.tabs.map((reference) => {
+            const tabDirty = workspace.isDocumentDirty(reference.root, reference.path);
+            return (
+              <div className="document-tab-wrap" key={reference.id}>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={pane.activeId === reference.id}
+                  className={`document-tab${pane.activeId === reference.id ? " is-active" : ""}`}
+                  title={`${reference.root} / ${reference.path}`}
+                  data-testid="document-tab"
+                  data-document-id={reference.id}
+                  onClick={() => activateTab(reference.id, paneId)}
+                >
+                  <span>{basenameOf(reference.path)}</span>
+                  {tabDirty ? <span className="document-tab-dirty" aria-label="未保存">●</span> : null}
+                </button>
+                <button
+                  type="button"
+                  className="document-tab-close"
+                  aria-label={`关闭 ${reference.path}`}
+                  title={`关闭 ${reference.path}`}
+                  data-testid="close-document-tab"
+                  onClick={() => void closeTab(reference)}
+                >×</button>
+              </div>
+            );
+          })}
+          {paneId === "secondary" && documentLayout.split ? (
+            <button type="button" className="document-tab-action" aria-label="关闭第二面板" onClick={() => void closeSplitPane()}>关闭面板</button>
+          ) : null}
+        </div>
+        <EditorPane
+          key={activeReference?.id ?? paneId}
+          file={file}
+          documentId={activeReference?.id ?? "empty"}
+          viewState={view}
+          onViewStateChange={(change) => {
+            if (activeReference) updateDocumentView(activeReference.id, () => change);
+          }}
+          isDirty={dirty}
+          externallyChanged={externalChange}
+          busy={workspace.busy}
+          mode={view.mode}
+          onModeChange={(nextMode) => {
+            if (activeReference) updateDocumentView(activeReference.id, (current) => ({ ...current, mode: nextMode }));
+          }}
+          onChange={(text) => { if (activeReference) workspace.setDocumentText(activeReference.root, activeReference.path, text); }}
+          onEncodingChange={(encoding) => { if (activeReference) workspace.setDocumentEncoding(activeReference.root, activeReference.path, encoding); }}
+          onSave={() => { if (activeReference) void workspace.saveDocument(activeReference.root, activeReference.path); }}
+          onReload={() => { if (activeReference) void workspace.reloadDocument(activeReference.root, activeReference.path); }}
+          onOverwrite={() => { if (activeReference) void workspace.overwriteDocument(activeReference.root, activeReference.path); }}
+          onCaretChange={(position) => {
+            if (documentLayoutRef.current.focusedPane === paneId) setCaret(position);
+            if (activeReference) updateDocumentView(activeReference.id, (current) => ({ ...current, caretLine: position.line, caretColumn: position.column }));
+          }}
+          onNotice={workspace.notice}
+          onOpenRelative={(href) => { void handleRelativeLink(href); }}
+          imageSrc={documentImageSrc}
+          previewRef={panePreviewRef}
+          onHeadings={paneId === "primary" ? handlePrimaryHeadings : handleSecondaryHeadings}
+          splitRatio={settings.splitRatio}
+          tabSize={settings.tabSize}
+          verticalSplit={settings.verticalSplit}
+          onVerticalSplitChange={() => updateSettings({ verticalSplit: !settings.verticalSplit })}
+          readDisk={activeReference
+            ? () => workspace.providerFor(activeReference.root)!.readFile(activeReference.path).then((content) => content.text)
+            : undefined}
+          onSplitRatioChange={(ratio) => updateSettings({ splitRatio: ratio })}
+        />
+      </section>
+    );
+  };
+
+  const toggleOuterDirection = (): void => {
+    commitDocumentLayout((current) => ({ ...current, direction: current.direction === "horizontal" ? "vertical" : "horizontal" }));
+  };
+
 
   return (
     <main className="app">
@@ -318,6 +629,26 @@ function App() {
 
         <span className="app-spacer" />
         <button className="btn btn-ghost" onClick={() => setQuickOpen(true)} title="Ctrl+P">快速打开</button>
+        <button
+          type="button"
+          className="btn btn-ghost"
+          onClick={() => commitDocumentLayout((current) => splitDocumentLayout(current))}
+          disabled={documentLayout.split || documentLayout.primary.tabs.length === 0}
+          data-testid="split-documents"
+          title="在旁边创建一个空文档面板"
+        >
+          创建分屏
+        </button>
+        {documentLayout.split ? (
+          <>
+            <button type="button" className="btn btn-ghost" onClick={toggleOuterDirection} data-testid="toggle-document-layout">
+              {documentLayout.direction === "horizontal" ? "上下排列" : "左右排列"}
+            </button>
+            <button type="button" className="btn btn-ghost" onClick={() => void closeSplitPane()} data-testid="close-document-split">
+              关闭分屏
+            </button>
+          </>
+        ) : null}
         <button className="btn btn-ghost" aria-pressed={settings.showTree} onClick={() => updateSettings({ showTree: !settings.showTree })}>文件树</button>
         <button className="btn btn-ghost" aria-pressed={settings.showOutline} onClick={() => updateSettings({ showOutline: !settings.showOutline })}>大纲</button>
         <button className="btn btn-ghost" aria-pressed={focusMode} onClick={() => setFocusMode(value => !value)} title="F8">{focusMode ? "退出专注" : "专注"}</button>
@@ -394,9 +725,9 @@ function App() {
                 </select></label>
                 {workspace.workspaces.map((info) => {
                   const collapsed = workspace.isWorkspaceCollapsed(info.root);
-                  const fileInGroup = workspace.file?.workspaceRoot === info.root;
-                  const groupDirectory = fileInGroup && workspace.file
-                    ? dirnameOf(workspace.file.path)
+                  const fileInGroup = focusedFile?.workspaceRoot === info.root;
+                  const groupDirectory = fileInGroup && focusedFile
+                    ? dirnameOf(focusedFile.path)
                     : "";
                   const groupEdit = treeEdit?.workspaceRoot === info.root ? treeEdit : null;
                   return (
@@ -442,7 +773,7 @@ function App() {
                             title={`从程序中移除 ${info.name}`}
                             aria-label={`从程序中移除 ${info.name}`}
                             data-testid={`remove-workspace-${info.name}`}
-                            onClick={() => void workspace.closeWorkspace(info.root)}
+                            onClick={() => void closeWorkspace(info.root)}
                           >移除</button>
                         </div>
                       </div>
@@ -450,20 +781,22 @@ function App() {
                         <FileTree
                           entriesFor={(path) => [...workspace.entriesFor(path, info.root)].sort((a, b) => (a.kind === b.kind ? 0 : a.kind === "directory" ? -1 : 1) || (settings.treeSort === "modified" ? (b.mtimeMs ?? 0) - (a.mtimeMs ?? 0) : 0) || a.name.localeCompare(b.name))}
                           isExpanded={(path) => workspace.isExpanded(path, info.root)}
-                          currentPath={fileInGroup ? workspace.file?.path ?? null : null}
+                          currentPath={fileInGroup ? focusedFile?.path ?? null : null}
                           onToggle={(path) => void workspace.toggleDirectory(path, info.root)}
-                          onOpen={(path) => void workspace.openFile(path, info.root)}
+                          onOpen={(path) => void openDocument(path, info.root)}
                           edit={groupEdit}
                           onEditChange={(next) => setTreeEdit(next ? { ...next, workspaceRoot: info.root } : null)}
                           onCreate={(parent, name, kind) => {
                             setTreeEdit(null);
-                            void workspace.createEntry(parent, name, kind, info.root);
+                            void workspace.createEntry(parent, name, kind, info.root).then((path) => {
+                              if (path && kind === "file") return openDocument(path, info.root);
+                            });
                           }}
                           onRename={(path, newName) => {
                             setTreeEdit(null);
-                            void askConfirm({ title: "确认重命名", message: `将 ${path} 重命名为 ${newName}？`, confirmLabel: "重命名" }).then(confirmed => { if (confirmed) return workspace.renameEntry(path, newName, info.root); });
+                            void askConfirm({ title: "确认重命名", message: `将 ${path} 重命名为 ${newName}？`, confirmLabel: "重命名" }).then(confirmed => { if (confirmed) return renameWorkspacePath(path, newName, info.root); });
                           }}
-                          onRemove={(path) => void workspace.removeEntry(path, info.root)}
+                          onRemove={(path) => void removeWorkspacePath(path, info.root)}
                         />
                       ) : null}
                     </section>
@@ -519,47 +852,48 @@ function App() {
           />
         ) : null}
 
-        <EditorPane
-          file={workspace.file}
-          isDirty={workspace.isDirty}
-          externallyChanged={workspace.externallyChanged}
-          busy={workspace.busy}
-          mode={mode}
-          onModeChange={setMode}
-          onChange={workspace.setText}
-          onEncodingChange={workspace.setEncoding}
-          onSave={() => void workspace.save()}
-          onReload={() => void workspace.reloadFromDisk()}
-          onOverwrite={() => void workspace.overwrite()}
-          onCaretChange={setCaret}
-          onNotice={workspace.notice}
-          onOpenRelative={(href) => { void workspace.openRelativeLink(href).then(path => { if (path && href.includes("#")) { setMode("split"); setPendingAnchor(href.slice(href.indexOf("#") + 1)); } }); }}
-          imageSrc={imageSrc}
-          previewRef={previewRef}
-          onHeadings={handleHeadings}
-          splitRatio={settings.splitRatio}
-          tabSize={settings.tabSize}
-          verticalSplit={settings.verticalSplit}
-          onVerticalSplitChange={() => updateSettings({ verticalSplit: !settings.verticalSplit })}
-          readDisk={() => workspace.providerFor(workspace.file!.workspaceRoot)!.readFile(workspace.file!.path).then(content => content.text)}
-          onSplitRatioChange={(ratio) => updateSettings({ splitRatio: ratio })}
-        />
+        <div
+          className={`documents-layout${documentLayout.split ? ` documents-layout--split documents-layout--${documentLayout.direction}` : ""}`}
+          data-testid="documents-layout"
+          ref={documentsLayoutRef}
+          style={documentLayout.split
+            ? documentLayout.direction === "vertical"
+              ? { gridTemplateColumns: "minmax(0, 1fr)", gridTemplateRows: `${Math.round(documentLayout.ratio * 10000) / 10000}fr var(--split-handle-w) ${Math.round((1 - documentLayout.ratio) * 10000) / 10000}fr` }
+              : { gridTemplateColumns: `${Math.round(documentLayout.ratio * 10000) / 10000}fr var(--split-handle-w) ${Math.round((1 - documentLayout.ratio) * 10000) / 10000}fr`, gridTemplateRows: "minmax(0, 1fr)" }
+            : undefined}
+        >
+          {renderDocumentPane("primary")}
+          {documentLayout.split ? (
+            <>
+              <SplitHandle
+                vertical={documentLayout.direction === "vertical"}
+                containerRef={documentsLayoutRef}
+                ratio={documentLayout.ratio}
+                onChange={changeOuterSplitRatio}
+                label={documentLayout.direction === "vertical" ? "调整上下文档面板高度" : "调整左右文档面板宽度"}
+                testId="document-layout-split-handle"
+              />
+              {renderDocumentPane("secondary")}
+            </>
+          ) : null}
+        </div>
       </div>
 
       <StatusBar
         workspaceName={workspace.workspace?.name ?? null}
-        filePath={workspace.file?.path ?? null}
-        isDirty={workspace.isDirty}
-        externallyChanged={workspace.externallyChanged}
-        text={workspace.file?.text ?? ""}
+        filePath={focusedFile?.path ?? null}
+        isDirty={focusedReference ? workspace.isDocumentDirty(focusedReference.root, focusedReference.path) : workspace.isDirty}
+        externallyChanged={focusedReference ? workspace.isDocumentExternallyChanged(focusedReference.root, focusedReference.path) : workspace.externallyChanged}
+        text={focusedFile?.text ?? ""}
         caret={caret}
         status={workspace.status}
       />
 
       {/* 应用内确认框（R-06 / R-11）：挂在 body 上，不参与主布局 */}
       {confirmNode}
+      {unsavedDocuments ? <UnsavedDocumentsDialog documents={unsavedDocuments} onChoose={(choice) => void settleUnsavedChoice(choice)} /> : null}
       {quickOpen ? <QuickOpen roots={workspace.workspaces} providerFor={workspace.providerFor} onlyMarkdown={workspace.onlyMarkdown}
-        onClose={() => setQuickOpen(false)} onOpen={item => { setQuickOpen(false); void workspace.openFile(item.path, item.root); }} /> : null}
+        onClose={() => setQuickOpen(false)} onOpen={item => { setQuickOpen(false); void openDocument(item.path, item.root); }} /> : null}
     </main>
   );
 }

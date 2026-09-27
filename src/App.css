@@ -899,6 +899,130 @@ body {
   background: var(--bg-app);
 }
 
+.documents-layout {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  background: var(--bg-app);
+}
+
+.document-panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.document-tabs {
+  display: flex;
+  align-items: stretch;
+  flex: none;
+  min-width: 0;
+  min-height: 36px;
+  overflow-x: auto;
+  background: var(--bg-subtle);
+  border-bottom: 1px solid var(--separator);
+}
+
+.document-tab-wrap {
+  display: flex;
+  align-items: center;
+  flex: none;
+  max-width: 240px;
+  border-right: 1px solid var(--separator);
+}
+
+.document-tab,
+.document-tab-close,
+.document-tab-action {
+  color: var(--fg-secondary);
+  background: transparent;
+  border: 0;
+}
+
+.document-tab {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  height: 36px;
+  padding: 0 var(--space-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-sm);
+}
+
+.document-tab.is-active {
+  color: var(--fg);
+  background: var(--bg-solid);
+  box-shadow: inset 0 2px var(--accent);
+}
+
+.document-tab:hover,
+.document-tab-close:hover,
+.document-tab-action:hover {
+  color: var(--fg);
+  background: var(--bg-hover);
+}
+
+.document-tab-dirty {
+  color: var(--accent);
+  font-size: 8px;
+}
+
+.document-tab-close {
+  width: 26px;
+  height: 26px;
+  margin: 0 4px;
+  border-radius: var(--radius-xs);
+  font-size: 18px;
+  line-height: 1;
+}
+
+.document-tab-action {
+  flex: none;
+  margin-left: auto;
+  padding: 0 var(--space-3);
+  font-size: var(--text-xs);
+}
+
+.documents-layout--split.documents-layout--vertical > .split-handle {
+  width: 100%;
+  height: var(--split-handle-w);
+  cursor: row-resize;
+}
+
+.documents-layout--split.documents-layout--vertical > .split-handle::before {
+  inset: 50% 0 auto;
+  width: 100%;
+  height: 1px;
+}
+
+.documents-layout--split.documents-layout--vertical > .split-handle .split-handle-grip {
+  width: 36px;
+  height: 4px;
+}
+
+.documents-layout--split.documents-layout--horizontal > .split-handle::before {
+  inset: 0 50% 0 auto;
+}
+
+.documents-layout.is-resizing {
+  user-select: none;
+  cursor: col-resize;
+}
+
+.documents-layout--vertical.is-resizing {
+  cursor: row-resize;
+}
+
+.documents-layout.is-resizing .document-panel {
+  pointer-events: none;
+}
+
 .doc-toolbar {
   display: flex;
   align-items: center;
@@ -1595,6 +1719,49 @@ body {
   display: flex;
   gap: var(--space-2);
   justify-content: flex-end;
+}
+
+.unsaved-documents-card {
+  width: min(100%, 560px);
+}
+
+.unsaved-documents-list {
+  max-height: min(38vh, 360px);
+  margin: 0 0 var(--space-5);
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+  border: 1px solid var(--separator);
+  border-radius: var(--radius-sm);
+}
+
+.unsaved-documents-list li {
+  display: grid;
+  gap: 2px;
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--separator);
+}
+
+.unsaved-documents-list li:last-child {
+  border-bottom: 0;
+}
+
+.unsaved-documents-list span,
+.unsaved-documents-list small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.unsaved-documents-list span {
+  color: var(--fg);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+}
+
+.unsaved-documents-list small {
+  color: var(--fg-tertiary);
+  font-size: var(--text-xs);
 }
 
 /* 破坏性动作的确认按钮 */

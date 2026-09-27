@@ -93,6 +93,8 @@ export interface SourceEditorProps {
   onSelectionChange?(range: SourceRange): void;
   /** A preview selection to apply when the source editor is mounted or synchronized. */
   selection?: SourceRange;
+  scrollTop?: number;
+  onScrollTopChange?(scrollTop: number): void;
 }
 
 /** Tab / 缩进宽度。R-08 要求可控，先收敛成常量，接设置持久化时改为读配置 */
@@ -215,7 +217,7 @@ const baseExtensions: Extension[] = [
 ];
 
 export const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(function SourceEditor(
-  { value, path, onChange, onCaretChange, onSelectionChange, selection, tabSize = TAB_SIZE }: SourceEditorProps,
+  { value, path, onChange, onCaretChange, onSelectionChange, selection, scrollTop = 0, onScrollTopChange, tabSize = TAB_SIZE }: SourceEditorProps,
   ref,
 ) {
   const [matchCount, setMatchCount] = useState<number | null>(null);
@@ -228,8 +230,8 @@ export const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(fu
 
   // 回调通过 ref 取最新值：updateListener 在挂载时注册一次，
   // 直接闭包会永远捕获第一轮渲染的旧回调
-  const handlersRef = useRef({ onChange, onCaretChange, onSelectionChange });
-  handlersRef.current = { onChange, onCaretChange, onSelectionChange };
+  const handlersRef = useRef({ onChange, onCaretChange, onSelectionChange, onScrollTopChange });
+  handlersRef.current = { onChange, onCaretChange, onSelectionChange, onScrollTopChange };
 
   // 把"执行命令"的逻辑放在 ref 上：keymap 在挂载时绑定一次，不能闭包捕获每轮渲染的新函数
   const runCommandRef = useRef<(command: EditorCommand) => boolean>(() => false);
@@ -326,7 +328,20 @@ export const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(fu
     viewRef.current = view;
     pathRef.current = path;
 
+    const scroller = view.scrollDOM;
+    let scrollTimer: number | null = null;
+    const reportScroll = (): void => {
+      if (scrollTimer !== null) return;
+      scrollTimer = window.setTimeout(() => {
+        scrollTimer = null;
+        handlersRef.current.onScrollTopChange?.(scroller.scrollTop);
+      }, 100);
+    };
+    scroller.addEventListener("scroll", reportScroll, { passive: true });
+
     return () => {
+      scroller.removeEventListener("scroll", reportScroll);
+      if (scrollTimer !== null) window.clearTimeout(scrollTimer);
       viewRef.current = null;
       view.destroy();
     };
@@ -337,20 +352,6 @@ export const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(fu
   useEffect(() => {
     viewRef.current?.dispatch({ effects: indentConfig.current.reconfigure([indentUnit.of(" ".repeat(tabSize)), EditorState.tabSize.of(tabSize)]) });
   }, [tabSize, value]);
-
-  // Preview selections can arrive while the source view is hidden. Applying the
-  // controlled interval here makes the two views agree as soon as CodeMirror mounts.
-  useEffect(() => {
-    if (selection) {
-      const view = viewRef.current;
-      if (view && (view.state.selection.main.from !== selection.from || view.state.selection.main.to !== selection.to)) {
-        const length = view.state.doc.length;
-        const from = Math.max(0, Math.min(length, selection.from));
-        const to = Math.max(from, Math.min(length, selection.to));
-        view.dispatch({ selection: { anchor: from, head: to }, scrollIntoView: true });
-      }
-    }
-  }, [selection?.from, selection?.to, path]);
 
   // 外部改文档：打开另一个文件 / 加载磁盘版本 / 以我为准覆盖。
   // 正常打字时 value 与编辑器内容一致，这里什么都不做，也就不会打断光标。
@@ -379,6 +380,23 @@ export const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(fu
       view.dispatch({ selection: { anchor: 0 }, scrollIntoView: true });
     }
   }, [value, path]);
+
+  // Restore selection after document synchronization so bounds use the new length.
+  useEffect(() => {
+    if (!selection) return;
+    const view = viewRef.current;
+    if (view && (view.state.selection.main.from !== selection.from || view.state.selection.main.to !== selection.to)) {
+      const length = view.state.doc.length;
+      const from = Math.max(0, Math.min(length, selection.from));
+      const to = Math.max(from, Math.min(length, selection.to));
+      view.dispatch({ selection: { anchor: from, head: to }, scrollIntoView: true });
+    }
+  }, [selection?.from, selection?.to, path, value]);
+
+  useEffect(() => {
+    const scroller = viewRef.current?.scrollDOM;
+    if (scroller && scroller.scrollTop !== scrollTop) scroller.scrollTop = scrollTop;
+  }, [scrollTop, path]);
 
   return <div className="source-editor" data-testid="editor">
     <div className="source-editor-host" ref={hostRef} onInputCapture={event => {

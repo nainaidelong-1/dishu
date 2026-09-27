@@ -12,8 +12,13 @@ export function deleteMessage(what: string): string {
   return `「${what}」会被移到系统回收站，可以再找回来。`;
 }
 
-/** 有未保存改动时"是否丢弃并继续"；返回 true 表示丢弃 */
-export type ConfirmDiscard = () => Promise<boolean>;
+/** 有未保存改动时的离开确认；返回 true 表示改动已保存或用户选择丢弃。 */
+export interface DirtyDocumentReference {
+  workspaceRoot: string;
+  path: string;
+}
+
+export type ConfirmDiscard = (documents: DirtyDocumentReference[]) => Promise<boolean>;
 
 /** 破坏性操作的确认；message 已由调用方拼好 */
 export type ConfirmDelete = (message: string) => Promise<boolean>;
