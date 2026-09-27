@@ -87,4 +87,59 @@ describe("Markdown source ranges (R-40)", () => {
     });
     preview.remove();
   });
+
+  it("maps an escaped TeX delimiter formula to its complete source token", () => {
+    const source = String.raw`结果 \(P_{\mathrm{flex}}(t)\) 完成`;
+    const preview = previewFor(source);
+    const formula = preview.querySelector('[data-source-kind="token"]');
+    expect(formula).not.toBeNull();
+    const walker = document.createTreeWalker(formula as Element, NodeFilter.SHOW_TEXT);
+    const text = walker.nextNode() as Text | null;
+    expect(text).not.toBeNull();
+    selectText(text as Text, 0, 1);
+
+    const start = source.indexOf(String.raw`\(P_{\mathrm{flex}}(t)\)`);
+    expect(previewSelectionToSource(preview, document.getSelection())).toEqual({
+      from: start,
+      to: start + String.raw`\(P_{\mathrm{flex}}(t)\)`.length,
+    });
+    preview.remove();
+  });
+
+  it("maps an inferred variable to its exact unwrapped source token", () => {
+    const source = String.raw`结果 P_{\mathrm{flex}}(t) 完成`;
+    const preview = previewFor(source);
+    const formula = preview.querySelector('[data-source-kind="token"]');
+    expect(formula).not.toBeNull();
+    const walker = document.createTreeWalker(formula as Element, NodeFilter.SHOW_TEXT);
+    const text = walker.nextNode() as Text | null;
+    expect(text).not.toBeNull();
+    selectText(text as Text, 0, 1);
+
+    const token = String.raw`P_{\mathrm{flex}}(t)`;
+    const start = source.indexOf(token);
+    expect(previewSelectionToSource(preview, document.getSelection())).toEqual({
+      from: start,
+      to: start + token.length,
+    });
+    preview.remove();
+  });
+
+  it("maps a display equation across Markdown list-like lines to the full source block", () => {
+    const source = String.raw`\[
+P_{\mathrm{flex}}(t)
+= P_{\mathrm{IDC}}(t) - P_{\mathrm{ST}}(t)
++ P_{\mathrm{TSTI}}(t)
+\]`;
+    const preview = previewFor(source);
+    const formula = preview.querySelector('.katex-display[data-source-kind="token"]');
+    expect(formula).not.toBeNull();
+    const walker = document.createTreeWalker(formula as Element, NodeFilter.SHOW_TEXT);
+    const text = walker.nextNode() as Text | null;
+    expect(text).not.toBeNull();
+    selectText(text as Text, 0, 1);
+
+    expect(previewSelectionToSource(preview, document.getSelection())).toEqual({ from: 0, to: source.length });
+    preview.remove();
+  });
 });

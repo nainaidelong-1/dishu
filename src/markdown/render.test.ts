@@ -255,6 +255,76 @@ describe("数学公式（R-37）", () => {
     expect(html).toContain("<math");
   });
 
+  it("识别 TeX 的行内与块级定界符", () => {
+    const source = String.raw`行内是 \(P_{\mathrm{flex}}(t)\)。
+
+\[
+P_{\mathrm{flex}}(t)
+= P_{\mathrm{IDC}}(t) - P_{\mathrm{ST}}(t)
+= P_{\mathrm{GLB}}(t) + P_{\mathrm{BWS}}(t) + P_{\mathrm{TSTI}}(t)
+\]`;
+    const html = renderMarkdown(source);
+
+    expect(html.match(/class="[^"]*katex-display/g)).toHaveLength(1);
+    expect(html.match(/class="[^"]*katex"/g)).toHaveLength(2);
+    expect(html).toContain("application/x-tex");
+  });
+
+  it("从无定界符的明显变量和独立多行等式中识别公式", () => {
+    const html = renderMarkdown([
+      "变量 P_{\\mathrm{flex}}(t) 和 x_i 可直接排版。",
+      "",
+      "P_{\\mathrm{flex}}(t) = P_{\\mathrm{IDC}}(t) - P_{\\mathrm{ST}}(t)",
+      "= P_{\\mathrm{GLB}}(t) + P_{\\mathrm{BWS}}(t)",
+      "+ P_{\\mathrm{TSTI}}(t)",
+    ].join("\n"));
+
+    expect(html.match(/class="[^"]*katex-display/g)).toHaveLength(1);
+    expect(html.match(/class="[^"]*katex"/g)).toHaveLength(3);
+  });
+
+  it("公式块与前后 Markdown 段落并存时仍独立识别", () => {
+    const source = String.raw`行内公式 \(P_{\mathrm{flex}}(t)\)。
+
+\[
+P_{\mathrm{flex}}(t)
+= P_{\mathrm{IDC}}(t) - P_{\mathrm{ST}}(t)
+= P_{\mathrm{GLB}}(t) + P_{\mathrm{BWS}}(t) + P_{\mathrm{TSTI}}(t)
+\]
+
+无定界符变量 x_i，链接 [目标](https://example.com/x_k)。
+
+P_{\mathrm{flex}}(t) = P_{\mathrm{IDC}}(t) - P_{\mathrm{ST}}(t)
+= P_{\mathrm{GLB}}(t) + P_{\mathrm{BWS}}(t)
++ P_{\mathrm{TSTI}}(t)`;
+    const html = renderMarkdown(source);
+
+    expect(html.match(/class="[^"]*katex-display/g)).toHaveLength(2);
+    expect(html.match(/class="[^"]*katex"/g)).toHaveLength(4);
+    expect(html).toContain("https://example.com/x_k");
+  });
+
+  it("单字母、普通等号文本、代码和链接地址不触发推断", () => {
+    const html = renderMarkdown([
+      "变量 x，普通写法 a=b，文件夹 folder_name，代码 `x_i`，链接 [打开](https://example.com/x_i)。",
+      "",
+      "```text",
+      String.raw`\[`,
+      "x_i = y_i",
+      String.raw`\]`,
+      "```",
+    ].join("\n"));
+
+    expect(html).not.toContain("katex");
+    expect(html).toContain('href="https://example.com/x_i"');
+  });
+
+  it("表格单元格内的明显变量也能排版", () => {
+    const html = renderMarkdown("| 变量 |\n|---|\n| x_i | ");
+
+    expect(html).toContain("katex");
+  });
+
   it("MathML 语义层被保留——净化没把它剥掉（否则公式会被读屏软件忽略）", () => {
     const html = renderMarkdown("$a^2 + b^2 = c^2$");
 

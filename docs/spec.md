@@ -3,7 +3,7 @@
 | 项 | 内容 |
 |---|---|
 | 文档性质 | **活文档**：记录「决定过什么」与「已做成什么」 |
-| 当前版本 | **spec v12**（2026-09-26） |
+| 当前版本 | **spec v13**（2026-09-27） |
 | 与需求文档的关系 | [`requirements.md`](requirements.md) 定义**要做什么**（R-xx / NFR-xx 编号为唯一需求标识）；本文档记录**决策轨迹、实现位置、验证方式与缺口** |
 | 更新时机 | **与代码改动同一个 commit 内更新**，不允许事后补 |
 
@@ -920,10 +920,25 @@ R-36 只让分屏比例可拖，侧栏宽度与大纲高度仍是写死的（`--
 **后果**
 新增 `markdown/sourceRanges.ts` 与 `markdown/editing.ts`；`render.ts` 提供净化后的源码映射和编辑区间；`SourceEditor`、`EditorPane`、`PreviewPane` 完成双向接线与区块编辑。测试覆盖 CJK、转义/实体、代码与公式定位，结构标记保留，以及真实 Edge 中段落方向定位、标题编辑和列表/引用/表格/代码块编辑。
 
+#### D37 · 公式定界符与无定界符识别（R-37）
+
+**触发**
+需求方给出 `\[...\]` 块公式与 `\(...\)` 行内公式示例，并要求未加 `$` 的明显公式或变量也能按数学格式预览。
+
+**权衡与决定**
+1. 保留已有 `$...$` / `$$...$$`，再支持 TeX 常见的 `\(...\)` / `\[...\]` 定界符；公式识别只改变预览 AST，不修改编辑器里的 Markdown。
+2. 对无定界符内容采用窄规则：识别带上下标或 TeX 命令的变量，以及独立多行等式段落；单独的 `x`、普通 `a=b` 和含自然语言的段落仍按文字处理。
+3. Markdown 会把以 `+` 开头的等式行解析成列表，因此块等式先按源码空行分段，再合并其覆盖的 AST 节点；代码、行内代码与 HTML 节点范围被排除，表格单元格文字继续经过变量识别。
+4. 新建数学节点沿用 `remark-math` 的 `hName` / `hChildren` 结构，确保 `rehype-katex` 实际渲染；行内与块级节点都记录原 Markdown 的 UTF-16 起止位置，供 R-40 双向定位使用。KaTeX 的 `trust:false` 与最后白名单净化顺序不变。
+
+**后果**
+`render.test.ts` 覆盖显式定界符、变量/等式推断、误判边界、代码排除与表格；`sourceRanges.test.ts` 验证行内、变量和块公式映射回原文；Edge 在保留原源码的情况下验证用户示例、KaTeX 字体及公式尺寸。识别优先避免误判，未命中的公式仍可用明确的 `$` 定界符。
+
 ---
 
 ## 3. 实现清单（现状）
 
+2026-09-27 补充 R-37 公式识别：支持两种 TeX 定界符、明显的无定界符变量与独立多行等式，并保留精确源码范围。完整编号映射见 [P0 验收表](p0-acceptance.md)。
 2026-09-26 补齐 P0：`QuickOpen` 递归索引与键盘导航；App 文件排序、重命名确认、面板折叠、专注模式、跨文件锚点和大纲跟随；EditorPane 上下分屏与磁盘对比；SourceEditor 缩进设置、格式快捷键和查找计数；PreviewPane 代码复制及 Worker 渲染；Rust `MDREADER_PATHS` 启动路径。完整编号映射见 [P0 验收表](p0-acceptance.md)。
 
 ### 3.1 前端（`src/`）
@@ -957,8 +972,8 @@ R-36 只让分屏比例可拖，侧栏宽度与大纲高度仍是写死的（`--
 | `settings/useSettings.ts` | 设置状态 + 主题应用（light-dark()/color-scheme）+ 阅读排版变量 + 系统主题实时跟随 | `useSettings.test.ts`（7 例） |
 | `test/FakeSourceEditor.tsx` | **编辑器替身**（同接口、行为对齐旧 textarea），供上层逻辑测试使用 | 被 `vi.mock` 引用 |
 | `test/FakeSourceEditor.tsx` | **编辑器替身**（同接口、行为对齐旧 textarea），供上层逻辑测试使用 | 被 `vi.mock` 引用 |
-| `markdown/render.ts` | **Markdown → 安全 HTML**：remark/rehype 管线、净化白名单扩展（含 MathML 与 data:/mdasset: 协议）、KaTeX style 收窄、源码映射/编辑区间（R-40/R-41）、表格容器、远程图片拦截、工作区图片 URL 重写、锚点解析 | `render.test.ts`（51 例） |
-| `markdown/sourceRanges.ts` | UTF-16 源码偏移与预览文本边界互转；同步选区、高亮精确文本或 token，并滚动到区块（R-40） | `sourceRanges.test.ts`（4 例） |
+| `markdown/render.ts` | **Markdown → 安全 HTML**：remark/rehype 管线、保守公式识别与源码映射、净化白名单扩展（含 MathML 与 data:/mdasset: 协议）、KaTeX style 收窄、编辑区间（R-40/R-41）、表格容器、远程图片拦截、工作区图片 URL 重写、锚点解析 | `render.test.ts`（56 例） |
+| `markdown/sourceRanges.ts` | UTF-16 源码偏移与预览文本边界互转；同步选区、高亮精确文本或 token，并滚动到区块（R-40） | `sourceRanges.test.ts`（7 例） |
 | `markdown/editing.ts` | 按区块类型序列化预览 DOM 为 Markdown；保留标记、表格竖线、代码围栏换行及图片/公式原文（R-41） | `editing.test.ts`（6 例） |
 | `markdown/links.ts` | 链接分类与外部打开（R-19）；**绝不把相对路径当外链** | `links.test.ts`（14 例） |
 | `markdown/useDebouncedValue.ts` | 防抖取值（R-21），首帧不延迟 | `useDebouncedValue.test.ts`（5 例） |
@@ -1067,7 +1082,7 @@ R-36 只让分屏比例可拖，侧栏宽度与大纲高度仍是写死的（`--
 | R-34 单实例 | `tauri-plugin-single-instance` + 原生待处理路径队列；Windows 在初始化 WebView 前限时转发重复启动，新实例聚焦主窗口并转交路径 | **已就绪**；argv 解析、路径顺序、队列清空、启动通知及转发协议有单测；发布版需按 6.y 做桌面启动检查 |
 | R-35 窗口状态 | `tauri-plugin-window-state` 自动恢复并在退出时保存 `SIZE | POSITION` | **已就绪**；Rust 配置测试确认只保存尺寸与位置 |
 | R-36 分栏比例可调 | `components/SplitHandle.tsx`：拖拽 / 双击复位 / 方向键、最小侧宽 240px、比例持久化（`settings.splitRatio`） | **已就绪** |
-| R-37 数学公式 | `markdown/render.ts`：`remark-math` + `rehype-katex`（trust:false）+ MathML 白名单 + **style 收窄插件**；`katex` 的 CSS/字体本地打包 | **已就绪**（已知代价：`$…$` 行内公式会把「价格 $5 与 $10」当成公式，需 `\$` 转义；与 Typora 行为一致） |
+| R-37 数学公式 | `markdown/render.ts`：支持 `$…$` / `$$…$$`、`\(…\)` / `\[…\]` 及保守的无定界符变量/独立多行等式；`rehype-katex`（trust:false）、MathML 白名单、style 收窄、本地字体与源码定位 | **已就绪**；代码不参与推断，普通文本优先避免误判；`$…$` 对货币写法的既有行为不变 |
 | R-38 插入模块与标题格式 | `editor/commands.ts`（纯函数命令层）+ `components/EditorToolbar.tsx`；标题 Ctrl+1…6/Ctrl+0，插入类 Ctrl+Alt+字母；粗体/斜体/链接为工具栏按钮 | **已就绪**（快捷键取舍见 D31） |
 | R-39 面板尺寸可调 | `components/ResizeHandle.tsx`（通用手柄：竖/横两种方向、写 CSS 变量不走 React）+ `settings.sidebarWidth/outlineHeight` | **已就绪** |
 | R-40 双向定位 | `markdown/sourceRanges.ts` + `EditorPane` / `SourceEditor` / `PreviewPane`：源码与预览选区互转，支持文本叶、转义/实体、行内代码、代码块、图片与公式 token；高亮对应文本并滚动到所属区块 | **已就绪**（真实 Edge 验证半句话双向映射） |
@@ -1089,16 +1104,18 @@ npm run test:e2e   # 端到端（Playwright，本机 Edge，无头）
 
 > `npm run verify` 需要 `cargo` 在 PATH 中（Rust 工具链位于 `C:\Users\86159\.cargo\bin`）。
 
-**当前结果（2026-09-25 实测）**
+**当前结果（2026-09-27 实测）**
 
 | 类型 | 工具 | 用例数 | 结果 |
 |---|---|---|---|
 | 类型检查 | tsc --noEmit | — | 通过 |
-| 前端单元测试 | Vitest + jsdom | **416**（30 个文件，含 14 例文档一致性检查；含 9 例真 CodeMirror） | 全部通过 |
-| Rust 单元测试 | cargo test（lib + bin） | **67**（65 lib + 2 bin） | 全部通过；有一条既有 snake_case 命名警告 |
+| 前端单元测试 | Vitest + jsdom | **433**（31 个文件，含 14 例文档一致性检查；含 9 例真 CodeMirror） | 全部通过 |
+| Rust 单元测试 | cargo test（lib + bin） | **68**（66 lib + 2 bin） | 全部通过；有一条既有 snake_case 命名警告 |
 | Rust 集成测试（真实文件系统） | cargo test --test real_fs | **9** | 全部通过：原子写无残留、冲突检测、回收站删除、越界拒绝、CRLF 保留 |
-| 端到端 | Playwright + 本机 Edge | **60**（含 R-40 双向定位与 R-41 五类区块编辑） | 全部通过 |
-| 前端生产构建 | `npm run build`（tsc + vite build） | 主 JS 1,641.56 KB（gzip 524.35 KB） | 通过；Vite 提示主 chunk 超过 500 KB，持续增长，见 7.3 |
+| 端到端 | Playwright + 本机 Edge | **68**（含 R-37 公式识别、R-40 双向定位与 R-41 五类区块编辑） | 全部通过 |
+| 前端生产构建 | npm run build（tsc + vite build） | 主 JS 1,851.86 KB（gzip 592.81 KB） | 通过；Vite 提示主 chunk 超过 500 KB，持续增长，见 7.3 |
+| 发布资源验收 | Playwright release 配置 | **11** | 全部通过，含构建后的 Worker 与公式渲染 |
+| Windows 原生发布检查 | Explorer + UI Automation | — | 通过；EXE 6.23 MiB，1952ms 到可访问控件，10 秒后仍响应，重复启动后仅 1 个进程 |
 
 端到端覆盖的用例：
 
@@ -1109,6 +1126,7 @@ npm run test:e2e   # 端到端（Playwright，本机 Edge，无头）
 - `Ctrl+S` 触发保存
 - 状态栏的光标位置与字数
 - **渲染**：标题/强调成为 `<h1>`/`<strong>`，且 `#`、`**` 原文记号不露出
+- **公式**：`\(...\)` / `\[...\]` 与无定界符变量、独立多行等式能正确排版；原文不被改写，代码范围不触发推断
 - **视图三态**：分屏下源码在左预览在右且不重叠；预览隐藏源码、源码隐藏预览
 - **编辑联动**：改源码后预览跟着更新
 - **代码块**：`language-*` 类名存在，围栏记号 ```` ``` ```` 不显示
@@ -1123,7 +1141,7 @@ npm run test:e2e   # 端到端（Playwright，本机 Edge，无头）
 `useWorkspace.test.ts`（14 例）用内存 provider 驱动真实状态机，覆盖脏状态、行尾保持、
 冲突拒写不覆盖对方内容、加载磁盘版本、以我为准覆盖；
 `markdown/sourceRanges.test.ts` 与 `markdown/editing.test.ts` 覆盖转义/实体、CJK、代码/公式定位和 Markdown 序列化；
-`markdown/render.test.ts`（50 例）把渲染结果与**安全不变量**一起钉住——后者是那种
+`markdown/render.test.ts`（56 例）把渲染结果、公式识别与**安全不变量**一起钉住——后者是那种
 "改错了也不会报错、只会在某天变成漏洞"的东西。
 
 Rust 测试覆盖的重点（挑选说明，非全量）：
@@ -1166,9 +1184,9 @@ Rust 测试覆盖的重点（挑选说明，非全量）：
 
 ## 7. 未完成与已知缺口
 
-### 7.0 当前补充（2026-09-26）
+### 7.0 当前补充（2026-09-27）
 
-本轮已补齐快速打开、排序、冲突对比、上下分屏、行高/缩进设置、快捷键、代码复制、折叠与专注模式、大纲跟随和后台渲染。以下旧小节保留历史调查记录；当前剩余主要是非功能指标的跨机器认证（冷启动、总进程内存、完整 AA 审计及 Windows 10 验证），见 `p0-acceptance.md`。未将这些指标标成全部通过。
+本轮已补齐快速打开、排序、冲突对比、上下分屏、行高/缩进设置、快捷键、代码复制、折叠与专注模式、大纲跟随和后台渲染，并扩充 R-37 公式识别。当前剩余主要是非功能指标的跨机器认证（冷启动、总进程内存、完整 AA 审计及 Windows 10 验证），见 p0-acceptance.md。未将这些指标标成全部通过。
 
 > 这一节是本文档最重要的部分。以下全部是**尚未成立**的事实，任何报告都不得把它说成已完成。
 
@@ -1260,6 +1278,13 @@ type OpenDialogReturn<T> = T['directory'] extends true
 ---
 
 ## 8. 变更记录
+
+### spec v13（2026-09-27）
+
+- **D37 扩充 R-37 公式识别**：增加 `\(...\)` / `\[...\]` 定界符，保守识别无定界符变量与独立多行等式；预览转换保留 UTF-16 源码范围，不改写 Markdown。
+- 表格单元格支持变量识别；代码与链接地址不参与推断；`trust:false`、KaTeX 净化顺序和已有美元定界符行为保持不变。
+- 测试新增渲染、代码排除、表格与公式双向定位用例；真实 Edge 覆盖用户给出的公式和源码原样保留。
+- 验证（2026-09-27）：前端 433 项、Rust 66 项库测试 + 2 项启动测试 + 9 项真实文件系统测试、Edge E2E 68 项、生产资源 11 项全部通过；EXE 构建与 SHA-256 校验通过。原生检查：6.23 MiB，1952ms 到可访问控件，10 秒持续响应，重复启动仅 1 个进程；未清理缓存。
 
 ### spec v12（2026-09-26）
 

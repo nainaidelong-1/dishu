@@ -482,6 +482,237 @@ function visibleOffsetMap(raw: string, visible: string, absoluteStart: number): 
   return boundaries.every((offset, index) => offset === absoluteStart + index) ? null : boundaries;
 }
 
+type MathSpan = { from: number; to: number; value: string };
+
+/** Keep unmarked-math recognition intentionally narrow to avoid rewriting prose. */
+function inferredMathSpans(value: string): MathSpan[] {
+  if (!/[_^\\Α-ω]/u.test(value)) return [];
+  const spans: MathSpan[] = [];
+  const patterns = [
+    // TeX commands embedded in a variable, e.g. P_{\\mathrm{flex}}(t).
+    /(?<![\p{L}\p{N}\\])(?:[A-Za-z])_(?:\{(?:\\[A-Za-z]+\{[^{}\n]*\}|[^{}\n])+\}|[A-Za-z0-9])(?:\^[A-Za-z0-9]|\^\{[^{}\n]+\})?(?:\([^()\n]{1,32}\))?/gu,
+    // Plain indexed variables, e.g. x_i, v_{out}, or x^2.
+    /(?<![\p{L}\p{N}\\])[A-Za-z](?:_[A-Za-z0-9]|_\{[A-Za-z0-9,+-]{1,24}\}|\^[A-Za-z0-9]|\^\{[A-Za-z0-9,+-]{1,24}\})(?:\([^()\n]{1,32}\))?/gu,
+  ];
+  for (const pattern of patterns) {
+    for (const match of value.matchAll(pattern)) {
+      const from = match.index;
+      const text = match[0];
+      if (typeof from !== "number" || spans.some(span => from < span.to && from + text.length > span.from)) continue;
+      spans.push({ from, to: from + text.length, value: text });
+    }
+  }
+
+  // Unwrapped inline equations need a relation and an explicit math signal.
+  // This accepts forms such as E=mc^2 and x_i+y_i=z_i, while leaving a=b as text.
+  const atom = String.raw`(?:\\[A-Za-z]+(?:\{[^{}\n]*\})?|[A-Za-zΑ-ω][A-Za-zΑ-ω0-9]*)(?:_(?:\{(?:\\[A-Za-z]+\{[^{}\n]*\}|[^{}\n])+\}|[A-Za-z0-9])|\^(?:\{[^{}\n]+\}|[A-Za-z0-9]))*(?:\([^()\n]{1,32}\))?`;
+  const equation = new RegExp(String.raw`(?<![\p{L}\p{N}\\])${atom}(?:\s*[+−*/]\s*${atom})*\s*(?:=|≤|≥|≈|≠|\\(?:approx|leq|geq|neq))\s*${atom}(?:\s*[+−*/]\s*${atom})*(?![\p{L}\p{N}])`, "gu");
+  for (const match of value.matchAll(equation)) {
+    const from = match.index;
+    const text = match[0].trim();
+    if (typeof from !== "number" || !/[_^\\Α-ω]/u.test(text) || spans.some(span => from < span.to && from + text.length > span.from)) continue;
+    const leading = match[0].length - match[0].trimStart().length;
+    spans.push({ from: from + leading, to: from + leading + text.length, value: text });
+  }
+
+  return spans.sort((a, b) => a.from - b.from);
+}
+
+function isStandaloneEquation(source: string): boolean {
+  const lines = source.trim().split(/\r\n|\r|\n/).map(line => line.trim());
+  if (lines.length < 2 || lines.some(line => line === "")) return false;
+  if (lines.some(line => /[\p{Script=Han}]|\b(?:the|and|is|are|was|were|of|to|in|for|formula|result|equation|because|therefore|where|with|if|then|when|that|this|let|given|from|as|be|by|on|at|we|can|show|shows|using)\b/iu.test(line))) return false;
+  if (lines.some(line => !/^[A-Za-zΑ-ω0-9\\{}_^=+\-−*/().,|<>≤≥≈≠ \t]+$/u.test(line))) return false;
+  const relations = (source.match(/(?:=|≤|≥|≈|≠|\\(?:approx|leq|geq|neq))/g) ?? []).length;
+  const structure = (source.match(/[_^]|\\[A-Za-z]+|[+−*/]/g) ?? []).length;
+  return relations >= 2 || (relations >= 1 && structure >= 2);
+}
+
+function paragraphMathValue(source: string): string | null {
+  const trimmed = source.trim();
+  const explicit = /^\\\[\s*([\s\S]*?)\s*\\\]$/.exec(trimmed);
+  return explicit?.[1]?.trim() ? explicit[1].trim() : null;
+}
+
+/** Find standalone display equations directly in source so Markdown list markers cannot split them. */
+function displayMathSpans(source: string): MathSpan[] {
+  const spans: MathSpan[] = [];
+  const explicitBlock = /^[ \t]*\\\[[ \t]*\r?\n([\s\S]*?)\r?\n[ \t]*\\\][ \t]*(?:\r?\n|$)/gm;
+  for (const match of source.matchAll(explicitBlock)) {
+    const start = match.index;
+    const value = match[1]?.trim();
+    const close = match[0].lastIndexOf("\\]");
+    if (typeof start === "number" && value && close >= 0) {
+      spans.push({ from: start, to: start + close + 2, value });
+    }
+  }
+
+  // Markdown can interpret a leading `+` as a list item. Group raw nonblank
+  // lines first, then let the equation recognizer decide whether the whole
+  // paragraph is math.
+  const lines: Array<{ text: string; from: number; to: number }> = [];
+  const lineBreak = /\r\n|\r|\n/g;
+  let offset = 0;
+  let match: RegExpExecArray | null;
+  while ((match = lineBreak.exec(source))) {
+    lines.push({ text: source.slice(offset, match.index), from: offset, to: match.index });
+    offset = match.index + match[0].length;
+  }
+  lines.push({ text: source.slice(offset), from: offset, to: source.length });
+
+  let group: typeof lines = [];
+  const flush = (): void => {
+    if (group.length >= 2) {
+      const raw = group.map(line => line.text).join("\n");
+      const from = group[0]?.from ?? 0;
+      const to = group[group.length - 1]?.to ?? from;
+      if (isStandaloneEquation(raw) && !spans.some(span => from < span.to && to > span.from)) {
+        spans.push({ from, to, value: raw.trim() });
+      }
+    }
+    group = [];
+  };
+
+  for (const line of lines) {
+    if (line.text.trim() === "") flush();
+    else group.push(line);
+  }
+  flush();
+  return spans.sort((a, b) => a.from - b.from);
+}
+
+function displayMathNode(span: MathSpan): Record<string, unknown> {
+  return {
+    type: "math",
+    meta: null,
+    value: span.value,
+    data: {
+      hName: "pre",
+      hChildren: [{
+        type: "element",
+        tagName: "code",
+        properties: { className: ["language-math", "math-display"] },
+        children: [{ type: "text", value: span.value }],
+      }],
+    },
+    position: { start: { offset: span.from }, end: { offset: span.to } },
+  };
+}
+
+function replaceDisplayMathBlocks(tree: unknown, source: string): void {
+  if (typeof tree !== "object" || tree === null) return;
+  const root = tree as Record<string, unknown>;
+  if (!Array.isArray(root.children)) return;
+  const excluded: Array<{ from: number; to: number }> = [];
+  walk(tree, node => {
+    if (node.type !== "code" && node.type !== "inlineCode" && node.type !== "html") return;
+    const offsets = positionOffsets(node);
+    if (offsets) excluded.push(offsets);
+  });
+  for (const span of displayMathSpans(source).reverse()) {
+    if (excluded.some(range => span.from < range.to && span.to > range.from)) continue;
+    const children = root.children as unknown[];
+    const covered: Array<{ index: number; range: { from: number; to: number } }> = [];
+    for (let index = 0; index < children.length; index += 1) {
+      const child = children[index];
+      if (typeof child !== "object" || child === null) continue;
+      const range = positionOffsets(child as Record<string, unknown>);
+      if (range && span.from < range.to && span.to > range.from) covered.push({ index, range });
+    }
+    const first = covered[0];
+    const last = covered[covered.length - 1];
+    if (!first || !last) continue;
+    // Keep a false negative if the source region shares a block with prose.
+    if (first.range.from < span.from || last.range.to > span.to) continue;
+    children.splice(first.index, last.index - first.index + 1, displayMathNode(span));
+  }
+}
+
+/** Recognize TeX delimiters and conservative variable/equation forms in Markdown text nodes. */
+function remarkDetectMath() {
+  return (tree: unknown, file: { value?: unknown }): void => {
+    const source = String(file.value ?? "");
+    const visit = (node: unknown, parent: Record<string, unknown> | null, index: number, source: string): void => {
+      if (typeof node !== "object" || node === null) return;
+      const record = node as Record<string, unknown>;
+      if (record.type === "paragraph") {
+        const range = positionOffsets(record);
+        const value = range ? paragraphMathValue(source.slice(range.from, range.to)) : null;
+        if (value !== null) {
+          const span = { from: range?.from ?? 0, to: range?.to ?? 0, value };
+          Object.assign(record, displayMathNode(span));
+          delete record.children;
+          return;
+        }
+      }
+
+      if (record.type === "text" && parent && typeof record.value === "string") {
+        const range = positionOffsets(record);
+        if (range) {
+          const visible = record.value;
+          const sourceText = source.slice(range.from, range.to);
+          const mapped = visibleOffsetMap(sourceText, visible, range.from);
+          const boundaries = mapped ?? Array.from({ length: visible.length + 1 }, (_unused, offset) => range.from + offset);
+          const spans: MathSpan[] = [];
+
+          // Markdown treats \\( and \\[ as escapes. The boundary map lets us
+          // recognize them while retaining exact offsets to the original source.
+          for (let cursor = 0; cursor < visible.length; cursor += 1) {
+            const opening = source.slice(boundaries[cursor], boundaries[cursor + 1]);
+            if (opening !== "\\(") continue;
+            let closingAt = cursor + 1;
+            while (closingAt < visible.length && visible[closingAt] !== "\n" && source.slice(boundaries[closingAt], boundaries[closingAt + 1]) !== "\\)") closingAt += 1;
+            if (closingAt >= visible.length || visible[closingAt] === "\n") continue;
+            const value = visible.slice(cursor + 1, closingAt).trim();
+            if (value) spans.push({ from: cursor, to: closingAt + 1, value });
+            cursor = closingAt;
+          }
+
+          for (const inferred of inferredMathSpans(visible)) {
+            if (!spans.some(span => inferred.from < span.to && inferred.to > span.from)) spans.push(inferred);
+          }
+          spans.sort((a, b) => a.from - b.from);
+          if (spans.length > 0) {
+            const children: Array<Record<string, unknown>> = [];
+            let cursor = 0;
+            for (const span of spans) {
+              if (span.from > cursor) children.push({
+                type: "text", value: visible.slice(cursor, span.from),
+                position: { start: { offset: boundaries[cursor] }, end: { offset: boundaries[span.from] } },
+              });
+              children.push({
+                type: "inlineMath", value: span.value,
+                data: {
+                  hName: "code",
+                  hProperties: { className: ["language-math", "math-inline"] },
+                  hChildren: [{ type: "text", value: span.value }],
+                },
+                position: { start: { offset: boundaries[span.from] }, end: { offset: boundaries[span.to] } },
+              });
+              cursor = span.to;
+            }
+            if (cursor < visible.length) children.push({
+              type: "text", value: visible.slice(cursor),
+              position: { start: { offset: boundaries[cursor] }, end: { offset: boundaries[visible.length] } },
+            });
+            const siblings = parent.children as unknown[];
+            siblings.splice(index, 1, ...children);
+            return;
+          }
+        }
+      }
+
+      if (!Array.isArray(record.children)) return;
+      const children = record.children as unknown[];
+      for (let childIndex = 0; childIndex < children.length; childIndex += 1) {
+        visit(children[childIndex], record, childIndex, source);
+      }
+    };
+    replaceDisplayMathBlocks(tree, source);
+    visit(tree, null, -1, source);
+  };
+}
+
 function lineStartAt(source: string, offset: number): number {
   return source.lastIndexOf("\n", Math.max(0, offset - 1)) + 1;
 }
@@ -790,6 +1021,7 @@ const processor = unified()
   .use(remarkParse)
   .use(remarkGfm)
   .use(remarkMath)
+  .use(remarkDetectMath)
   .use(remarkCollectMathRanges)
   .use(remarkRehype, { allowDangerousHtml: true })
   .use(rehypeRaw)

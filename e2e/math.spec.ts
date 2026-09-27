@@ -38,6 +38,39 @@ test("行内与块级公式都渲染成 KaTeX 排版产物（R-37）", async ({ 
   await expect(preview).not.toContainText("$E = mc^2$");
 });
 
+test("识别 TeX 定界符与保守推断的变量/多行公式，源码仍保持原样", async ({ page }) => {
+  const source = String.raw`行内公式 \(P_{\mathrm{flex}}(t)\)。
+
+\[
+P_{\mathrm{flex}}(t)
+= P_{\mathrm{IDC}}(t) - P_{\mathrm{ST}}(t)
+= P_{\mathrm{GLB}}(t) + P_{\mathrm{BWS}}(t) + P_{\mathrm{TSTI}}(t)
+\]
+
+无定界符变量 x_i，链接 [目标](https://example.com/x_k)。
+
+P_{\mathrm{flex}}(t) = P_{\mathrm{IDC}}(t) - P_{\mathrm{ST}}(t)
+= P_{\mathrm{GLB}}(t) + P_{\mathrm{BWS}}(t)
++ P_{\mathrm{TSTI}}(t)`;
+  const content = page.getByTestId("editor").locator(".cm-content");
+  await content.click();
+  await page.keyboard.press("ControlOrMeta+a");
+  await content.evaluate((element, text) => {
+    const clipboard = new DataTransfer();
+    clipboard.setData("text/plain", text);
+    element.dispatchEvent(new ClipboardEvent("paste", { clipboardData: clipboard, bubbles: true, cancelable: true }));
+  }, source);
+
+  const preview = page.getByTestId("preview");
+  await expect(preview).toContainText("TSTI");
+  await expect(preview.locator(".katex-display")).toHaveCount(2);
+  await expect(preview.locator(".katex")).toHaveCount(4);
+  await expect(preview.locator('[data-source-kind="token"]')).toHaveCount(4);
+  await expect(preview.getByRole("link", { name: "目标" })).toHaveAttribute("href", "https://example.com/x_k");
+  await expect(page.getByTestId("editor").locator(".cm-content")).toContainText(String.raw`\(P_{\mathrm{flex}}(t)\)`);
+  await expect(page.getByTestId("editor").locator(".cm-content")).toContainText(String.raw`\[`);
+});
+
 test("KaTeX 的样式与字体确实生效（不是散架的 HTML）", async ({ page }) => {
   await replaceEditorText(page, "行内公式 $a^2 + b^2 = c^2$ 在这里");
 
