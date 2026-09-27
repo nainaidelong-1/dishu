@@ -12,7 +12,7 @@
  */
 
 import { EditorView } from "@codemirror/view";
-import { EditorState } from "@codemirror/state";
+import { EditorState, Transaction } from "@codemirror/state";
 import { openSearchPanel, setSearchQuery, SearchQuery } from "@codemirror/search";
 import { createRef } from "react";
 import { act, fireEvent, render } from "@testing-library/react";
@@ -112,6 +112,68 @@ describe("SourceEditor（真 CodeMirror）", () => {
     editorRef.current?.selectRange({ from: 1, to: 4 });
     expect(view.state.selection.main.from).toBe(1);
     expect(view.state.selection.main.to).toBe(4);
+  });
+
+  it("预览区块替换是一条独立的撤销记录", () => {
+    const editorRef = createRef<import("./SourceEditor").SourceEditorHandle>();
+    const onChange = vi.fn();
+    const { container } = render(
+      <SourceEditor ref={editorRef} value={"旧标题\n正文"} path="a.md" onChange={onChange} onCaretChange={vi.fn()} />,
+    );
+    const view = currentView(container);
+    view.dispatch({
+      changes: { from: view.state.doc.length, insert: "!" },
+      annotations: Transaction.userEvent.of("input.type"),
+    });
+
+    expect(editorRef.current?.replaceRange({ from: 0, to: 3 }, "新标题")).toBe(true);
+    expect(view.state.doc.toString()).toBe("新标题\n正文!");
+    expect(editorRef.current?.undo()).toBe(true);
+    expect(view.state.doc.toString()).toBe("旧标题\n正文!");
+    expect(editorRef.current?.undo()).toBe(true);
+    expect(view.state.doc.toString()).toBe("旧标题\n正文");
+    expect(editorRef.current?.redo()).toBe(true);
+    expect(view.state.doc.toString()).toBe("旧标题\n正文!");
+    expect(editorRef.current?.redo()).toBe(true);
+    expect(view.state.doc.toString()).toBe("新标题\n正文!");
+  });
+
+  it("在编辑器卸载和重挂载后保留该文档的撤销历史", () => {
+    let retained: EditorState | undefined;
+    const firstChange = vi.fn();
+    const firstRender = render(
+      <SourceEditor
+        value="原文"
+        path="a.md"
+        onChange={firstChange}
+        onCaretChange={vi.fn()}
+        onEditorStateChange={(state) => { retained = state; }}
+      />,
+    );
+    currentView(firstRender.container).dispatch({
+      changes: { from: 2, insert: " 修改" },
+      annotations: Transaction.userEvent.of("input.type"),
+    });
+    expect(retained?.doc.toString()).toBe("原文 修改");
+    expect(firstChange).toHaveBeenCalledTimes(1);
+    firstRender.unmount();
+
+    const editorRef = createRef<import("./SourceEditor").SourceEditorHandle>();
+    const secondChange = vi.fn();
+    const secondRender = render(
+      <SourceEditor
+        ref={editorRef}
+        value="原文 修改"
+        path="a.md"
+        editorState={retained}
+        onChange={secondChange}
+        onCaretChange={vi.fn()}
+      />,
+    );
+    expect(editorRef.current?.undo()).toBe(true);
+    expect(currentView(secondRender.container).state.doc.toString()).toBe("原文");
+    expect(secondChange).toHaveBeenCalledWith("原文");
+    expect(firstChange).toHaveBeenCalledTimes(1);
   });
 
   it("外部 value 变化时整体替换文档（打开另一个文件 / 加载磁盘版本）", () => {

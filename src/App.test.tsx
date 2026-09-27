@@ -152,7 +152,7 @@ describe("App", () => {
     await waitFor(() => expect(screen.getByTestId("preview")).toBeInTheDocument());
 
     fireEvent.click(screen.getByTestId("view-preview"));
-    expect(screen.queryByTestId("editor")).toBeNull();
+    expect(screen.getByTestId("editor").closest(".editor-slot")).toHaveAttribute("hidden");
     expect(screen.getByTestId("preview")).toBeInTheDocument();
   });
 

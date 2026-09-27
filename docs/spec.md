@@ -3,7 +3,7 @@
 | 项 | 内容 |
 |---|---|
 | 文档性质 | **活文档**：记录「决定过什么」与「已做成什么」 |
-| 当前版本 | **spec v14**（2026-09-27） |
+| 当前版本 | **spec v15**（2026-09-27） |
 | 与需求文档的关系 | [`requirements.md`](requirements.md) 定义**要做什么**（R-xx / NFR-xx 编号为唯一需求标识）；本文档记录**决策轨迹、实现位置、验证方式与缺口** |
 | 更新时机 | **与代码改动同一个 commit 内更新**，不允许事后补 |
 
@@ -522,11 +522,9 @@ Rust 的 12 个命令只在 `cargo test` 层面被验证，前端只对着内存
 **权衡与决定**
 
 1. **双向绑定怎么做**：文档变化 → `updateListener` → `onChange` 往上抛（这条简单）；
-   反向（打开另一个文件 / 加载磁盘版本 / 以我为准覆盖）用 `view.setState(EditorState.create(...))`
-   **整体重建状态**，而不是 `dispatch` 一笔替换。理由：`dispatch` 的替换会进撤销历史，
-   用户随后按 Ctrl+Z 会退回**上一个文件的内容**而界面还停在新文件上——这种错位比"不能撤销"更糟。
-   重建后历史从零开始，"放弃本地改动"的语义也更干净。查证方式是直接读
-   `@codemirror/commands` 的 history 实现（它按 `time`/`userEvent`/`isolate` 记录，没有跳过外部替换的通道）。
+   从磁盘加载新内容或放弃当前草稿时用 `view.setState(EditorState.create(...))` **整体重建状态**，
+   不把外部替换当作可撤销事务，避免 Ctrl+Z 把内容退回到磁盘版本之外。
+   多文档切换则恢复按文档 ID 保留的 `EditorState`，不共用不同文件的历史；细节见 D39。
 2. **正常打字不能打断光标**：判断"这次 `value` 变化是不是外部造成的"靠字符串比对——
    打字后父组件状态与编辑器文档一致，什么都不做。于是光标稳如老狗。这条有专门用例。
 3. **单元测试跑不了 CodeMirror**：jsdom 没有 ResizeObserver。处理是**两层的**——
@@ -948,11 +946,25 @@ R-36 只让分屏比例可拖，侧栏宽度与大纲高度仍是写死的（`--
 **后果**
 `workspace/documentTabs.ts` 管理可持久化标签布局，`useWorkspace.ts` 管理多文档缓冲区与保存/冲突状态，`App.tsx` 和 `EditorPane.tsx` 实现面板路由、状态恢复及批量确认。单测覆盖布局和文档缓存，真实 Edge 覆盖标签切换、分屏路由、脏关闭取消与重启布局恢复。
 
+#### D39 · 预览内源码编辑与跨标签撤销（R-41）
+
+**触发**
+需求方要求预览模式也能修改内容，并选择在预览原位置展开源码编辑框；同时要求撤销历史跨视图和文档标签保留。随后确认只展开双击目标的最小 Markdown 区块、表格只展开当前单元格；`Ctrl+Enter` 或失焦提交、`Esc` 取消；一次区块提交作为一步撤销。历史只在应用运行期间、文档标签打开时保留。
+
+**权衡与决定**
+1. 双击标题、段落、列表项、引用、表格单元格或代码块时，用渲染节点的源码区间填充原位置的源码编辑框；区块语法标记可一并修改，表格单元格只去掉外围分隔符与填充空格，保留单元格内的 Markdown 标记。
+2. 编辑框先持有草稿，提交时通过隐藏挂载的 CodeMirror 对完整文档范围执行一笔 `input.preview` 事务，并用 `isolateHistory` 隔离前后历史组；因此整段替换只需一次 Ctrl+Z。取消不改变文档。
+3. 预览容器把 Ctrl+Z/Y 委托给同一 CodeMirror history；源码编辑器保持挂载但在纯预览视图隐藏。App 按文档 ID 保留 `EditorState`，切换视图或标签后重新挂载时恢复原历史；关闭标签或重启后释放/重建，不把旧文档历史带到新文件。
+4. 外部磁盘更新仍整体重建编辑状态，防止撤销跨过冲突处理回到另一版本；源码在预览编辑期间发生变化时取消该草稿，避免覆盖外部改动。
+
+**后果**
+预览里的区块编辑不再序列化渲染 DOM，而是直接编辑原 Markdown。`PreviewPane.test.tsx` 覆盖源码范围、区块提交/取消和快捷键分派；`SourceEditor.test.tsx` 覆盖独立撤销记录与状态重挂载；真实 Edge 覆盖预览编辑后跨视图、跨标签撤销与重做。
+
 ---
 
 ## 3. 实现清单（现状）
 
-2026-09-27 补充 R-42 多文档标签与双面板：独立标签/草稿状态、面板路由、批量离开保护、重启恢复布局；并补充 R-37 公式识别。完整编号映射见 [P0 验收表](p0-acceptance.md)。
+2026-09-27 补充 R-42 多文档标签与双面板：独立标签/草稿状态、面板路由、批量离开保护、重启恢复布局；并补充 R-37 公式识别。随后按 D39 将 R-41 改为预览内源码编辑，并统一 CodeMirror 撤销历史。完整编号映射见 [P0 验收表](p0-acceptance.md)。
 2026-09-26 补齐 P0：`QuickOpen` 递归索引与键盘导航；App 文件排序、重命名确认、面板折叠、专注模式、跨文件锚点和大纲跟随；EditorPane 上下分屏与磁盘对比；SourceEditor 缩进设置、格式快捷键和查找计数；PreviewPane 代码复制及 Worker 渲染；Rust `MDREADER_PATHS` 启动路径。完整编号映射见 [P0 验收表](p0-acceptance.md)。
 
 ### 3.1 前端（`src/`）
@@ -975,8 +987,8 @@ R-36 只让分屏比例可拖，侧栏宽度与大纲高度仍是写死的（`--
 | `workspace/caret.ts` | 光标行列与字数计算（纯函数） | `caret.test.ts`（9 例） |
 | `components/FileTree.tsx` | 文件树（受控组件）：目录展开、只看 .md；R-06 的行内编辑（新建/重命名输入框）与行内操作按钮 | `FileTree.test.tsx`（12 例） |
 | `components/EditorPane.tsx` | 文档区：三种视图模式（源码/分屏/预览，受控）、脏标记、编码/行尾提示、冲突处理入口、源码与预览选区同步（R-40） | `EditorPane.test.tsx`（11 例） |
-| `components/SourceEditor.tsx` | **CodeMirror 6 封装**：markdown 高亮、行号、Tab 宽度、自动换行、历史、括号配对、内置搜索；受控/非受控接缝与双向选区（R-40） | `SourceEditor.test.tsx`（9 例，jsdom 跑真 CodeMirror） |
-| `components/PreviewPane.tsx` | 渲染预览：挂载净化后的 HTML、链接分派（锚点/外链/相对/拒绝）、防抖（R-21）、大纲数据源（R-22）、双向源码定位（R-40）、区块编辑回写（R-41） | `PreviewPane.test.tsx`（25 例） |
+| `components/SourceEditor.tsx` | **CodeMirror 6 封装**：markdown 高亮、行号、Tab 宽度、自动换行、历史、括号配对、内置搜索；受控/非受控接缝与双向选区（R-40） | `SourceEditor.test.tsx`（jsdom 跑真 CodeMirror，含撤销状态恢复） |
+| `components/PreviewPane.tsx` | 渲染预览：挂载净化后的 HTML、链接分派（锚点/外链/相对/拒绝）、防抖（R-21）、大纲数据源（R-22）、双向源码定位（R-40）、预览内源码编辑与撤销快捷键（R-41） | `PreviewPane.test.tsx`（26 例） |
 | `components/Outline.tsx` | 大纲：标题列表、层级缩进、点击滚动（R-22） | `Outline.test.tsx`（4 例） |
 | `components/ResizeHandle.tsx` | 面板尺寸手柄（R-39）：竖/横两个方向、尺寸写进 CSS 变量（拖动不走 React）、上下限同时受配置与「另一侧留白」约束、双击复位、方向键可调 | `ResizeHandle.test.tsx`（14 例） |
 | `components/SplitHandle.tsx` | 分屏分隔条（R-36）：拖动时直接改容器列定义（不走 React）、两侧最小宽度、双击复位、方向键可调 | `SplitHandle.test.tsx`（13 例） |
@@ -990,7 +1002,6 @@ R-36 只让分屏比例可拖，侧栏宽度与大纲高度仍是写死的（`--
 | `test/FakeSourceEditor.tsx` | **编辑器替身**（同接口、行为对齐旧 textarea），供上层逻辑测试使用 | 被 `vi.mock` 引用 |
 | `markdown/render.ts` | **Markdown → 安全 HTML**：remark/rehype 管线、保守公式识别与源码映射、净化白名单扩展（含 MathML 与 data:/mdasset: 协议）、KaTeX style 收窄、编辑区间（R-40/R-41）、表格容器、远程图片拦截、工作区图片 URL 重写、锚点解析 | `render.test.ts`（56 例） |
 | `markdown/sourceRanges.ts` | UTF-16 源码偏移与预览文本边界互转；同步选区、高亮精确文本或 token，并滚动到区块（R-40） | `sourceRanges.test.ts`（7 例） |
-| `markdown/editing.ts` | 按区块类型序列化预览 DOM 为 Markdown；保留标记、表格竖线、代码围栏换行及图片/公式原文（R-41） | `editing.test.ts`（6 例） |
 | `markdown/links.ts` | 链接分类与外部打开（R-19）；**绝不把相对路径当外链** | `links.test.ts`（14 例） |
 | `markdown/useDebouncedValue.ts` | 防抖取值（R-21），首帧不延迟 | `useDebouncedValue.test.ts`（5 例） |
 | `App.css` | 视觉系统：设计变量（颜色/间距/字号/圆角/动效）、亮暗双主题、预览排版、代码高亮配色 | 由端到端几何与计算样式断言覆盖 |
@@ -1102,7 +1113,7 @@ R-36 只让分屏比例可拖，侧栏宽度与大纲高度仍是写死的（`--
 | R-38 插入模块与标题格式 | `editor/commands.ts`（纯函数命令层）+ `components/EditorToolbar.tsx`；标题 Ctrl+1…6/Ctrl+0，插入类 Ctrl+Alt+字母；粗体/斜体/链接为工具栏按钮 | **已就绪**（快捷键取舍见 D31） |
 | R-39 面板尺寸可调 | `components/ResizeHandle.tsx`（通用手柄：竖/横两种方向、写 CSS 变量不走 React）+ `settings.sidebarWidth/outlineHeight` | **已就绪** |
 | R-40 双向定位 | `markdown/sourceRanges.ts` + `EditorPane` / `SourceEditor` / `PreviewPane`：源码与预览选区互转，支持文本叶、转义/实体、行内代码、代码块、图片与公式 token；高亮对应文本并滚动到所属区块 | **已就绪**（真实 Edge 验证半句话双向映射） |
-| R-41 预览内编辑 | `PreviewPane` + `markdown/editing.ts`：双击段落、标题、列表项、引用、表格单元格或代码块就地编辑；停笔提交/快捷键提交/取消；按源码区间回写并保留 Markdown 标记 | **已就绪**（源码被更新时取消编辑；真实 Edge 覆盖标题、列表、引用、表格、代码） |
+| R-41 预览内源码编辑 | `PreviewPane` + `SourceEditor`：双击在原位置展开最小区块的 Markdown 源码；提交经 CodeMirror history 成为一个撤销步骤；Ctrl+Z/Y 跨视图、打开的标签保留 | **已就绪**；真实 Edge 覆盖标题/列表/引用/表格/代码以及跨视图、跨标签撤销重做 |
 | R-42 多文档标签与分屏 | `workspace/documentTabs.ts` + `workspace/useWorkspace.ts` + `App.tsx` / `EditorPane.tsx`：面板独立标签、每文档草稿/编码/光标/滚动状态，焦点面板路由与重复文档聚焦，左右/上下拆分，批量离开保护，启动恢复布局并重读磁盘 | **已就绪**；单测覆盖状态与保护，真实 Edge 覆盖切换、路由、取消关闭与重启恢复 |
 | NFR-03 写操作限定在工作区内 | `paths::resolve`（含符号链接防护，两侧实现） | **已就绪**并已测 |
 | NFR-08 测试基线 | 见第 6 节 | **已就绪** |
@@ -1126,13 +1137,13 @@ npm run test:e2e   # 端到端（Playwright，本机 Edge，无头）
 | 类型 | 工具 | 用例数 | 结果 |
 |---|---|---|---|
 | 类型检查 | tsc --noEmit | — | 通过 |
-| 前端单元测试 | Vitest + jsdom | **451**（32 个文件，含 14 例文档一致性检查、9 例真 CodeMirror） | 全部通过 |
+| 前端单元测试 | Vitest + jsdom | **449**（31 个文件，含 14 例文档一致性检查） | 全部通过 |
 | Rust 单元测试 | cargo test（lib + bin） | **68**（66 lib + 2 bin） | 全部通过；有一条既有 snake_case 命名警告 |
 | Rust 集成测试（真实文件系统） | cargo test --test real_fs | **9** | 全部通过：原子写无残留、冲突检测、回收站删除、越界拒绝、CRLF 保留 |
-| 端到端 | Playwright + 本机 Edge | **72** | 全部通过，含 R-42 标签/分屏/面板焦点/关闭/重启恢复 |
-| 前端生产构建 | npm run build（tsc + vite build） | 主 JS 1,869.51 KB（gzip 597.89 KB） | 通过；Vite 提示主 chunk 超过 500 KB，持续增长，见 7.3 |
+| 端到端 | Playwright + 本机 Edge | **74** | 全部通过，含 R-41 预览编辑撤销与 R-42 标签/分屏恢复 |
+| 前端生产构建 | npm run build（tsc + vite build） | 主 JS 1,868.73 KB（gzip 597.82 KB） | 通过；Vite 提示主 chunk 超过 500 KB，见 7.3 |
 | 发布资源验收 | Playwright release 配置 | **15** | 全部通过，含构建后的 Worker、公式与 R-42 恢复 |
-| Windows 原生发布检查 | Explorer + UI Automation | — | 通过；EXE 6.23 MiB，1778ms 到可访问控件，10 秒后仍响应，重复启动后仅 1 个进程 |
+| Windows 原生发布检查 | Explorer + UI Automation | — | 本次未重跑；旧版 `mdreader.exe` 仍在运行。新版 EXE 嵌入资源校验与副本 SHA-256 通过 |
 
 端到端覆盖的用例：
 
@@ -1158,7 +1169,7 @@ npm run test:e2e   # 端到端（Playwright，本机 Edge，无头）
 前端单元测试里较有价值的几组：
 `useWorkspace.test.ts`（14 例）用内存 provider 驱动真实状态机，覆盖脏状态、行尾保持、
 冲突拒写不覆盖对方内容、加载磁盘版本、以我为准覆盖；
-`markdown/sourceRanges.test.ts` 与 `markdown/editing.test.ts` 覆盖转义/实体、CJK、代码/公式定位和 Markdown 序列化；
+`markdown/sourceRanges.test.ts` 覆盖转义/实体、CJK、代码/公式定位；R-41 的源码区间和提交在 `PreviewPane.test.tsx` 覆盖；
 `markdown/render.test.ts`（56 例）把渲染结果、公式识别与**安全不变量**一起钉住——后者是那种
 "改错了也不会报错、只会在某天变成漏洞"的东西。
 
@@ -1296,6 +1307,13 @@ type OpenDialogReturn<T> = T['directory'] extends true
 ---
 
 ## 8. 变更记录
+
+### spec v15（2026-09-27）
+
+- **完成 R-41 预览内源码编辑与统一撤销历史**：在预览双击标题、段落、列表项、引用、表格单元格或代码块，就地展开对应 Markdown 源码；`Ctrl+Enter` 或失焦提交，`Esc` 取消；一次提交作为一步撤销。
+- CodeMirror 在纯预览视图中保持隐藏挂载；App 按文档标签保存编辑状态，使撤销/重做跨视图和打开的标签保留，关闭标签或重启后清空。
+- `npm run verify` 通过：449 项前端测试（31 个文件）、Rust 66 个库测试 + 2 个启动测试 + 9 个真实文件系统测试；完整 Edge E2E 74 项、生产资源 E2E 15 项全部通过。`npm run build` 通过，主 JS 1,868.73 KB（gzip 597.82 KB）。
+- Release EXE 通过嵌入前端自检；副本位于根目录 `mdreader-preview-editor.exe`，大小 6,532,608 字节，SHA-256 `E0582BF007149108224E6602009E19BFCEDE81BD61580304A499B6C14407E251`。旧版 `mdreader.exe` 仍在运行，因此本次没有替换该文件，也没有对新 EXE 重跑 Explorer/UI Automation 启动检查。
 
 ### spec v14（2026-09-27）
 

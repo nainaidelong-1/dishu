@@ -1075,6 +1075,13 @@ body {
   grid-template-columns: 1fr 1fr;
 }
 
+.editor-slot {
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+}
+
 /* ============ 源码视图 ============ */
 
 .editor-area {
@@ -1375,6 +1382,30 @@ body {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.preview [data-md-editing="true"] {
+  visibility: hidden;
+}
+
+.preview-source-edit {
+  position: absolute;
+  z-index: 5;
+  box-sizing: border-box;
+  max-width: calc(100% - 16px);
+  max-height: calc(100% - 16px);
+  padding: var(--space-3) var(--space-4);
+  color: var(--fg);
+  background: var(--bg-solid);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-sm);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 1.55;
+  white-space: pre;
+  overflow: auto;
+  resize: both;
 }
 
 .markdown-body kbd {

@@ -23,11 +23,11 @@ import {
   closeBrackets,
   closeBracketsKeymap,
 } from "@codemirror/autocomplete";
-import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
+import { defaultKeymap, history, historyKeymap, indentWithTab, isolateHistory, redo, undo } from "@codemirror/commands";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { HighlightStyle, indentUnit, syntaxHighlighting } from "@codemirror/language";
 import { getSearchQuery, searchPanelOpen, search, searchKeymap } from "@codemirror/search";
-import { Compartment, EditorState, type Extension } from "@codemirror/state";
+import { Compartment, EditorState, StateEffect, Transaction, type Extension } from "@codemirror/state";
 import {
   EditorView,
   drawSelection,
@@ -79,6 +79,9 @@ export const commandBindings: Array<[string, EditorCommand]> = [
 export interface SourceEditorHandle {
   runCommand(command: EditorCommand): boolean;
   selectRange(range: SourceRange): void;
+  replaceRange(range: SourceRange, insert: string): boolean;
+  undo(): boolean;
+  redo(): boolean;
   focus(): void;
 }
 
@@ -93,6 +96,9 @@ export interface SourceEditorProps {
   onSelectionChange?(range: SourceRange): void;
   /** A preview selection to apply when the source editor is mounted or synchronized. */
   selection?: SourceRange;
+  /** Retained per-document CodeMirror state, including history, across tab switches. */
+  editorState?: EditorState;
+  onEditorStateChange?(state: EditorState): void;
   scrollTop?: number;
   onScrollTopChange?(scrollTop: number): void;
 }
@@ -217,7 +223,7 @@ const baseExtensions: Extension[] = [
 ];
 
 export const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(function SourceEditor(
-  { value, path, onChange, onCaretChange, onSelectionChange, selection, scrollTop = 0, onScrollTopChange, tabSize = TAB_SIZE }: SourceEditorProps,
+  { value, path, onChange, onCaretChange, onSelectionChange, selection, editorState, onEditorStateChange, scrollTop = 0, onScrollTopChange, tabSize = TAB_SIZE }: SourceEditorProps,
   ref,
 ) {
   const [matchCount, setMatchCount] = useState<number | null>(null);
@@ -230,8 +236,8 @@ export const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(fu
 
   // 回调通过 ref 取最新值：updateListener 在挂载时注册一次，
   // 直接闭包会永远捕获第一轮渲染的旧回调
-  const handlersRef = useRef({ onChange, onCaretChange, onSelectionChange, onScrollTopChange });
-  handlersRef.current = { onChange, onCaretChange, onSelectionChange, onScrollTopChange };
+  const handlersRef = useRef({ onChange, onCaretChange, onSelectionChange, onScrollTopChange, onEditorStateChange });
+  handlersRef.current = { onChange, onCaretChange, onSelectionChange, onScrollTopChange, onEditorStateChange };
 
   // 把"执行命令"的逻辑放在 ref 上：keymap 在挂载时绑定一次，不能闭包捕获每轮渲染的新函数
   const runCommandRef = useRef<(command: EditorCommand) => boolean>(() => false);
@@ -265,6 +271,27 @@ export const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(fu
         view.dispatch({ selection: { anchor: from, head: to }, scrollIntoView: true });
         view.focus();
       },
+      replaceRange: (range: SourceRange, insert: string) => {
+        const view = viewRef.current;
+        if (view === null) return false;
+        const length = view.state.doc.length;
+        const from = Math.max(0, Math.min(length, range.from));
+        const to = Math.max(from, Math.min(length, range.to));
+        view.dispatch({
+          changes: { from, to, insert },
+          selection: { anchor: from + insert.length },
+          annotations: [Transaction.userEvent.of("input.preview"), isolateHistory.of("full")],
+        });
+        return true;
+      },
+      undo: () => {
+        const view = viewRef.current;
+        return view === null ? false : undo(view);
+      },
+      redo: () => {
+        const view = viewRef.current;
+        return view === null ? false : redo(view);
+      },
       focus: () => viewRef.current?.focus(),
     }),
     [],
@@ -284,9 +311,8 @@ export const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(fu
         }
         setMatchCount(count);
       } else setMatchCount(null);
-      if (update.docChanged) {
-        handlersRef.current.onChange(update.state.doc.toString());
-      }
+      if (update.docChanged) handlersRef.current.onChange(update.state.doc.toString());
+      if (update.transactions.length > 0) handlersRef.current.onEditorStateChange?.(update.state);
       // 只在光标或文档变动时上报，避免纯样式更新刷状态栏
       if (update.selectionSet || update.docChanged) {
         const selection = update.state.selection.main;
@@ -320,13 +346,14 @@ export const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(fu
     const extensions: Extension[] = [...baseExtensions, indentConfig.current.of([indentUnit.of(" ".repeat(tabSize)), EditorState.tabSize.of(tabSize)]), updateListener, commandKeymap];
     extensionsRef.current = extensions;
 
-    const view = new EditorView({
-      parent: hostRef.current,
-      state: EditorState.create({ doc: value, extensions }),
-    });
+    const state = editorState?.doc.toString() === value
+      ? editorState.update({ effects: StateEffect.reconfigure.of(extensions) }).state
+      : EditorState.create({ doc: value, extensions });
+    const view = new EditorView({ parent: hostRef.current, state });
 
     viewRef.current = view;
     pathRef.current = path;
+    handlersRef.current.onEditorStateChange?.(view.state);
 
     const scroller = view.scrollDOM;
     let scrollTimer: number | null = null;
@@ -370,12 +397,12 @@ export const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(fu
 
     // 用 setState 重建而不是 dispatch：dispatch 的替换会进撤销历史，
     // 用户随后按 Ctrl+Z 会退回上一个文件的内容，而界面还停在新文件上
-    view.setState(
-      EditorState.create({
-        doc: value,
-        extensions: extensionsRef.current ?? baseExtensions,
-      }),
-    );
+    const nextState = EditorState.create({
+      doc: value,
+      extensions: extensionsRef.current ?? baseExtensions,
+    });
+    view.setState(nextState);
+    handlersRef.current.onEditorStateChange?.(nextState);
     if (switchedFile) {
       view.dispatch({ selection: { anchor: 0 }, scrollIntoView: true });
     }

@@ -6,6 +6,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { EditorState } from "@codemirror/state";
 
 import "./App.css";
 import { QuickOpen, indexFiles } from "./components/QuickOpen";
@@ -54,6 +55,7 @@ function App() {
   // 端到端能直接点按钮，且文案与样式跟随应用设计系统
   const { ask: askConfirm, node: confirmNode } = useConfirmPrompt();
   const workspaceRef = useRef<ReturnType<typeof useWorkspace> | null>(null);
+  const editorStatesRef = useRef(new Map<string, EditorState>());
   const [unsavedDocuments, setUnsavedDocuments] = useState<DirtyDocumentReference[] | null>(null);
   const resolveUnsavedRef = useRef<((continueOperation: boolean) => void) | null>(null);
   const confirmDiscard = useCallback((candidates: DirtyDocumentReference[] = []): Promise<boolean> => {
@@ -100,6 +102,10 @@ function App() {
 
   const commitDocumentLayout = useCallback((change: (current: DocumentLayout) => DocumentLayout): void => {
     const next = change(documentLayoutRef.current);
+    const openIds = new Set([...next.primary.tabs, ...next.secondary.tabs].map((reference) => reference.id));
+    for (const id of editorStatesRef.current.keys()) {
+      if (!openIds.has(id)) editorStatesRef.current.delete(id);
+    }
     documentLayoutRef.current = next;
     setDocumentLayout(next);
   }, []);
@@ -459,6 +465,13 @@ function App() {
   const renameWorkspacePath = useCallback(async (path: string, newName: string, root: string): Promise<void> => {
     if (!(await workspace.renameEntry(path, newName, root))) return;
     const target = joinRelPath(dirnameOf(path), newName);
+    const oldId = documentReference(root, path).id;
+    const newId = documentReference(root, target).id;
+    const retainedState = editorStatesRef.current.get(oldId);
+    if (retainedState) {
+      editorStatesRef.current.delete(oldId);
+      editorStatesRef.current.set(newId, retainedState);
+    }
     commitDocumentLayout((current) => remapDocumentsInLayout(current, root, path, target));
   }, [commitDocumentLayout, workspace.renameEntry]);
 
@@ -570,6 +583,10 @@ function App() {
           key={activeReference?.id ?? paneId}
           file={file}
           documentId={activeReference?.id ?? "empty"}
+          editorState={activeReference ? editorStatesRef.current.get(activeReference.id) : undefined}
+          onEditorStateChange={(state) => {
+            if (activeReference) editorStatesRef.current.set(activeReference.id, state);
+          }}
           viewState={view}
           onViewStateChange={(change) => {
             if (activeReference) updateDocumentView(activeReference.id, () => change);

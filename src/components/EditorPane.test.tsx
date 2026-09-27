@@ -106,11 +106,11 @@ describe("EditorPane · 视图模式", () => {
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("标题");
   });
 
-  it("切到预览时隐藏源码", () => {
+  it("切到预览时隐藏但保留源码编辑器历史", () => {
     renderPane();
     fireEvent.click(screen.getByTestId("view-preview"));
 
-    expect(screen.queryByTestId("editor")).toBeNull();
+    expect(screen.getByTestId("editor").closest(".editor-slot")).toHaveAttribute("hidden");
     expect(screen.getByTestId("preview")).toBeInTheDocument();
     expect(screen.getByTestId("doc-body")).toHaveAttribute("data-mode", "preview");
   });
@@ -178,9 +178,21 @@ describe("EditorPane · 视图模式", () => {
     expect(handlers.onNotice).toHaveBeenCalledWith(expect.stringContaining("不支持"));
   });
 
-  it("纯预览模式下没有工具栏（此时没有源码可改）", () => {
+  it("纯预览模式下没有工具栏", () => {
     renderPane({ initialMode: "preview" });
     expect(screen.queryByTestId("editor-toolbar")).toBeNull();
+  });
+
+  it("双击预览区块后在原位置编辑源码，并通过 CodeMirror 替换文档范围", () => {
+    const { handlers } = renderPane({ file: file("README.md", "# 标题\n\n正文\n"), initialMode: "preview" });
+    fireEvent.doubleClick(screen.getByRole("heading", { level: 1 }));
+
+    const sourceEditor = screen.getByTestId("preview-source-editor");
+    expect(sourceEditor).toHaveValue("# 标题");
+    fireEvent.change(sourceEditor, { target: { value: "## 新标题" } });
+    fireEvent.keyDown(sourceEditor, { key: "Enter", ctrlKey: true });
+
+    expect(handlers.onChange).toHaveBeenCalledWith("## 新标题\n\n正文\n");
   });
 
   it("源码/预览单栏模式下没有分隔条", () => {

@@ -18,6 +18,7 @@ import { SourceEditor, type SourceEditorHandle } from "./SourceEditor";
 import { EditorToolbar } from "./EditorToolbar";
 import { headingLevelOfLine, type EditorCommand } from "../editor/commands";
 import { SplitHandle, splitColumns } from "./SplitHandle";
+import type { EditorState } from "@codemirror/state";
 import { TEXT_ENCODING_OPTIONS, type TextEncoding } from "../storage/types";
 import type { SourceRange } from "../markdown/sourceRanges";
 import { DEFAULT_DOCUMENT_VIEW, type DocumentViewState } from "../workspace/documentTabs";
@@ -49,6 +50,9 @@ export interface EditorPaneProps {
   mode: ViewMode;
   onModeChange(mode: ViewMode): void;
   onChange(text: string): void;
+  /** Per-document CodeMirror state retains undo history while tabs and modes change. */
+  editorState?: EditorState;
+  onEditorStateChange?(state: EditorState): void;
   onEncodingChange(encoding: TextEncoding): void;
   onSave(): void;
   onReload(): void;
@@ -84,6 +88,8 @@ export function EditorPane({
   mode,
   onModeChange,
   onChange,
+  editorState,
+  onEditorStateChange,
   onEncodingChange,
   onSave,
   onReload,
@@ -129,6 +135,13 @@ export function EditorPane({
   const handlePreviewSelection = useCallback((range: SourceRange): void => {
     handleSourceSelection(range);
   }, [handleSourceSelection]);
+  const handlePreviewSourceEdit = useCallback((edit: { range: SourceRange; source: string }): void => {
+    if (!editorRef.current?.replaceRange(edit.range, edit.source)) {
+      onNotice?.("源码编辑器尚未就绪，请稍后重试");
+    }
+  }, [onNotice]);
+  const handlePreviewUndo = useCallback((): void => { editorRef.current?.undo(); }, []);
+  const handlePreviewRedo = useCallback((): void => { editorRef.current?.redo(); }, []);
   // 切换标签时恢复该文档独立保存的光标和源码选区。
   useEffect(() => {
     setCaretLine(viewState.caretLine);
@@ -304,20 +317,22 @@ export function EditorPane({
         ref={bodyRef}
         style={mode === "split" && markdown ? verticalSplit ? { gridTemplateColumns: "minmax(0, 1fr)", gridTemplateRows: splitColumns(splitRatio) } : { gridTemplateColumns: splitColumns(splitRatio) } : undefined}
       >
-        {mode === "preview" ? null : (
+        <div className="editor-slot" hidden={mode === "preview"} aria-hidden={mode === "preview"}>
           <SourceEditor
             tabSize={tabSize}
             ref={editorRef}
             value={file.text}
             path={file.path}
             onChange={onChange}
+            editorState={editorState}
+            onEditorStateChange={onEditorStateChange}
             onCaretChange={handleCaretChange}
             onSelectionChange={handleSourceSelection}
             selection={sourceRange}
             scrollTop={viewState.sourceScrollTop}
             onScrollTopChange={(scrollTop) => patchViewState({ sourceScrollTop: scrollTop })}
           />
-        )}
+        </div>
 
         {mode === "split" && markdown ? (
           <SplitHandle
@@ -335,7 +350,9 @@ export function EditorPane({
             markdown={file.text}
             sourceRange={sourceRange}
             onSourceSelection={handlePreviewSelection}
-            onChange={onChange}
+            onSourceEdit={handlePreviewSourceEdit}
+            onUndo={handlePreviewUndo}
+            onRedo={handlePreviewRedo}
             containerRef={previewRef}
             onHeadings={onHeadings}
             onNotice={onNotice}

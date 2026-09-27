@@ -50,7 +50,7 @@ test("源码与预览并排，且源码保留 Markdown 原文", async ({ page })
 
 test("视图切换：预览隐藏源码，源码隐藏预览", async ({ page }) => {
   await page.getByTestId("view-preview").click();
-  await expect(page.getByTestId("editor")).toHaveCount(0);
+  await expect(page.getByTestId("editor")).toBeHidden();
   await expect(page.getByTestId("preview")).toBeVisible();
 
   await page.getByTestId("view-source").click();
@@ -216,32 +216,39 @@ test("预览选中的半句话把源码光标移到精确位置（R-40）", asyn
   await expect(page.getByTestId("status-caret")).toHaveText("行 3，列 5");
 });
 
-test("预览内编辑标题会回写源码并保留 ATX 结构标记（R-41）", async ({ page }) => {
+test("预览内双击标题展开 Markdown 源码并更新渲染结果", async ({ page }) => {
   await replaceEditorText(page, "# 老标题 ###\n\n正文");
   const heading = page.getByTestId("preview").locator("h1");
   await expect(heading).toHaveText("老标题");
 
   await heading.dblclick();
-  await heading.fill("新标题");
-  await expectEditorContains(page, "# 新标题 ###");
+  const sourceEditor = page.getByTestId("preview-source-editor");
+  await expect(sourceEditor).toHaveValue("# 老标题 ###");
+  await sourceEditor.fill("## 新标题");
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await expect(page.getByTestId("preview").locator("h2")).toHaveText("新标题");
+  await page.getByTestId("view-source").click();
+  await expectEditorContains(page, "## 新标题");
   await expect(page.getByTestId("dirty-dot")).toBeVisible();
 });
 
-test("预览内编辑列表、引用、表格和代码时保留 Markdown 结构（R-41）", async ({ page }) => {
+test("预览内双击列表、引用、表格单元格和代码块时展开对应源码", async ({ page }) => {
   const cases = [
-    { markdown: "- 旧项\n保留项", selector: "li", replacement: "新项", expected: "- 新项\n- 保留项" },
-    { markdown: "> 旧引用", selector: "blockquote", replacement: "新引用", expected: "> 新引用" },
+    { markdown: "- 旧项\n保留项", selector: "li", initial: "- 旧项", replacement: "- 新项", expected: "- 新项\n- 保留项" },
+    { markdown: "> 旧引用", selector: "blockquote", initial: "> 旧引用", replacement: "> 新引用", expected: "> 新引用" },
     {
       markdown: "| **旧值** | 另一列 |\n|---|---|\n| 保留 | 内容 |",
       selector: "thead th",
-      replacement: "新值",
+      initial: "**旧值**",
+      replacement: "**新值**",
       expected: "| **新值** | 另一列 |\n|---|---|\n| 保留 | 内容 |",
     },
     {
       markdown: "```ts\nconst x = 1;\n```",
       selector: "pre code",
-      replacement: "const y = 2;",
-      expected: "```ts\nconst y = 2;\n```",
+      initial: "```ts\nconst x = 1;\n```",
+      replacement: "```js\nconst y = 2;\n```",
+      expected: "```js\nconst y = 2;\n```",
     },
   ];
 
@@ -249,11 +256,57 @@ test("预览内编辑列表、引用、表格和代码时保留 Markdown 结构�
     await replaceEditorText(page, testCase.markdown);
     const block = page.getByTestId("preview").locator(testCase.selector).first();
     await block.dblclick();
-    await block.fill(testCase.replacement);
+    const sourceEditor = page.getByTestId("preview-source-editor");
+    await expect(sourceEditor).toHaveValue(testCase.initial);
+    await sourceEditor.fill(testCase.replacement);
     await page.keyboard.press("ControlOrMeta+Enter");
     const source = page.getByTestId("editor").locator(".cm-content");
     await expect.poll(() => source.innerText()).toBe(testCase.expected);
   }
+});
+
+test("预览编辑的撤销和重做跨视图及文档标签保留", async ({ page }) => {
+  await replaceEditorText(page, "# 原标题\n\n正文\n");
+  await page.getByTestId("view-preview").click();
+  await expect(page.getByTestId("preview").locator("h1")).toHaveText("原标题");
+  await page.getByTestId("preview").locator("h1").dblclick();
+  const sourceEditor = page.getByTestId("preview-source-editor");
+  await sourceEditor.fill("## 新标题");
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await expect(page.getByTestId("preview").locator("h2")).toHaveText("新标题");
+
+  await page.getByTestId("view-source").click();
+  await expectEditorContains(page, "## 新标题");
+  await page.getByTestId("view-preview").click();
+  await page.getByTestId("tree-item-docs").click();
+  await page.getByTestId("tree-item-docs/guide.md").click();
+  await expect(page.getByRole("tab")).toHaveCount(2);
+  await page.getByRole("tab", { name: /README\.md/ }).click();
+  await expect(page.getByTestId("preview").locator("h2")).toHaveText("新标题");
+  await page.getByTestId("preview").focus();
+
+  await page.keyboard.press("Control+z");
+  await expect(page.getByTestId("preview").locator("h1")).toHaveText("原标题");
+  await page.keyboard.press("Control+y");
+  await expect(page.getByTestId("preview").locator("h2")).toHaveText("新标题");
+});
+
+test("关闭并重新打开文档后撤销历史清空", async ({ page }) => {
+  await page.getByTestId("view-preview").click();
+  await page.getByTestId("preview").locator("h1").dblclick();
+  const sourceEditor = page.getByTestId("preview-source-editor");
+  await sourceEditor.fill("# 已保存标题");
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await page.getByTestId("save").click();
+  await expect(page.getByTestId("dirty-dot")).toHaveCount(0);
+
+  await page.getByRole("button", { name: "关闭 README.md" }).click();
+  await page.getByTestId("tree-item-README.md").click();
+  await page.getByTestId("view-preview").click();
+  await expect(page.getByTestId("preview").locator("h1")).toHaveText("已保存标题");
+  await page.getByTestId("preview").focus();
+  await page.keyboard.press("Control+z");
+  await expect(page.getByTestId("preview").locator("h1")).toHaveText("已保存标题");
 });
 
 test("暗色主题下正文颜色与背景仍可读（跟随系统）", async ({ browser }) => {

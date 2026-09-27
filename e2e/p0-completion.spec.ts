@@ -84,7 +84,7 @@ test("format shortcuts and view shortcut work", async ({ page }) => {
   await page.keyboard.press("Control+b");
   await expect(content).toContainText("**word**");
   await page.keyboard.press("Control+\\");
-  await expect(page.getByTestId("editor")).toHaveCount(0);
+  await expect(page.getByTestId("editor")).toBeHidden();
   await page.keyboard.press("Control+\\");
   await expect(page.getByTestId("preview")).toHaveCount(0);
   await expect(page.getByTestId("editor")).toBeVisible();

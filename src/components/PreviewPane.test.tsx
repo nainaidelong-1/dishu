@@ -107,52 +107,59 @@ describe("PreviewPane · 渲染", () => {
   });
 });
 
-describe("PreviewPane · 预览内编辑（R-41）", () => {
-  it("双击标题后编辑并回写源码，同时保留标题标记", () => {
+describe("PreviewPane · 预览内源码编辑", () => {
+  it("双击标题后展开整段 Markdown 源码，并保留标题标记", () => {
     const markdown = "# 老标题 ###\n\n正文";
     const onChange = vi.fn();
     render(<PreviewPane markdown={markdown} debounceMs={0} onChange={onChange} />);
     const heading = screen.getByRole("heading", { level: 1 });
 
     fireEvent.doubleClick(heading);
-    expect(heading).toHaveAttribute("contenteditable", "true");
-    heading.textContent = "新标题";
-    fireEvent.keyDown(heading, { key: "Enter", ctrlKey: true });
+    const sourceEditor = screen.getByTestId("preview-source-editor");
+    expect(sourceEditor).toHaveValue("# 老标题 ###");
+    fireEvent.change(sourceEditor, { target: { value: "## 新标题" } });
+    fireEvent.keyDown(sourceEditor, { key: "Enter", ctrlKey: true });
 
-    expect(onChange).toHaveBeenCalledWith("# 新标题 ###\n\n正文");
+    expect(onChange).toHaveBeenCalledWith("## 新标题\n\n正文");
+    expect(screen.queryByTestId("preview-source-editor")).toBeNull();
   });
 
-  it("编辑列表项、引用、表格单元格和代码块时保留外围 Markdown 结构", () => {
+  it("只展开双击的列表项、引用、表格单元格或代码块源码", () => {
     const cases = [
       {
         markdown: "- 旧项\n- 保留项",
         selector: "li",
-        replacement: "新项",
+        initial: "- 旧项",
+        replacement: "- 新项",
         expected: "- 新项\n- 保留项",
       },
       {
         markdown: "> 旧引用",
         selector: "blockquote",
-        replacement: "新引用",
+        initial: "> 旧引用",
+        replacement: "> 新引用",
         expected: "> 新引用",
       },
       {
         markdown: "| **旧值** | 另一列 |\n|---|---|\n| 保留 | 内容 |",
         selector: "thead th",
-        replacement: "新值 | 文本",
+        initial: "**旧值**",
+        replacement: "**新值 \\| 文本**",
         expected: "| **新值 \\| 文本** | 另一列 |\n|---|---|\n| 保留 | 内容 |",
       },
       {
         markdown: "| 有内容 |   |\n|---|---|\n| x | y |",
         selector: "thead th:nth-child(2)",
+        initial: "",
         replacement: "新列",
         expected: "| 有内容 | 新列 |\n|---|---|\n| x | y |",
       },
       {
         markdown: "```ts\nconst x = 1;\n```",
         selector: "pre code",
-        replacement: "const y = 2;\n",
-        expected: "```ts\nconst y = 2;\n```",
+        initial: "```ts\nconst x = 1;\n```",
+        replacement: "```js\nconst y = 2;\n```",
+        expected: "```js\nconst y = 2;\n```",
       },
     ];
 
@@ -164,15 +171,21 @@ describe("PreviewPane · 预览内编辑（R-41）", () => {
       const block = container.querySelector<HTMLElement>(testCase.selector);
       expect(block, testCase.selector).not.toBeNull();
       fireEvent.doubleClick(block as HTMLElement);
-      (block as HTMLElement).textContent = testCase.replacement;
-      fireEvent.keyDown(block as HTMLElement, { key: "Enter", ctrlKey: true });
+      const sourceEditor = screen.getByTestId("preview-source-editor");
+      if (testCase.initial === "") {
+        expect((sourceEditor as HTMLTextAreaElement).value.trim(), testCase.selector).toBe("");
+      } else {
+        expect(sourceEditor, testCase.selector).toHaveValue(testCase.initial);
+      }
+      fireEvent.change(sourceEditor, { target: { value: testCase.replacement } });
+      fireEvent.keyDown(sourceEditor, { key: "Enter", ctrlKey: true });
 
       expect(onChange, testCase.selector).toHaveBeenCalledWith(testCase.expected);
       unmount();
     }
   });
 
-  it("编辑含图片或公式的段落时原样保留其 Markdown 源码", () => {
+  it("编辑段落源码时保留图片和公式标记", () => {
     const cases: Array<{ markdown: string; selector: string; expected: string; failImage?: boolean }> = [
       {
         markdown: "旧文 ![示意图](assets/a.png) 后文",
@@ -201,32 +214,49 @@ describe("PreviewPane · 预览内编辑（R-41）", () => {
       const paragraph = container.querySelector<HTMLElement>(testCase.selector);
       expect(paragraph).not.toBeNull();
       fireEvent.doubleClick(paragraph as HTMLElement);
-      const firstText = paragraph?.querySelector<HTMLElement>(".md-source-text");
-      expect(firstText).not.toBeNull();
-      if (firstText) firstText.textContent = "新文 ";
-      fireEvent.keyDown(paragraph as HTMLElement, { key: "Enter", ctrlKey: true });
+      const sourceEditor = screen.getByTestId("preview-source-editor");
+      expect(sourceEditor).toHaveValue(testCase.markdown);
+      fireEvent.change(sourceEditor, { target: { value: testCase.expected } });
+      fireEvent.keyDown(sourceEditor, { key: "Enter", ctrlKey: true });
 
       expect(onChange).toHaveBeenCalledWith(testCase.expected);
       unmount();
     }
   });
 
-  it("停止输入 600 ms 后自动提交编辑", () => {
-    vi.useFakeTimers();
+  it("离开源码编辑框时提交，按 Esc 时取消", () => {
     const onChange = vi.fn();
-    const { container } = render(
+    const { rerender } = render(
       <PreviewPane markdown="# 原标题" debounceMs={0} onChange={onChange} />,
     );
     const heading = screen.getByRole("heading", { level: 1 });
     fireEvent.doubleClick(heading);
-    heading.textContent = "自动保存标题";
-    fireEvent.input(heading);
+    const sourceEditor = screen.getByTestId("preview-source-editor");
+    fireEvent.change(sourceEditor, { target: { value: "# 离开时提交" } });
+    fireEvent.blur(sourceEditor);
+    expect(onChange).toHaveBeenCalledWith("# 离开时提交");
 
-    act(() => vi.advanceTimersByTime(599));
+    onChange.mockClear();
+    rerender(<PreviewPane markdown="# 取消编辑" debounceMs={0} onChange={onChange} />);
+    fireEvent.doubleClick(screen.getByRole("heading", { level: 1 }));
+    const cancelledEditor = screen.getByTestId("preview-source-editor");
+    fireEvent.change(cancelledEditor, { target: { value: "# 不应提交" } });
+    fireEvent.keyDown(cancelledEditor, { key: "Escape" });
     expect(onChange).not.toHaveBeenCalled();
-    act(() => vi.advanceTimersByTime(1));
-    expect(onChange).toHaveBeenCalledWith("# 自动保存标题");
-    container.remove();
+  });
+
+  it("预览聚焦时 Ctrl+Z 和 Ctrl+Y 委托给文档撤销历史", () => {
+    const onUndo = vi.fn();
+    const onRedo = vi.fn();
+    render(<PreviewPane markdown="# 标题" debounceMs={0} onUndo={onUndo} onRedo={onRedo} />);
+    const preview = screen.getByTestId("preview");
+
+    fireEvent.keyDown(preview, { key: "z", ctrlKey: true });
+    fireEvent.keyDown(preview, { key: "y", ctrlKey: true });
+    fireEvent.keyDown(preview, { key: "z", ctrlKey: true, shiftKey: true });
+
+    expect(onUndo).toHaveBeenCalledTimes(1);
+    expect(onRedo).toHaveBeenCalledTimes(2);
   });
 });
 

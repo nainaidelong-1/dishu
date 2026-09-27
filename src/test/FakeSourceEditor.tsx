@@ -75,6 +75,14 @@ export const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(
           element.setSelectionRange(range.from, range.to);
           onSelectionChange?.(range);
         },
+        replaceRange: (range: SourceRange, insert: string): boolean => {
+          const from = Math.max(0, Math.min(value.length, range.from));
+          const to = Math.max(from, Math.min(value.length, range.to));
+          onChange(value.slice(0, from) + insert + value.slice(to));
+          return true;
+        },
+        undo: () => false,
+        redo: () => false,
         focus: () => areaRef.current?.focus(),
       }),
       [value, onChange, onSelectionChange],

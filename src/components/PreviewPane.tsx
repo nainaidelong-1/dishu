@@ -15,11 +15,11 @@ import {
   useRef,
   useState,
   type MouseEvent,
-  type FormEvent,
+  type ChangeEvent,
   type FocusEvent,
   type KeyboardEvent as ReactKeyboardEvent,
-  type ClipboardEvent,
   type MutableRefObject,
+  type CSSProperties,
 } from "react";
 import { createPortal } from "react-dom";
 
@@ -28,11 +28,11 @@ import { normalizeAnchor, resolveAnchor } from "../markdown/render";
 import { useRenderedMarkdown } from "../markdown/useRenderedMarkdown";
 import { useDebouncedValue } from "../markdown/useDebouncedValue";
 import { sourceRangeForPreviewSelection, syncPreviewToSource, type SourceRange } from "../markdown/sourceRanges";
-import { serializeEditableBlock, type EditableBlockKind } from "../markdown/editing";
+
+type EditableBlockKind = "paragraph" | "heading" | "list" | "quote" | "table-cell" | "code";
 
 /** 停止输入多久之后重算预览（R-21）。取值偏小：既避免逐字重算，又不让人觉得预览在迟滞。 */
 export const PREVIEW_DEBOUNCE_MS = 120;
-export const PREVIEW_EDIT_SETTLE_MS = 600;
 
 /** 大纲条目（R-22）。id 是净化后 DOM 里真实存在的 id，可直接用于滚动定位 */
 export interface HeadingInfo {
@@ -47,8 +47,12 @@ export interface PreviewPaneProps {
   sourceRange?: SourceRange;
   /** A rendered preview selection translated back into the Markdown source. */
   onSourceSelection?(range: SourceRange): void;
-  /** Commit a preview block edit to the Markdown source of truth (R-41). */
+  /** Apply one committed source edit through the active CodeMirror history stack. */
+  onSourceEdit?(edit: { range: SourceRange; source: string }): void;
+  /** Standalone fallback for PreviewPane consumers that do not own CodeMirror. */
   onChange?(markdown: string): void;
+  onUndo?(): void;
+  onRedo?(): void;
   /** 防抖时长；测试里可调小以缩短等待 */
   debounceMs?: number;
   /** 链接无法处理时的反馈。走状态栏，不弹窗、不打断阅读。 */
@@ -77,6 +81,9 @@ export function PreviewPane({
   imageSrc,
   onHeadings,
   containerRef: externalContainerRef,
+  onSourceEdit,
+  onUndo,
+  onRedo,
 }: PreviewPaneProps) {
   // 防抖在这里而不是在调用方：调用方用 `key={文件路径}` 复用本组件，
   // 于是切换文件会重新挂载、立刻显示新文件内容（防抖 hook 的首帧不延迟），
@@ -87,18 +94,24 @@ export function PreviewPane({
   const containerRef = externalContainerRef ?? internalRef;
   /** 点击放大中的图片（R-18）；null 表示没有 */
   const [zoom, setZoom] = useState<{ src: string; alt: string } | null>(null);
-  const [editingElement, setEditingElement] = useState<HTMLElement | null>(null);
-  const editRef = useRef<{
+  const [editingSession, setEditingSession] = useState<{
     element: HTMLElement;
-    from: number;
-    to: number;
+    range: SourceRange;
     kind: EditableBlockKind;
     baseMarkdown: string;
-    originalHtml: string;
-    timer: ReturnType<typeof window.setTimeout> | null;
+    draft: string;
+    style: CSSProperties;
   } | null>(null);
-  const currentPropsRef = useRef({ markdown, onChange, onNotice, onSourceSelection });
-  currentPropsRef.current = { markdown, onChange, onNotice, onSourceSelection };
+  const editRef = useRef<{
+    element: HTMLElement;
+    range: SourceRange;
+    kind: EditableBlockKind;
+    baseMarkdown: string;
+    draft: string;
+    style: CSSProperties;
+  } | null>(null);
+  const currentPropsRef = useRef({ markdown, onChange, onSourceEdit, onNotice, onSourceSelection });
+  currentPropsRef.current = { markdown, onChange, onSourceEdit, onNotice, onSourceSelection };
 
   const reportPreviewSelection = useCallback((): void => {
     if (settled !== markdown || editRef.current !== null) return;
@@ -121,45 +134,40 @@ export function PreviewPane({
     const container = containerRef.current;
     if (!container || !sourceRange || settled !== markdown || editRef.current !== null) return;
     syncPreviewToSource(container, sourceRange);
-  }, [html, markdown, settled, sourceRange?.from, sourceRange?.to, containerRef, editingElement]);
+  }, [html, markdown, settled, sourceRange?.from, sourceRange?.to, containerRef, editingSession]);
 
   const finishEdit = useCallback((commit: boolean): void => {
     const session = editRef.current;
     if (!session) return;
-    if (session.timer !== null) window.clearTimeout(session.timer);
     editRef.current = null;
-    session.element.contentEditable = "false";
-    session.element.removeAttribute("contenteditable");
     session.element.removeAttribute("data-md-editing");
-    setEditingElement(null);
+    setEditingSession(null);
+    const container = containerRef.current;
 
-    if (!commit) {
-      session.element.innerHTML = session.originalHtml;
-      return;
-    }
+    const focusPreview = (): void => {
+      if (container) window.requestAnimationFrame(() => {
+        if (container.isConnected) container.focus();
+      });
+    };
+    if (!commit) { focusPreview(); return; }
 
     const latest = currentPropsRef.current;
     if (latest.markdown !== session.baseMarkdown) {
-      session.element.innerHTML = session.originalHtml;
       latest.onNotice?.("源码在预览编辑期间有更新，已取消这次预览编辑");
+      focusPreview();
       return;
     }
-    for (const preserved of Array.from(session.element.querySelectorAll('[data-source-kind="token"]'))) {
-      preserved.removeAttribute("contenteditable");
+    if (session.draft !== session.baseMarkdown.slice(session.range.from, session.range.to)) {
+      if (latest.onSourceEdit) {
+        latest.onSourceEdit({ range: session.range, source: session.draft });
+      } else {
+        const next = session.baseMarkdown.slice(0, session.range.from) + session.draft + session.baseMarkdown.slice(session.range.to);
+        latest.onChange?.(next);
+      }
+      latest.onSourceSelection?.({ from: session.range.from, to: session.range.from + session.draft.length });
     }
-    const replacement = serializeEditableBlock(
-      session.element,
-      session.kind,
-      session.baseMarkdown,
-      session.from,
-      session.to,
-    );
-    const next = session.baseMarkdown.slice(0, session.from) + replacement + session.baseMarkdown.slice(session.to);
-    if (next !== session.baseMarkdown) {
-      latest.onChange?.(next);
-      latest.onSourceSelection?.({ from: session.from, to: session.from + replacement.length });
-    }
-  }, []);
+    focusPreview();
+  }, [containerRef]);
 
   const beginEdit = useCallback((event: MouseEvent<HTMLDivElement>): void => {
     const rawTarget = event.target;
@@ -170,46 +178,71 @@ export function PreviewPane({
       onNotice?.("预览正在更新，请稍候再编辑");
       return;
     }
-    const from = Number(block.getAttribute("data-edit-start"));
-    const to = Number(block.getAttribute("data-edit-end"));
     const kind = block.getAttribute("data-edit-kind") as EditableBlockKind | null;
-    if (!Number.isFinite(from) || !Number.isFinite(to) || to < from || !kind) return;
+    if (!kind) return;
+
+    // Most targets expose their complete source block so syntax such as `#`, `>` and
+    // list markers can be edited too. A table cell is the smallest mapped source unit.
+    let from = Number(block.getAttribute("data-block-start") ?? block.getAttribute("data-edit-start"));
+    let to = Number(block.getAttribute("data-block-end") ?? block.getAttribute("data-edit-end"));
+    if (kind === "table-cell") {
+      const rawCell = settled.slice(from, to);
+      let start = 0;
+      let end = rawCell.length;
+      if (rawCell[start] === "|") start += 1;
+      if (rawCell[end - 1] === "|") end -= 1;
+      while (start < end && /[ \t]/.test(rawCell[start] ?? "")) start += 1;
+      while (end > start && /[ \t]/.test(rawCell[end - 1] ?? "")) end -= 1;
+      if (start === end) {
+        from = Number(block.getAttribute("data-edit-start"));
+        to = Number(block.getAttribute("data-edit-end"));
+      } else {
+        from += start;
+        to = from + (end - start);
+      }
+    }
+    if (!Number.isFinite(from) || !Number.isFinite(to) || to < from) return;
 
     if (editRef.current) finishEdit(true);
-    editRef.current = {
+    const container = containerRef.current;
+    if (!container) return;
+    const containerRect = container.getBoundingClientRect();
+    const blockRect = block.getBoundingClientRect();
+    const left = Math.max(8, blockRect.left - containerRect.left + container.scrollLeft);
+    const top = Math.max(8, blockRect.top - containerRect.top + container.scrollTop);
+    const maxWidth = container.clientWidth > 0 ? Math.max(180, container.clientWidth - left - 16) : Math.max(280, blockRect.width);
+    const style: CSSProperties = {
+      left,
+      top,
+      width: Math.min(Math.max(blockRect.width, 280), maxWidth),
+      minHeight: Math.max(blockRect.height + 24, kind === "code" ? 120 : 64),
+    };
+    const session = {
       element: block,
-      from,
-      to,
+      range: { from, to },
       kind,
       baseMarkdown: settled,
-      originalHtml: block.innerHTML,
-      timer: null,
+      draft: settled.slice(from, to),
+      style,
     };
-    block.contentEditable = "true";
-    block.setAttribute("contenteditable", "true");
-    for (const preserved of Array.from(block.querySelectorAll('[data-source-kind="token"]'))) {
-      preserved.setAttribute("contenteditable", "false");
-    }
     block.dataset.mdEditing = "true";
-    block.spellcheck = kind !== "code";
-    setEditingElement(block);
-    block.focus();
+    editRef.current = session;
+    setEditingSession(session);
   }, [containerRef, finishEdit, markdown, onNotice, settled]);
 
-  const handleEditInput = useCallback((event: FormEvent<HTMLDivElement>): void => {
+  const handleEditChange = useCallback((event: ChangeEvent<HTMLTextAreaElement>): void => {
     const session = editRef.current;
-    if (!session || !session.element.contains(event.target as Node)) return;
-    if (session.timer !== null) window.clearTimeout(session.timer);
-    session.timer = window.setTimeout(() => finishEdit(true), PREVIEW_EDIT_SETTLE_MS);
+    if (!session) return;
+    const next = { ...session, draft: event.currentTarget.value };
+    editRef.current = next;
+    setEditingSession(next);
+  }, []);
+
+  const handleEditBlur = useCallback((_event: FocusEvent<HTMLTextAreaElement>): void => {
+    finishEdit(true);
   }, [finishEdit]);
 
-  const handleEditBlur = useCallback((event: FocusEvent<HTMLDivElement>): void => {
-    if (editRef.current?.element === event.target) finishEdit(true);
-  }, [finishEdit]);
-
-  const handleEditKeyDown = useCallback((event: ReactKeyboardEvent<HTMLDivElement>): void => {
-    const session = editRef.current;
-    if (!session || !session.element.contains(event.target as Node)) return;
+  const handleEditKeyDown = useCallback((event: ReactKeyboardEvent<HTMLTextAreaElement>): void => {
     if (event.key === "Escape") {
       event.preventDefault();
       finishEdit(false);
@@ -221,24 +254,19 @@ export function PreviewPane({
     }
   }, [finishEdit]);
 
-  const handleEditPaste = useCallback((event: ClipboardEvent<HTMLDivElement>): void => {
-    const session = editRef.current;
-    if (!session || !session.element.contains(event.target as Node)) return;
-    event.preventDefault();
-    const text = event.clipboardData.getData("text/plain");
-    const selection = document.getSelection();
-    if (!selection || selection.rangeCount === 0) return;
-    const range = selection.getRangeAt(0);
-    if (!session.element.contains(range.startContainer)) return;
-    range.deleteContents();
-    const textNode = document.createTextNode(text);
-    range.insertNode(textNode);
-    range.setStartAfter(textNode);
-    range.collapse(true);
-    selection.removeAllRanges();
-    selection.addRange(range);
-    session.element.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertFromPaste", data: text }));
-  }, []);
+  const handlePreviewKeyDown = useCallback((event: ReactKeyboardEvent<HTMLDivElement>): void => {
+    if (editRef.current && event.target instanceof HTMLTextAreaElement) return;
+    if (!(event.ctrlKey || event.metaKey)) return;
+    const key = event.key.toLowerCase();
+    if (key === "z") {
+      event.preventDefault();
+      if (event.shiftKey) onRedo?.();
+      else onUndo?.();
+    } else if (key === "y") {
+      event.preventDefault();
+      onRedo?.();
+    }
+  }, [onRedo, onUndo]);
 
   useEffect(() => {
     const session = editRef.current;
@@ -246,8 +274,7 @@ export function PreviewPane({
   }, [finishEdit, markdown]);
 
   useEffect(() => () => {
-    const timer = editRef.current?.timer;
-    if (timer !== null && timer !== undefined) window.clearTimeout(timer);
+    editRef.current?.element.removeAttribute("data-md-editing");
   }, []);
 
   const handleClick = useCallback(
@@ -406,15 +433,9 @@ export function PreviewPane({
       onMouseUp={reportPreviewSelection}
       onKeyUp={reportPreviewSelection}
       onDoubleClick={beginEdit}
-      onInput={handleEditInput}
-      onBlur={handleEditBlur}
-      onKeyDown={handleEditKeyDown}
-      onPaste={handleEditPaste}
-      onDrop={(event) => {
-        if (editRef.current?.element.contains(event.target as Node)) event.preventDefault();
-      }}
+      onKeyDown={handlePreviewKeyDown}
     >
-      <span className="preview-edit-tip" aria-hidden="true">双击区块可编辑</span>
+      <span className="preview-edit-tip" aria-hidden="true">双击区块可编辑 Markdown 源码</span>
       {renderError ? <p role="alert">{renderError}</p> : null}
       {settled !== markdown ? <span role="status">预览更新中…</span> : null}
       {html === "" ? (
@@ -426,6 +447,21 @@ export function PreviewPane({
           dangerouslySetInnerHTML={{ __html: html }}
         />
       )}
+
+      {editingSession ? (
+        <textarea
+          className="preview-source-edit"
+          data-testid="preview-source-editor"
+          aria-label="区块 Markdown 源码"
+          spellCheck={false}
+          autoFocus
+          style={editingSession.style}
+          value={editingSession.draft}
+          onChange={handleEditChange}
+          onBlur={handleEditBlur}
+          onKeyDown={handleEditKeyDown}
+        />
+      ) : null}
 
       {zoom === null
         ? null
