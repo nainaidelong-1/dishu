@@ -6,6 +6,22 @@ export const DOCUMENT_TAB_TRANSFER_EVENT = "mdreader-tab-transfer";
 export const DOCUMENT_TAB_TRANSFER_RESULT_EVENT = "mdreader-tab-transfer-result";
 export const DOCUMENT_TAB_DRAG_PREVIEW_EVENT = "mdreader-tab-drag-preview";
 
+export interface DocumentTabDragGhost {
+  label: string;
+  dirty: boolean;
+  width: number;
+  height: number;
+  grabOffsetX: number;
+  grabOffsetY: number;
+}
+
+export interface DocumentTabDragPreview {
+  dragId: number;
+  clear?: boolean;
+  point?: { x: number; y: number };
+  ghost?: DocumentTabDragGhost;
+}
+
 export interface NativeWindowBounds {
   label: string;
   position: { x: number; y: number };

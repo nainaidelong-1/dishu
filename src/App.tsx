@@ -5,7 +5,8 @@
  * （注入内存 provider）就能驱动完整主链路，不需要原生层。
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { createPortal } from "react-dom";
 import type { EditorState } from "@codemirror/state";
 import { historyField } from "@codemirror/commands";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
@@ -71,8 +72,10 @@ import {
   isOutsideNativeWindow,
   nativePointToClientPoint,
   restoreDetachedDocumentWindows,
+  type DocumentTabDragGhost,
+  type DocumentTabDragPreview,
 } from "./runtime/documentWindows";
-import { documentTabDropIntentAtPoint, type DocumentTabDropIntent } from "./workspace/documentTabDrag";
+import { applyDocumentTabDrop, documentTabDropIntentAtPoint, previewDocumentTabDrop, type DocumentTabDropIntent } from "./workspace/documentTabDrag";
 import type { DirtyDocumentReference } from "./workspace/confirm";
 import { SplitHandle } from "./components/SplitHandle";
 import { useCloseGuard } from "./workspace/useCloseGuard";
@@ -101,6 +104,23 @@ interface ActiveDocumentTabDrag {
   targetPoint: { x: number; y: number } | undefined;
   lastPreviewAt: number;
   previewTargetLabel: string | null;
+  previewLayout: DocumentLayout | null;
+  ghost: DocumentTabDragGhost;
+  pendingPointer: { x: number; y: number };
+  animationFrame: number;
+}
+
+interface DocumentTabDragGhostView extends DocumentTabDragGhost {
+  dragId: number;
+  left: number;
+  top: number;
+}
+
+function sameDocumentTabOrder(left: DocumentLayout, right: DocumentLayout): boolean {
+  return left.primary.tabs.length === right.primary.tabs.length
+    && left.primary.tabs.every((tab, index) => tab.id === right.primary.tabs[index]?.id)
+    && left.secondary.tabs.length === right.secondary.tabs.length
+    && left.secondary.tabs.every((tab, index) => tab.id === right.secondary.tabs[index]?.id);
 }
 
 interface DocumentTabTransferResult {
@@ -120,15 +140,55 @@ function App() {
   const editorStatesRef = useRef(new Map<string, EditorState>());
   const editorStateJsonRef = useRef(new Map<string, unknown>());
   const documentTabDragRef = useRef<ActiveDocumentTabDrag | null>(null);
+  const documentTabGhostElementRef = useRef<HTMLDivElement>(null);
+  const tabRectsBeforePreviewRef = useRef<Map<string, { left: number; top: number }> | null>(null);
   const suppressDocumentTabClickRef = useRef(false);
   const [unsavedDocuments, setUnsavedDocuments] = useState<DirtyDocumentReference[] | null>(null);
   const resolveUnsavedRef = useRef<((continueOperation: boolean) => void) | null>(null);
   const [draggedDocumentId, setDraggedDocumentId] = useState<string | null>(null);
+  const [documentTabPreviewLayout, setDocumentTabPreviewLayout] = useState<DocumentLayout | null>(null);
+  const [documentTabDragGhost, setDocumentTabDragGhost] = useState<DocumentTabDragGhostView | null>(null);
+  const [remoteDocumentTabDragGhost, setRemoteDocumentTabDragGhost] = useState<DocumentTabDragGhostView | null>(null);
   const [documentTabDropHint, setDocumentTabDropHint] = useState<DocumentTabDropHint | null>(null);
   const [transferConflictPath, setTransferConflictPath] = useState<string | null>(null);
   const resolveTransferConflictRef = useRef<((choice: DocumentTransferConflictChoice) => void) | null>(null);
   const [initialTransfer] = useState<DocumentTabTransfer | null>(() => environment.kind === "tauri" ? readPendingDocumentTransfer(windowLabel) : null);
   const initialTransferRef = useRef(initialTransfer);
+
+  const captureDocumentTabRects = useCallback((): void => {
+    const rects = new Map<string, { left: number; top: number }>();
+    document.querySelectorAll<HTMLElement>(".document-tab-wrap[data-document-id]").forEach((element) => {
+      const id = element.dataset.documentId;
+      if (!id) return;
+      const rect = element.getBoundingClientRect();
+      rects.set(id, { left: rect.left, top: rect.top });
+    });
+    tabRectsBeforePreviewRef.current = rects;
+  }, []);
+
+  useLayoutEffect(() => {
+    const previousRects = tabRectsBeforePreviewRef.current;
+    tabRectsBeforePreviewRef.current = null;
+    if (!previousRects) return;
+
+    document.querySelectorAll<HTMLElement>(".document-tab-wrap[data-document-id]").forEach((element) => {
+      const id = element.dataset.documentId;
+      const previous = id ? previousRects.get(id) : undefined;
+      if (!previous) return;
+      const rect = element.getBoundingClientRect();
+      const dx = previous.left - rect.left;
+      const dy = previous.top - rect.top;
+      if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
+      element.style.transition = "none";
+      element.style.transform = `translate3d(${dx}px, ${dy}px, 0)`;
+      void element.offsetWidth;
+      requestAnimationFrame(() => {
+        element.style.transition = "";
+        element.style.transform = "";
+      });
+    });
+  }, [documentTabPreviewLayout]);
+
   const confirmDiscard = useCallback((candidates: DirtyDocumentReference[] = []): Promise<boolean> => {
     const dirty = candidates.filter((item) => workspaceRef.current?.isDocumentDirty(item.workspaceRoot, item.path));
     if (dirty.length === 0) return Promise.resolve(true);
@@ -515,27 +575,31 @@ function App() {
   }, [activateTab, commitDocumentLayout]);
 
   const endDocumentTabDrag = useCallback((): void => {
+    const drag = documentTabDragRef.current;
+    if (drag?.animationFrame) window.cancelAnimationFrame(drag.animationFrame);
+    if (drag?.previewLayout && !sameDocumentTabOrder(drag.previewLayout, documentLayoutRef.current)) {
+      captureDocumentTabRects();
+    }
     documentTabDragRef.current = null;
     setDraggedDocumentId(null);
+    setDocumentTabPreviewLayout(null);
+    setDocumentTabDragGhost(null);
     setDocumentTabDropHint(null);
-  }, []);
+  }, [captureDocumentTabRects]);
 
-  const commitDocumentTabMove = useCallback((id: string, targetPaneId: DocumentPaneId, targetIndex: number): boolean => {
-    const current = documentLayoutRef.current;
-    const sourcePaneId = paneForDocument(current, id);
-    const reference = sourcePaneId ? current[sourcePaneId].tabs.find((tab) => tab.id === id) : undefined;
-    if (!sourcePaneId || !reference) return false;
-    const next = moveDocumentTab(current, id, targetPaneId, targetIndex);
-    if (next === current) {
-      if (sourcePaneId !== targetPaneId && sourcePaneId === "primary" && current.primary.tabs.length === 1) {
-        workspace.notice("主面板至少保留一个已打开文档");
-      }
-      return false;
+  const updateDocumentTabPreview = useCallback((drag: ActiveDocumentTabDrag, intent: DocumentTabDropIntent): void => {
+    const currentPreview = drag.previewLayout ?? documentLayoutRef.current;
+    const next = previewDocumentTabDrop(currentPreview, drag.reference.id, intent);
+    if (next === currentPreview) return;
+    const nextPreview = sameDocumentTabOrder(next, documentLayoutRef.current) ? null : next;
+    const orderChanged = !sameDocumentTabOrder(next, currentPreview);
+    const revertingToCommittedOrder = drag.previewLayout !== null && nextPreview === null;
+    if (orderChanged || revertingToCommittedOrder) {
+      captureDocumentTabRects();
+      setDocumentTabPreviewLayout(nextPreview);
     }
-    workspace.activateDocument(reference.root, reference.path);
-    commitDocumentLayout(() => next);
-    return true;
-  }, [commitDocumentLayout, workspace.activateDocument, workspace.notice]);
+    drag.previewLayout = nextPreview;
+  }, [captureDocumentTabRects]);
 
   const acceptDocumentTabTransfer = useCallback(async (transfer: DocumentTabTransfer): Promise<boolean> => {
     if (transfer.targetWindowLabel !== windowLabel) return false;
@@ -745,32 +809,27 @@ function App() {
     void handleIncomingDocumentTabTransfer(transfer);
   }, [environment.kind, handleIncomingDocumentTabTransfer, workspaceRestoreReady]);
 
-  const commitDocumentTabDropIntent = useCallback((id: string, intent: DocumentTabDropIntent): void => {
+  const commitDocumentTabDropIntent = useCallback((id: string, intent: DocumentTabDropIntent, baseLayout?: DocumentLayout): void => {
     if (!intent) return;
-    const current = documentLayoutRef.current;
+    const current = baseLayout ?? documentLayoutRef.current;
     const sourcePaneId = paneForDocument(current, id);
     if (!sourcePaneId) return;
-    if (intent.kind === "insert") {
-      let index = intent.index;
-      if (sourcePaneId === intent.paneId) {
-        const sourceIndex = current[intent.paneId].tabs.findIndex((tab) => tab.id === id);
-        if (sourceIndex >= 0 && sourceIndex < index) index -= 1;
+    const next = applyDocumentTabDrop(current, id, intent);
+    if (next === current) {
+      if (current !== documentLayoutRef.current) commitDocumentLayout(() => current);
+      if (intent.kind === "panel" && current.split && sourcePaneId !== intent.paneId
+        && sourcePaneId === "primary" && current.primary.tabs.length === 1) {
+        workspace.notice("主面板至少保留一个已打开文档");
       }
-      commitDocumentTabMove(id, intent.paneId, index);
       return;
     }
-    if (current.split) {
-      if (sourcePaneId !== intent.paneId) commitDocumentTabMove(id, intent.paneId, current[intent.paneId].tabs.length);
-      return;
-    }
-    if (intent.paneId !== "primary" || intent.position === "center") return;
-    const next = splitDocumentWithTab(current, id, intent.position);
-    if (next === current) return;
-    const reference = current.primary.tabs.find((tab) => tab.id === id);
+    const reference = current[sourcePaneId].tabs.find((tab) => tab.id === id);
     if (reference) workspace.activateDocument(reference.root, reference.path);
     commitDocumentLayout(() => next);
-    if (current.primary.tabs.length === 1) workspace.notice("已创建空分屏，请从文件树或快速打开选择另一份文档");
-  }, [commitDocumentLayout, commitDocumentTabMove, workspace.activateDocument, workspace.notice]);
+    if (!current.split && next.split && current.primary.tabs.length === 1) {
+      workspace.notice("已创建空分屏，请从文件树或快速打开选择另一份文档");
+    }
+  }, [commitDocumentLayout, workspace.activateDocument, workspace.notice]);
 
   const removeMovedDocument = useCallback((reference: DocumentReference): void => {
     const next = closeDocumentInLayout(documentLayoutRef.current, reference.id);
@@ -785,6 +844,8 @@ function App() {
 
   const beginDocumentTabPointerDrag = useCallback((event: ReactPointerEvent<HTMLButtonElement>, reference: DocumentReference, paneId: DocumentPaneId): void => {
     if (event.button !== 0 || event.isPrimary === false) return;
+    const tabRect = event.currentTarget.closest<HTMLElement>(".document-tab-wrap")?.getBoundingClientRect()
+      ?? event.currentTarget.getBoundingClientRect();
     const drag: ActiveDocumentTabDrag = {
       reference,
       sourcePaneId: paneId,
@@ -800,6 +861,17 @@ function App() {
       targetPoint: undefined,
       lastPreviewAt: 0,
       previewTargetLabel: null,
+      previewLayout: null,
+      ghost: {
+        label: basenameOf(reference.path),
+        dirty: workspace.isDocumentDirty(reference.root, reference.path),
+        width: tabRect.width,
+        height: tabRect.height,
+        grabOffsetX: event.clientX - tabRect.left,
+        grabOffsetY: event.clientY - tabRect.top,
+      },
+      pendingPointer: { x: event.clientX, y: event.clientY },
+      animationFrame: 0,
     };
     documentTabDragRef.current = drag;
     try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* Pointer capture is not available in every test host. */ }
@@ -812,7 +884,7 @@ function App() {
         })
         .catch((error: unknown) => workspace.notice(`无法检测应用窗口：${String(error)}`));
     }
-  }, [environment.kind, windowLabel, workspace.notice]);
+  }, [environment.kind, windowLabel, workspace.isDocumentDirty, workspace.notice]);
 
   const finishDocumentTabPointerDrag = useCallback(async (event: PointerEvent, cancelled = false): Promise<void> => {
     const drag = documentTabDragRef.current;
@@ -843,19 +915,26 @@ function App() {
       const moved = await transferDocumentTabToWindow(drag.reference, targetLabel, undefined, true);
       if (moved) removeMovedDocument(drag.reference);
     } else {
-      const intent = documentTabDropIntentAtPoint(
-        documentLayoutRef.current,
+      const visibleLayout = drag.previewLayout ?? documentLayoutRef.current;
+      const releaseIntent = documentTabDropIntentAtPoint(
+        visibleLayout,
         drag.sourcePaneId,
         document.elementFromPoint(event.clientX, event.clientY),
         event.clientX,
         event.clientY,
+        drag.reference.id,
       );
-      commitDocumentTabDropIntent(drag.reference.id, intent);
+      const intent = releaseIntent ?? drag.intent;
+      const finalPreview = releaseIntent
+        ? previewDocumentTabDrop(visibleLayout, drag.reference.id, releaseIntent)
+        : visibleLayout;
+      if (intent) commitDocumentTabDropIntent(drag.reference.id, intent, finalPreview);
+      else if (drag.previewLayout) commitDocumentLayout(() => drag.previewLayout as DocumentLayout);
     }
     if (drag.previewTargetLabel) void emitDocumentTabDragPreview(drag.previewTargetLabel, { dragId: drag.pointerId, clear: true });
     endDocumentTabDrag();
     window.setTimeout(() => { suppressDocumentTabClickRef.current = false; }, 120);
-  }, [commitDocumentTabDropIntent, endDocumentTabDrag, environment.kind, removeMovedDocument, transferDocumentTabToWindow, windowLabel]);
+  }, [commitDocumentLayout, commitDocumentTabDropIntent, endDocumentTabDrag, environment.kind, removeMovedDocument, transferDocumentTabToWindow, windowLabel]);
 
   useEffect(() => {
     const onPointerMove = (event: PointerEvent): void => {
@@ -867,7 +946,26 @@ function App() {
         drag.started = true;
         suppressDocumentTabClickRef.current = true;
         setDraggedDocumentId(drag.reference.id);
+        setDocumentTabDragGhost({
+          ...drag.ghost,
+          dragId: drag.pointerId,
+          left: event.clientX - drag.ghost.grabOffsetX,
+          top: event.clientY - drag.ghost.grabOffsetY,
+        });
         activateTab(drag.reference.id, drag.sourcePaneId);
+      }
+
+      drag.pendingPointer = { x: event.clientX, y: event.clientY };
+      if (!drag.animationFrame) {
+        drag.animationFrame = window.requestAnimationFrame(() => {
+          drag.animationFrame = 0;
+          if (documentTabDragRef.current !== drag || !drag.started) return;
+          const point = drag.pendingPointer;
+          documentTabGhostElementRef.current?.style.setProperty(
+            "transform",
+            `translate3d(${point.x - drag.ghost.grabOffsetX}px, ${point.y - drag.ghost.grabOffsetY}px, 0)`,
+          );
+        });
       }
 
       const nativeTarget = environment.kind === "tauri"
@@ -881,7 +979,18 @@ function App() {
         if (drag.previewTargetLabel !== nativeTarget.label || performance.now() - drag.lastPreviewAt >= 50) {
           drag.previewTargetLabel = nativeTarget.label;
           drag.lastPreviewAt = performance.now();
-          void emitDocumentTabDragPreview(nativeTarget.label, { dragId: drag.pointerId, point });
+          const scale = drag.sourceScaleFactor / nativeTarget.scaleFactor;
+          void emitDocumentTabDragPreview(nativeTarget.label, {
+            dragId: drag.pointerId,
+            point,
+            ghost: {
+              ...drag.ghost,
+              width: drag.ghost.width * scale,
+              height: drag.ghost.height * scale,
+              grabOffsetX: drag.ghost.grabOffsetX * scale,
+              grabOffsetY: drag.ghost.grabOffsetY * scale,
+            },
+          });
         }
         return;
       }
@@ -893,14 +1002,22 @@ function App() {
       const outsideSourceWindow = environment.kind === "tauri"
         && drag.sourceWindowBounds !== null
         && isOutsideNativeWindow(drag.sourceWindowBounds, event.screenX, event.screenY, drag.sourceScaleFactor);
-      drag.intent = outsideSourceWindow ? null : documentTabDropIntentAtPoint(
-        documentLayoutRef.current,
+      const visibleLayout = drag.previewLayout ?? documentLayoutRef.current;
+      const nextIntent = outsideSourceWindow ? null : documentTabDropIntentAtPoint(
+        visibleLayout,
         drag.sourcePaneId,
         document.elementFromPoint(event.clientX, event.clientY),
         event.clientX,
         event.clientY,
+        drag.reference.id,
       );
-      setDocumentTabDropHint(drag.intent);
+      if (nextIntent) {
+        drag.intent = nextIntent;
+        updateDocumentTabPreview(drag, nextIntent);
+      } else if (!drag.previewLayout || outsideSourceWindow) {
+        drag.intent = null;
+      }
+      setDocumentTabDropHint(nextIntent);
     };
     const onPointerUp = (event: PointerEvent): void => { void finishDocumentTabPointerDrag(event); };
     const onPointerCancel = (event: PointerEvent): void => { void finishDocumentTabPointerDrag(event, true); };
@@ -912,23 +1029,32 @@ function App() {
       window.removeEventListener("pointerup", onPointerUp);
       window.removeEventListener("pointercancel", onPointerCancel);
     };
-  }, [activateTab, environment.kind, finishDocumentTabPointerDrag, windowLabel]);
+  }, [activateTab, environment.kind, finishDocumentTabPointerDrag, updateDocumentTabPreview, windowLabel]);
 
   useEffect(() => {
     if (environment.kind !== "tauri") return;
     let active = true;
     const currentWindow = getCurrentWebviewWindow();
     let unlisten: (() => void) | null = null;
-    void currentWindow.listen<{ dragId: number; clear?: boolean; point?: { x: number; y: number } }>(DOCUMENT_TAB_DRAG_PREVIEW_EVENT, ({ payload }) => {
+    void currentWindow.listen<DocumentTabDragPreview>(DOCUMENT_TAB_DRAG_PREVIEW_EVENT, ({ payload }) => {
       if (!active) return;
       if (payload.clear) {
         setDocumentTabDropHint(null);
+        setRemoteDocumentTabDragGhost((current) => current?.dragId === payload.dragId ? null : current);
         return;
       }
       if (!payload.point) return;
       const layout = documentLayoutRef.current;
       const intent = documentTabDropIntentAtPoint(layout, "primary", document.elementFromPoint(payload.point.x, payload.point.y), payload.point.x, payload.point.y);
       setDocumentTabDropHint(intent);
+      if (payload.ghost) {
+        setRemoteDocumentTabDragGhost({
+          ...payload.ghost,
+          dragId: payload.dragId,
+          left: payload.point.x - payload.ghost.grabOffsetX,
+          top: payload.point.y - payload.ghost.grabOffsetY,
+        });
+      }
     }).then((stop) => {
       if (active) unlisten = stop;
       else stop();
@@ -1027,6 +1153,7 @@ function App() {
 
   const renderDocumentPane = (paneId: DocumentPaneId) => {
     const pane = documentLayout[paneId];
+    const visibleTabs = (documentTabPreviewLayout ?? documentLayout)[paneId].tabs;
     const activeReference = pane.tabs.find((tab) => tab.id === pane.activeId) ?? null;
     const file = activeReference ? workspace.fileFor(activeReference.root, activeReference.path) : null;
     const view = activeReference ? documentLayout.views[activeReference.id] ?? DEFAULT_DOCUMENT_VIEW : DEFAULT_DOCUMENT_VIEW;
@@ -1079,9 +1206,10 @@ function App() {
           aria-label={`${paneId === "primary" ? "主" : "第二"}面板文档`}
           data-pane-id={paneId}
         >
-          {pane.tabs.map((reference, index) => {
+          {visibleTabs.map((reference, index) => {
             const tabDirty = workspace.isDocumentDirty(reference.root, reference.path);
-            const insertHint = documentTabDropHint?.kind === "insert" && documentTabDropHint.paneId === paneId
+            const insertHint = documentTabPreviewLayout === null
+              && documentTabDropHint?.kind === "insert" && documentTabDropHint.paneId === paneId
               ? documentTabDropHint.index
               : -1;
             return (
@@ -1090,6 +1218,7 @@ function App() {
                 key={reference.id}
                 data-pane-id={paneId}
                 data-tab-index={index}
+                data-document-id={reference.id}
               >
                 <button
                   type="button"
@@ -1193,6 +1322,7 @@ function App() {
 
 
   return (
+    <>
     <main className="app">
       <header className="app-header">
         <span className="app-mark" aria-hidden="true" />
@@ -1475,6 +1605,42 @@ function App() {
       {quickOpen ? <QuickOpen roots={workspace.workspaces} providerFor={workspace.providerFor} onlyMarkdown={workspace.onlyMarkdown}
         onClose={() => setQuickOpen(false)} onOpen={item => { setQuickOpen(false); void openDocument(item.path, item.root); }} /> : null}
     </main>
+    {documentTabDragGhost ? createPortal(
+      <div
+        ref={documentTabGhostElementRef}
+        className="document-tab-drag-ghost"
+        data-testid="document-tab-drag-ghost"
+        aria-hidden="true"
+        style={{
+          width: documentTabDragGhost.width,
+          height: documentTabDragGhost.height,
+          transform: `translate3d(${documentTabDragGhost.left}px, ${documentTabDragGhost.top}px, 0)`,
+        }}
+      >
+        <span className="document-tab-drag-ghost-label">{documentTabDragGhost.label}</span>
+        {documentTabDragGhost.dirty ? <span className="document-tab-dirty">●</span> : null}
+        <span className="document-tab-drag-ghost-close">×</span>
+      </div>,
+      document.body,
+    ) : null}
+    {remoteDocumentTabDragGhost ? createPortal(
+      <div
+        className="document-tab-drag-ghost document-tab-drag-ghost--remote"
+        data-testid="document-tab-drag-ghost-remote"
+        aria-hidden="true"
+        style={{
+          width: remoteDocumentTabDragGhost.width,
+          height: remoteDocumentTabDragGhost.height,
+          transform: `translate3d(${remoteDocumentTabDragGhost.left}px, ${remoteDocumentTabDragGhost.top}px, 0)`,
+        }}
+      >
+        <span className="document-tab-drag-ghost-label">{remoteDocumentTabDragGhost.label}</span>
+        {remoteDocumentTabDragGhost.dirty ? <span className="document-tab-dirty">●</span> : null}
+        <span className="document-tab-drag-ghost-close">×</span>
+      </div>,
+      document.body,
+    ) : null}
+    </>
   );
 }
 

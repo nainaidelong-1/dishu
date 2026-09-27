@@ -49,14 +49,51 @@ test("dragging tabs reorders them and preserves the order after restart", async 
   const readme = primary.getByRole("tab", { name: /README\.md/ });
   await expect(guide).not.toHaveAttribute("draggable", "true");
 
+  await expect(primary.getByRole("tab")).toHaveText(["README.md", "guide.md"]);
+  const guideBox = await guide.boundingBox();
   const readmeBox = await readme.boundingBox();
-  if (!readmeBox) throw new Error("README tab is missing");
-  await dragPointerTo(page, guide, { x: readmeBox.x + 4, y: readmeBox.y + readmeBox.height / 2 });
+  if (!guideBox || !readmeBox) throw new Error("Document tabs are missing");
+  const start = { x: guideBox.x + guideBox.width / 2, y: guideBox.y + guideBox.height / 2 };
+  const target = { x: readmeBox.x + 4, y: readmeBox.y + readmeBox.height / 2 };
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down();
+  await page.mouse.move(target.x, target.y, { steps: 10 });
+  await expect(primary.getByRole("tab")).toHaveText(["guide.md", "README.md"]);
+  await page.mouse.up();
   await expect(primary.getByRole("tab")).toHaveText(["guide.md", "README.md"]);
 
   await page.reload();
   await page.getByTestId("open-workspace").click();
   await expect(page.getByTestId("document-panel-primary").getByRole("tab")).toHaveText(["guide.md", "README.md"]);
+});
+
+test("the dragged tab follows the pointer and previews its new order before release", async ({ page }) => {
+  await page.getByTestId("tree-item-docs").click();
+  await page.getByTestId("tree-item-docs/guide.md").click();
+  const primary = page.getByTestId("document-panel-primary");
+  const readme = primary.getByRole("tab", { name: /README\.md/ });
+  const guide = primary.getByRole("tab", { name: /guide\.md/ });
+  const readmeBox = await readme.boundingBox();
+  const guideBox = await guide.boundingBox();
+  if (!readmeBox || !guideBox) throw new Error("Document tabs are missing");
+
+  const start = { x: readmeBox.x + readmeBox.width / 2, y: readmeBox.y + readmeBox.height / 2 };
+  const target = { x: guideBox.x + guideBox.width - 4, y: guideBox.y + guideBox.height / 2 };
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down();
+  await page.mouse.move(target.x, target.y, { steps: 8 });
+
+  const ghost = page.getByTestId("document-tab-drag-ghost");
+  await expect(ghost).toBeVisible();
+  await expect(primary.getByRole("tab")).toHaveText(["guide.md", "README.md"]);
+  const before = await ghost.boundingBox();
+  if (!before) throw new Error("Floating tab preview is missing");
+
+  await page.mouse.move(target.x + 70, target.y + 8, { steps: 5 });
+  await expect.poll(async () => (await ghost.boundingBox())?.x ?? -1).toBeGreaterThan(before.x + 40);
+  await page.mouse.up();
+  await expect(ghost).toBeHidden();
+  await expect(primary.getByRole("tab")).toHaveText(["guide.md", "README.md"]);
 });
 
 test("dragging a tab to another panel moves the document without duplicating it", async ({ page }) => {
