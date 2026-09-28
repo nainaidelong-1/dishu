@@ -215,8 +215,11 @@ function App() {
   documentLayoutRef.current = documentLayout;
   const [caret, setCaret] = useState<CaretPosition>({ line: 1, column: 1 });
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [viewMenuOpen, setViewMenuOpen] = useState(false);
   const [quickOpen, setQuickOpen] = useState(false);
   const [focusMode, setFocusMode] = useState(false);
+  const viewMenuRef = useRef<HTMLDivElement>(null);
+  const viewMenuTriggerRef = useRef<HTMLButtonElement>(null);
   const [activeHeading, setActiveHeading] = useState("");
   const [workspaceRestoreReady, setWorkspaceRestoreReady] = useState(environment.kind === "browser");
   /** 文件树的编辑状态（R-06）：新建/重命名的输入框由 App 统一持有 */
@@ -230,6 +233,51 @@ function App() {
   const noticeRef = useRef(workspace.notice);
   const settingsRef = useRef(settings);
   const startupQueueRef = useRef(Promise.resolve());
+
+  useEffect(() => {
+    if (!viewMenuOpen) return;
+
+    const items = (): HTMLButtonElement[] => Array.from(
+      viewMenuRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitemcheckbox"]') ?? [],
+    );
+    items()[0]?.focus();
+
+    const onPointerDown = (event: PointerEvent): void => {
+      if (event.target instanceof Node && viewMenuRef.current?.contains(event.target)) return;
+      setViewMenuOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setViewMenuOpen(false);
+        viewMenuTriggerRef.current?.focus();
+        return;
+      }
+
+      if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+      const menuItems = items();
+      if (menuItems.length === 0) return;
+      const target = event.target;
+      const currentIndex = menuItems.findIndex((item) => item === target);
+      if (currentIndex < 0 && target !== viewMenuTriggerRef.current) return;
+      event.preventDefault();
+      if (event.key === "Home") menuItems[0].focus();
+      else if (event.key === "End") menuItems[menuItems.length - 1].focus();
+      else if (currentIndex < 0) menuItems[event.key === "ArrowUp" ? menuItems.length - 1 : 0].focus();
+      else {
+        const step = event.key === "ArrowDown" ? 1 : -1;
+        const nextIndex = (currentIndex + step + menuItems.length) % menuItems.length;
+        menuItems[nextIndex].focus();
+      }
+    };
+
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [viewMenuOpen]);
 
   const commitDocumentLayout = useCallback((change: (current: DocumentLayout) => DocumentLayout): void => {
     const next = change(documentLayoutRef.current);
@@ -1200,6 +1248,7 @@ function App() {
           if (documentLayoutRef.current.focusedPane !== paneId) focusDocumentPane(paneId);
         }}
       >
+        <div className="document-panel-header">
         <div
           className="document-tabs"
           role="tablist"
@@ -1252,9 +1301,29 @@ function App() {
               </div>
             );
           })}
-          {paneId === "secondary" && documentLayout.split ? (
-            <button type="button" className="document-tab-action" aria-label="关闭第二面板" onClick={() => void closeSplitPane()}>关闭面板</button>
-          ) : null}
+        </div>
+        {paneId === "primary" ? (
+          <div className="document-panel-actions" role="group" aria-label="主文档面板操作">
+            <button
+              type="button"
+              className="document-panel-action"
+              onClick={() => commitDocumentLayout((current) => splitDocumentLayout(current))}
+              disabled={documentLayout.split || documentLayout.primary.tabs.length === 0}
+              data-testid="split-documents"
+              title="在旁边创建一个空文档面板"
+            >创建分屏</button>
+          </div>
+        ) : null}
+        {paneId === "secondary" && documentLayout.split ? (
+          <div className="document-panel-actions" role="group" aria-label="第二文档面板操作">
+            <button type="button" className="document-panel-action" onClick={toggleOuterDirection} data-testid="toggle-document-layout">
+              {documentLayout.direction === "horizontal" ? "上下排列" : "左右排列"}
+            </button>
+            <button type="button" className="document-panel-action" aria-label="关闭第二面板" title="关闭分屏" onClick={() => void closeSplitPane()} data-testid="close-document-split">
+              关闭面板
+            </button>
+          </div>
+        ) : null}
         </div>
         <EditorPane
           key={activeReference?.id ?? paneId}
@@ -1338,29 +1407,29 @@ function App() {
 
         <span className="app-spacer" />
         <button className="btn btn-ghost" onClick={() => setQuickOpen(true)} title="Ctrl+P">快速打开</button>
-        <button
-          type="button"
-          className="btn btn-ghost"
-          onClick={() => commitDocumentLayout((current) => splitDocumentLayout(current))}
-          disabled={documentLayout.split || documentLayout.primary.tabs.length === 0}
-          data-testid="split-documents"
-          title="在旁边创建一个空文档面板"
-        >
-          创建分屏
-        </button>
-        {documentLayout.split ? (
-          <>
-            <button type="button" className="btn btn-ghost" onClick={toggleOuterDirection} data-testid="toggle-document-layout">
-              {documentLayout.direction === "horizontal" ? "上下排列" : "左右排列"}
+        <div className="view-menu-anchor" ref={viewMenuRef}>
+          <button
+            ref={viewMenuTriggerRef}
+            type="button"
+            className="btn btn-ghost"
+            onClick={() => setViewMenuOpen((open) => !open)}
+            aria-expanded={viewMenuOpen}
+            aria-haspopup="menu"
+            aria-controls="app-view-menu"
+            data-testid="view-menu-trigger"
+          >视图</button>
+          <div id="app-view-menu" className="view-menu" role="menu" aria-label="视图" hidden={!viewMenuOpen}>
+            <button type="button" role="menuitemcheckbox" aria-checked={settings.showTree} className="view-menu-item" onClick={() => updateSettings({ showTree: !settings.showTree })}>
+              文件树
             </button>
-            <button type="button" className="btn btn-ghost" onClick={() => void closeSplitPane()} data-testid="close-document-split">
-              关闭分屏
+            <button type="button" role="menuitemcheckbox" aria-checked={settings.showOutline} className="view-menu-item" onClick={() => updateSettings({ showOutline: !settings.showOutline })}>
+              大纲
             </button>
-          </>
-        ) : null}
-        <button className="btn btn-ghost" aria-pressed={settings.showTree} onClick={() => updateSettings({ showTree: !settings.showTree })}>文件树</button>
-        <button className="btn btn-ghost" aria-pressed={settings.showOutline} onClick={() => updateSettings({ showOutline: !settings.showOutline })}>大纲</button>
-        <button className="btn btn-ghost" aria-pressed={focusMode} onClick={() => setFocusMode(value => !value)} title="F8">{focusMode ? "退出专注" : "专注"}</button>
+            <button type="button" role="menuitemcheckbox" aria-checked={focusMode} className="view-menu-item" onClick={() => setFocusMode((value) => !value)} title="F8">
+              {focusMode ? "退出专注" : "专注"}
+            </button>
+          </div>
+        </div>
 
         <div className="settings-anchor">
           <button
@@ -1391,20 +1460,6 @@ function App() {
         >
           {workspace.workspaces.length === 0 ? "打开工作区" : "添加文件夹"}
         </button>
-
-        {workspace.workspaces.length > 0 ? (
-          <>
-            <label className="switch">
-              <input
-                type="checkbox"
-                checked={workspace.onlyMarkdown}
-                onChange={(event) => workspace.setOnlyMarkdown(event.target.checked)}
-                data-testid="only-markdown"
-              />
-              只看 .md
-            </label>
-          </>
-        ) : null}
       </header>
 
       {workspace.error ? (
@@ -1429,9 +1484,20 @@ function App() {
           {workspace.workspaces.length > 0 ? (
             <>
               <nav className="tree-pane" aria-label="文件树" hidden={!settings.showTree}>
-                <label>排序 <select aria-label="文件排序" value={settings.treeSort} onChange={e => updateSettings({ treeSort: e.target.value as "name" | "modified" })}>
-                  <option value="name">名称</option><option value="modified">修改时间</option>
-                </select></label>
+                <div className="tree-toolbar">
+                  <label>排序 <select aria-label="文件排序" value={settings.treeSort} onChange={e => updateSettings({ treeSort: e.target.value as "name" | "modified" })}>
+                    <option value="name">名称</option><option value="modified">修改时间</option>
+                  </select></label>
+                  <label className="switch tree-filter">
+                    <input
+                      type="checkbox"
+                      checked={workspace.onlyMarkdown}
+                      onChange={(event) => workspace.setOnlyMarkdown(event.target.checked)}
+                      data-testid="only-markdown"
+                    />
+                    只看 .md
+                  </label>
+                </div>
                 {workspace.workspaces.map((info) => {
                   const collapsed = workspace.isWorkspaceCollapsed(info.root);
                   const fileInGroup = focusedFile?.workspaceRoot === info.root;

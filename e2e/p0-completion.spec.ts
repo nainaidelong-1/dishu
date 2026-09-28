@@ -68,10 +68,15 @@ test("outline follows scrolling and panels can be collapsed independently", asyn
   await expect(page.getByTestId("outline-item-1")).toHaveText("Last");
   await page.getByTestId("preview").evaluate(element => { element.scrollTop = element.scrollHeight; });
   await expect(page.getByTestId("outline-item-1")).toHaveAttribute("aria-current", "location");
-  await page.getByRole("button", { name: "文件树", exact: true }).click();
+  const viewMenuTrigger = page.getByTestId("view-menu-trigger");
+  const viewMenu = page.getByRole("menu", { name: "视图" });
+  await viewMenuTrigger.click();
+  await viewMenu.getByRole("menuitemcheckbox", { name: "文件树" }).click();
   await expect(page.getByRole("navigation", { name: "文件树" })).toBeHidden();
   await expect(page.getByTestId("outline-item-1")).toBeVisible();
-  await page.getByRole("button", { name: "大纲", exact: true }).click();
+  await page.keyboard.press("Escape");
+  await viewMenuTrigger.click();
+  await viewMenu.getByRole("menuitemcheckbox", { name: "大纲" }).click();
   await expect(page.locator(".sidebar")).toBeHidden();
 });
 

@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 import App from "./App";
 import { DOCUMENT_LAYOUT_KEY } from "./workspace/documentTabs";
+import { SETTINGS_KEY } from "./settings/settings";
 
 // 编辑器内核（CodeMirror 6）在 jsdom 里起不来；App 层测试关心的是主链路与状态语义，
 // 用同接口的 textarea 替身。真编辑器由 SourceEditor.test.tsx 与端到端（真实浏览器）覆盖。
@@ -18,7 +19,10 @@ vi.mock("./components/SourceEditor", () => import("./test/FakeSourceEditor"));
  * 断言刻意避开具体文案，只依赖 testid 与状态语义，减少文案调整带来的噪音。
  */
 describe("App", () => {
-  beforeEach(() => window.localStorage.removeItem(DOCUMENT_LAYOUT_KEY));
+  beforeEach(() => {
+    window.localStorage.removeItem(DOCUMENT_LAYOUT_KEY);
+    window.localStorage.removeItem(SETTINGS_KEY);
+  });
 
   it("能挂载并渲染出主区域与关键控件", () => {
     const { container } = render(<App />);
@@ -29,6 +33,61 @@ describe("App", () => {
     expect(container.querySelector(".app-body")).not.toHaveClass("app-body--workspace");
     // 没有 __TAURI_INTERNALS__ 时必须显式告知用户处于预览形态
     expect(screen.getByTestId("browser-badge")).toBeInTheDocument();
+  });
+
+  it("视图菜单公开各项状态，支持方向键、Escape 与外部点击关闭", async () => {
+    render(<App />);
+    fireEvent.click(screen.getByTestId("open-workspace"));
+    await waitFor(() => expect(screen.getByTestId("tree-item-README.md")).toBeInTheDocument());
+
+    const trigger = screen.getByRole("button", { name: "视图" });
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(trigger);
+
+    const menu = screen.getByRole("menu", { name: "视图" });
+    const treeItem = within(menu).getByRole("menuitemcheckbox", { name: "文件树" });
+    const outlineItem = within(menu).getByRole("menuitemcheckbox", { name: "大纲" });
+    const focusItem = within(menu).getByRole("menuitemcheckbox", { name: "专注" });
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
+    expect(treeItem).toHaveAttribute("aria-checked", "true");
+    expect(outlineItem).toHaveAttribute("aria-checked", "true");
+    expect(focusItem).toHaveAttribute("aria-checked", "false");
+
+    trigger.focus();
+    fireEvent.keyDown(trigger, { key: "ArrowUp" });
+    expect(focusItem).toHaveFocus();
+    fireEvent.keyDown(focusItem, { key: "ArrowDown" });
+    expect(treeItem).toHaveFocus();
+    fireEvent.keyDown(treeItem, { key: "End" });
+    expect(focusItem).toHaveFocus();
+    fireEvent.keyDown(focusItem, { key: "Home" });
+    expect(treeItem).toHaveFocus();
+
+    fireEvent.click(treeItem);
+    expect(treeItem).toHaveAttribute("aria-checked", "false");
+    expect(document.querySelector(".tree-pane")).toHaveAttribute("hidden");
+    fireEvent.click(outlineItem);
+    expect(outlineItem).toHaveAttribute("aria-checked", "false");
+    expect(document.querySelector(".app-body")).toHaveClass("app-body--focused");
+    expect(trigger).toBeInTheDocument();
+    fireEvent.click(treeItem);
+    expect(treeItem).toHaveAttribute("aria-checked", "true");
+    expect(document.querySelector(".tree-pane")).not.toHaveAttribute("hidden");
+    fireEvent.click(outlineItem);
+    expect(outlineItem).toHaveAttribute("aria-checked", "true");
+    fireEvent.keyDown(window, { key: "F8" });
+    expect(focusItem).toHaveAttribute("aria-checked", "true");
+
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("menu", { name: "视图" })).toBeNull();
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+    expect(trigger).toHaveFocus();
+
+    fireEvent.click(trigger);
+    expect(screen.getByRole("menu", { name: "视图" })).toBeInTheDocument();
+    fireEvent.pointerDown(document.body);
+    expect(screen.queryByRole("menu", { name: "视图" })).toBeNull();
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
   });
 
   it("打开工作区 → 展开目录 → 打开文件 → 编辑 → 保存 全流程可用", async () => {
@@ -43,6 +102,7 @@ describe("App", () => {
     // 默认只显示 Markdown
     expect(screen.getByTestId("tree-item-README.md")).toBeInTheDocument();
     expect(screen.queryByTestId("tree-item-notes.txt")).toBeNull();
+    expect(screen.getByRole("navigation", { name: "文件树" })).toContainElement(screen.getByTestId("only-markdown"));
 
     // 关掉过滤后非 Markdown 文件出现
     fireEvent.click(screen.getByTestId("only-markdown"));
@@ -191,7 +251,11 @@ describe("App", () => {
     fireEvent.click(screen.getByTestId("tree-item-README.md"));
     await waitFor(() => expect(screen.getByTestId("document-tab")).toHaveTextContent("README.md"));
 
-    fireEvent.click(screen.getByTestId("split-documents"));
+    const primaryPanel = screen.getByTestId("document-panel-primary");
+    const primaryTablist = within(primaryPanel).getByRole("tablist", { name: "主面板文档" });
+    expect(within(primaryPanel).getByTestId("split-documents")).toBeInTheDocument();
+    expect(within(primaryTablist).queryByTestId("split-documents")).toBeNull();
+    fireEvent.click(within(primaryPanel).getByTestId("split-documents"));
     expect(screen.getByTestId("document-panel-secondary")).toBeInTheDocument();
     fireEvent.click(screen.getByTestId("tree-item-docs"));
     await waitFor(() => expect(screen.getByTestId("tree-item-docs/guide.md")).toBeInTheDocument());
@@ -199,8 +263,63 @@ describe("App", () => {
 
     await waitFor(() => expect(screen.getByTestId("document-panel-secondary")).toHaveTextContent("guide.md"));
     expect(screen.getByTestId("document-panel-primary")).toHaveTextContent("README.md");
-    fireEvent.click(screen.getByTestId("toggle-document-layout"));
+    const secondaryPanel = screen.getByTestId("document-panel-secondary");
+    const secondaryTablist = within(secondaryPanel).getByRole("tablist", { name: "第二面板文档" });
+    expect(within(secondaryPanel).getByTestId("toggle-document-layout")).toBeInTheDocument();
+    expect(within(secondaryTablist).queryByTestId("toggle-document-layout")).toBeNull();
+    expect(within(secondaryPanel).getByTestId("close-document-split")).toBeInTheDocument();
+    expect(within(secondaryTablist).queryByTestId("close-document-split")).toBeNull();
+    expect(screen.getAllByTestId("close-document-split")).toHaveLength(1);
+    fireEvent.click(within(secondaryPanel).getByTestId("toggle-document-layout"));
     expect(window.localStorage.getItem(DOCUMENT_LAYOUT_KEY)).toContain('"direction":"vertical"');
+  });
+
+  it("关闭分屏时确认丢弃第二面板的脏文档", async () => {
+    render(<App />);
+
+    fireEvent.click(screen.getByTestId("open-workspace"));
+    await waitFor(() => expect(screen.getByTestId("tree-item-README.md")).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId("tree-item-README.md"));
+    await waitFor(() => expect(screen.getByTestId("editor")).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId("split-documents"));
+    fireEvent.click(screen.getByTestId("tree-item-docs"));
+    await waitFor(() => expect(screen.getByTestId("tree-item-docs/guide.md")).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId("tree-item-docs/guide.md"));
+    await waitFor(() => expect(screen.getByTestId("document-panel-secondary")).toHaveTextContent("guide.md"));
+    const secondaryEditor = within(screen.getByTestId("document-panel-secondary")).getByTestId("editor");
+    fireEvent.change(secondaryEditor, { target: { value: "# 未保存的第二面板草稿\n" } });
+
+    fireEvent.click(within(screen.getByTestId("document-panel-secondary")).getByTestId("close-document-split"));
+    expect(screen.getByTestId("unsaved-documents-dialog")).toHaveTextContent("docs/guide.md");
+    fireEvent.click(screen.getByTestId("discard-unsaved-documents"));
+
+    await waitFor(() => expect(screen.queryByTestId("document-panel-secondary")).toBeNull());
+    expect(screen.queryByTestId("unsaved-documents-dialog")).toBeNull();
+    expect(screen.getByTestId("document-panel-primary")).toHaveTextContent("README.md");
+  });
+
+  it("取消关闭分屏时保留第二面板的脏文档", async () => {
+    render(<App />);
+
+    fireEvent.click(screen.getByTestId("open-workspace"));
+    await waitFor(() => expect(screen.getByTestId("tree-item-README.md")).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId("tree-item-README.md"));
+    await waitFor(() => expect(screen.getByTestId("editor")).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId("split-documents"));
+    fireEvent.click(screen.getByTestId("tree-item-docs"));
+    await waitFor(() => expect(screen.getByTestId("tree-item-docs/guide.md")).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId("tree-item-docs/guide.md"));
+    await waitFor(() => expect(screen.getByTestId("document-panel-secondary")).toHaveTextContent("guide.md"));
+    const secondaryEditor = within(screen.getByTestId("document-panel-secondary")).getByTestId("editor");
+    fireEvent.change(secondaryEditor, { target: { value: "# 保留的第二面板草稿\n" } });
+
+    fireEvent.click(within(screen.getByTestId("document-panel-secondary")).getByTestId("close-document-split"));
+    expect(screen.getByTestId("unsaved-documents-dialog")).toHaveTextContent("docs/guide.md");
+    fireEvent.click(screen.getByTestId("cancel-unsaved-action"));
+
+    expect(screen.queryByTestId("unsaved-documents-dialog")).toBeNull();
+    expect(screen.getByTestId("document-panel-secondary")).toHaveTextContent("guide.md");
+    expect(within(screen.getByTestId("document-panel-secondary")).getByTestId("editor")).toHaveValue("# 保留的第二面板草稿\n");
   });
 
   it("关闭脏标签时列出文档并可取消", async () => {
