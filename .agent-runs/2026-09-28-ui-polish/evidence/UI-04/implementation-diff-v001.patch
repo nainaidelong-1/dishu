@@ -1,0 +1,752 @@
+diff --git a/e2e/p0-completion.spec.ts b/e2e/p0-completion.spec.ts
+index 326cc0b..dc7af1a 100644
+--- a/e2e/p0-completion.spec.ts
++++ b/e2e/p0-completion.spec.ts
+@@ -68,10 +68,15 @@ test("outline follows scrolling and panels can be collapsed independently", asyn
+   await expect(page.getByTestId("outline-item-1")).toHaveText("Last");
+   await page.getByTestId("preview").evaluate(element => { element.scrollTop = element.scrollHeight; });
+   await expect(page.getByTestId("outline-item-1")).toHaveAttribute("aria-current", "location");
+-  await page.getByRole("button", { name: "文件树", exact: true }).click();
++  const viewMenuTrigger = page.getByTestId("view-menu-trigger");
++  const viewMenu = page.getByRole("menu", { name: "视图" });
++  await viewMenuTrigger.click();
++  await viewMenu.getByRole("menuitemcheckbox", { name: "文件树" }).click();
+   await expect(page.getByRole("navigation", { name: "文件树" })).toBeHidden();
+   await expect(page.getByTestId("outline-item-1")).toBeVisible();
+-  await page.getByRole("button", { name: "大纲", exact: true }).click();
++  await page.keyboard.press("Escape");
++  await viewMenuTrigger.click();
++  await viewMenu.getByRole("menuitemcheckbox", { name: "大纲" }).click();
+   await expect(page.locator(".sidebar")).toBeHidden();
+ });
+ 
+diff --git a/src/App.css b/src/App.css
+index 1f642ff..6471248 100644
+--- a/src/App.css
++++ b/src/App.css
+@@ -277,6 +277,51 @@ body {
+   flex: 1;
+ }
+ 
++.view-menu-anchor {
++  position: relative;
++  display: inline-flex;
++}
++
++.view-menu {
++  position: absolute;
++  top: calc(100% + 6px);
++  right: 0;
++  z-index: 32;
++  display: grid;
++  min-width: 144px;
++  gap: var(--space-1);
++  padding: var(--space-2);
++  background: var(--bg-solid);
++  border: 1px solid var(--separator);
++  border-radius: var(--radius-lg);
++  box-shadow: var(--shadow-2);
++  animation: popover-in var(--dur) var(--ease-out);
++}
++
++.view-menu-item {
++  padding: var(--space-2) var(--space-3);
++  color: var(--fg-secondary);
++  text-align: left;
++  background: transparent;
++  border: 0;
++  border-radius: var(--radius-xs);
++  font: inherit;
++  font-size: var(--text-sm);
++  white-space: nowrap;
++}
++
++.view-menu-item[aria-checked="true"]::after {
++  content: "✓";
++  float: right;
++  margin-left: var(--space-4);
++  color: var(--accent);
++}
++
++.view-menu-item:hover {
++  color: var(--fg);
++  background: var(--bg-hover);
++}
++
+ /* ---------- 主体 ---------- */
+ 
+ .app-body {
+@@ -445,6 +490,29 @@ body {
+   overflow: auto;
+ }
+ 
++.tree-toolbar {
++  display: flex;
++  align-items: center;
++  justify-content: space-between;
++  gap: var(--space-2);
++  padding: var(--space-2) var(--space-3);
++  border-bottom: 1px solid var(--separator);
++}
++
++.tree-toolbar > label:first-child {
++  display: inline-flex;
++  align-items: center;
++  gap: var(--space-1);
++  color: var(--fg-secondary);
++  font-size: var(--text-xs);
++}
++
++.tree-filter {
++  flex: none;
++  font-size: var(--text-xs);
++  white-space: nowrap;
++}
++
+ .outline-pane {
+   /* 高度由 --outline-h 决定（R-39 可拖拽调整），仍保留 max-height 作为兜底 */
+   flex: none;
+@@ -916,17 +984,61 @@ body {
+   overflow: hidden;
+ }
+ 
+-.document-tabs {
++.document-panel-header {
+   display: flex;
+   align-items: stretch;
+   flex: none;
+   min-width: 0;
++  background: var(--bg-subtle);
++  border-bottom: 1px solid var(--separator);
++}
++
++.document-tabs {
++  display: flex;
++  align-items: stretch;
++  flex: 1;
++  min-width: 0;
+   min-height: 36px;
+   overflow-x: auto;
+   background: var(--bg-subtle);
+   border-bottom: 1px solid var(--separator);
+ }
+ 
++.document-panel-header .document-tabs {
++  border-bottom: 0;
++}
++
++.document-panel-actions {
++  display: flex;
++  flex: none;
++  align-items: center;
++  gap: var(--space-1);
++  padding: 0 var(--space-2);
++  border-left: 1px solid var(--separator);
++}
++
++.document-panel-action {
++  min-height: 28px;
++  padding: 0 var(--space-2);
++  color: var(--fg-secondary);
++  background: transparent;
++  border: 0;
++  border-radius: var(--radius-xs);
++  font: inherit;
++  font-size: var(--text-xs);
++  white-space: nowrap;
++}
++
++.document-panel-action:hover:not(:disabled) {
++  color: var(--fg);
++  background: var(--bg-hover);
++}
++
++.document-panel-action:disabled {
++  opacity: 0.45;
++  cursor: not-allowed;
++}
++
+ .document-tab-wrap {
+   position: relative;
+   display: flex;
+@@ -957,8 +1069,7 @@ body {
+ }
+ 
+ .document-tab,
+-.document-tab-close,
+-.document-tab-action {
++.document-tab-close {
+   color: var(--fg-secondary);
+   background: transparent;
+   border: 0;
+@@ -1095,8 +1206,7 @@ body {
+ }
+ 
+ .document-tab:hover,
+-.document-tab-close:hover,
+-.document-tab-action:hover {
++.document-tab-close:hover {
+   color: var(--fg);
+   background: var(--bg-hover);
+ }
+@@ -1115,13 +1225,6 @@ body {
+   line-height: 1;
+ }
+ 
+-.document-tab-action {
+-  flex: none;
+-  margin-left: auto;
+-  padding: 0 var(--space-3);
+-  font-size: var(--text-xs);
+-}
+-
+ .documents-layout--split.documents-layout--vertical > .split-handle {
+   width: 100%;
+   height: var(--split-handle-w);
+diff --git a/src/App.test.tsx b/src/App.test.tsx
+index a0941a2..6bd20da 100644
+--- a/src/App.test.tsx
++++ b/src/App.test.tsx
+@@ -1,8 +1,9 @@
+ import { beforeEach, describe, expect, it, vi } from "vitest";
+-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
++import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+ 
+ import App from "./App";
+ import { DOCUMENT_LAYOUT_KEY } from "./workspace/documentTabs";
++import { SETTINGS_KEY } from "./settings/settings";
+ 
+ // 编辑器内核（CodeMirror 6）在 jsdom 里起不来；App 层测试关心的是主链路与状态语义，
+ // 用同接口的 textarea 替身。真编辑器由 SourceEditor.test.tsx 与端到端（真实浏览器）覆盖。
+@@ -18,7 +19,10 @@ vi.mock("./components/SourceEditor", () => import("./test/FakeSourceEditor"));
+  * 断言刻意避开具体文案，只依赖 testid 与状态语义，减少文案调整带来的噪音。
+  */
+ describe("App", () => {
+-  beforeEach(() => window.localStorage.removeItem(DOCUMENT_LAYOUT_KEY));
++  beforeEach(() => {
++    window.localStorage.removeItem(DOCUMENT_LAYOUT_KEY);
++    window.localStorage.removeItem(SETTINGS_KEY);
++  });
+ 
+   it("能挂载并渲染出主区域与关键控件", () => {
+     const { container } = render(<App />);
+@@ -31,6 +35,61 @@ describe("App", () => {
+     expect(screen.getByTestId("browser-badge")).toBeInTheDocument();
+   });
+ 
++  it("视图菜单公开各项状态，支持方向键、Escape 与外部点击关闭", async () => {
++    render(<App />);
++    fireEvent.click(screen.getByTestId("open-workspace"));
++    await waitFor(() => expect(screen.getByTestId("tree-item-README.md")).toBeInTheDocument());
++
++    const trigger = screen.getByRole("button", { name: "视图" });
++    expect(trigger).toHaveAttribute("aria-expanded", "false");
++    fireEvent.click(trigger);
++
++    const menu = screen.getByRole("menu", { name: "视图" });
++    const treeItem = within(menu).getByRole("menuitemcheckbox", { name: "文件树" });
++    const outlineItem = within(menu).getByRole("menuitemcheckbox", { name: "大纲" });
++    const focusItem = within(menu).getByRole("menuitemcheckbox", { name: "专注" });
++    expect(trigger).toHaveAttribute("aria-expanded", "true");
++    expect(treeItem).toHaveAttribute("aria-checked", "true");
++    expect(outlineItem).toHaveAttribute("aria-checked", "true");
++    expect(focusItem).toHaveAttribute("aria-checked", "false");
++
++    trigger.focus();
++    fireEvent.keyDown(trigger, { key: "ArrowUp" });
++    expect(focusItem).toHaveFocus();
++    fireEvent.keyDown(focusItem, { key: "ArrowDown" });
++    expect(treeItem).toHaveFocus();
++    fireEvent.keyDown(treeItem, { key: "End" });
++    expect(focusItem).toHaveFocus();
++    fireEvent.keyDown(focusItem, { key: "Home" });
++    expect(treeItem).toHaveFocus();
++
++    fireEvent.click(treeItem);
++    expect(treeItem).toHaveAttribute("aria-checked", "false");
++    expect(document.querySelector(".tree-pane")).toHaveAttribute("hidden");
++    fireEvent.click(outlineItem);
++    expect(outlineItem).toHaveAttribute("aria-checked", "false");
++    expect(document.querySelector(".app-body")).toHaveClass("app-body--focused");
++    expect(trigger).toBeInTheDocument();
++    fireEvent.click(treeItem);
++    expect(treeItem).toHaveAttribute("aria-checked", "true");
++    expect(document.querySelector(".tree-pane")).not.toHaveAttribute("hidden");
++    fireEvent.click(outlineItem);
++    expect(outlineItem).toHaveAttribute("aria-checked", "true");
++    fireEvent.keyDown(window, { key: "F8" });
++    expect(focusItem).toHaveAttribute("aria-checked", "true");
++
++    fireEvent.keyDown(document, { key: "Escape" });
++    expect(screen.queryByRole("menu", { name: "视图" })).toBeNull();
++    expect(trigger).toHaveAttribute("aria-expanded", "false");
++    expect(trigger).toHaveFocus();
++
++    fireEvent.click(trigger);
++    expect(screen.getByRole("menu", { name: "视图" })).toBeInTheDocument();
++    fireEvent.pointerDown(document.body);
++    expect(screen.queryByRole("menu", { name: "视图" })).toBeNull();
++    expect(trigger).toHaveAttribute("aria-expanded", "false");
++  });
++
+   it("打开工作区 → 展开目录 → 打开文件 → 编辑 → 保存 全流程可用", async () => {
+     const { container } = render(<App />);
+ 
+@@ -43,6 +102,7 @@ describe("App", () => {
+     // 默认只显示 Markdown
+     expect(screen.getByTestId("tree-item-README.md")).toBeInTheDocument();
+     expect(screen.queryByTestId("tree-item-notes.txt")).toBeNull();
++    expect(screen.getByRole("navigation", { name: "文件树" })).toContainElement(screen.getByTestId("only-markdown"));
+ 
+     // 关掉过滤后非 Markdown 文件出现
+     fireEvent.click(screen.getByTestId("only-markdown"));
+@@ -191,7 +251,11 @@ describe("App", () => {
+     fireEvent.click(screen.getByTestId("tree-item-README.md"));
+     await waitFor(() => expect(screen.getByTestId("document-tab")).toHaveTextContent("README.md"));
+ 
+-    fireEvent.click(screen.getByTestId("split-documents"));
++    const primaryPanel = screen.getByTestId("document-panel-primary");
++    const primaryTablist = within(primaryPanel).getByRole("tablist", { name: "主面板文档" });
++    expect(within(primaryPanel).getByTestId("split-documents")).toBeInTheDocument();
++    expect(within(primaryTablist).queryByTestId("split-documents")).toBeNull();
++    fireEvent.click(within(primaryPanel).getByTestId("split-documents"));
+     expect(screen.getByTestId("document-panel-secondary")).toBeInTheDocument();
+     fireEvent.click(screen.getByTestId("tree-item-docs"));
+     await waitFor(() => expect(screen.getByTestId("tree-item-docs/guide.md")).toBeInTheDocument());
+@@ -199,10 +263,65 @@ describe("App", () => {
+ 
+     await waitFor(() => expect(screen.getByTestId("document-panel-secondary")).toHaveTextContent("guide.md"));
+     expect(screen.getByTestId("document-panel-primary")).toHaveTextContent("README.md");
+-    fireEvent.click(screen.getByTestId("toggle-document-layout"));
++    const secondaryPanel = screen.getByTestId("document-panel-secondary");
++    const secondaryTablist = within(secondaryPanel).getByRole("tablist", { name: "第二面板文档" });
++    expect(within(secondaryPanel).getByTestId("toggle-document-layout")).toBeInTheDocument();
++    expect(within(secondaryTablist).queryByTestId("toggle-document-layout")).toBeNull();
++    expect(within(secondaryPanel).getByTestId("close-document-split")).toBeInTheDocument();
++    expect(within(secondaryTablist).queryByTestId("close-document-split")).toBeNull();
++    expect(screen.getAllByTestId("close-document-split")).toHaveLength(1);
++    fireEvent.click(within(secondaryPanel).getByTestId("toggle-document-layout"));
+     expect(window.localStorage.getItem(DOCUMENT_LAYOUT_KEY)).toContain('"direction":"vertical"');
+   });
+ 
++  it("关闭分屏时确认丢弃第二面板的脏文档", async () => {
++    render(<App />);
++
++    fireEvent.click(screen.getByTestId("open-workspace"));
++    await waitFor(() => expect(screen.getByTestId("tree-item-README.md")).toBeInTheDocument());
++    fireEvent.click(screen.getByTestId("tree-item-README.md"));
++    await waitFor(() => expect(screen.getByTestId("editor")).toBeInTheDocument());
++    fireEvent.click(screen.getByTestId("split-documents"));
++    fireEvent.click(screen.getByTestId("tree-item-docs"));
++    await waitFor(() => expect(screen.getByTestId("tree-item-docs/guide.md")).toBeInTheDocument());
++    fireEvent.click(screen.getByTestId("tree-item-docs/guide.md"));
++    await waitFor(() => expect(screen.getByTestId("document-panel-secondary")).toHaveTextContent("guide.md"));
++    const secondaryEditor = within(screen.getByTestId("document-panel-secondary")).getByTestId("editor");
++    fireEvent.change(secondaryEditor, { target: { value: "# 未保存的第二面板草稿\n" } });
++
++    fireEvent.click(within(screen.getByTestId("document-panel-secondary")).getByTestId("close-document-split"));
++    expect(screen.getByTestId("unsaved-documents-dialog")).toHaveTextContent("docs/guide.md");
++    fireEvent.click(screen.getByTestId("discard-unsaved-documents"));
++
++    await waitFor(() => expect(screen.queryByTestId("document-panel-secondary")).toBeNull());
++    expect(screen.queryByTestId("unsaved-documents-dialog")).toBeNull();
++    expect(screen.getByTestId("document-panel-primary")).toHaveTextContent("README.md");
++  });
++
++  it("取消关闭分屏时保留第二面板的脏文档", async () => {
++    render(<App />);
++
++    fireEvent.click(screen.getByTestId("open-workspace"));
++    await waitFor(() => expect(screen.getByTestId("tree-item-README.md")).toBeInTheDocument());
++    fireEvent.click(screen.getByTestId("tree-item-README.md"));
++    await waitFor(() => expect(screen.getByTestId("editor")).toBeInTheDocument());
++    fireEvent.click(screen.getByTestId("split-documents"));
++    fireEvent.click(screen.getByTestId("tree-item-docs"));
++    await waitFor(() => expect(screen.getByTestId("tree-item-docs/guide.md")).toBeInTheDocument());
++    fireEvent.click(screen.getByTestId("tree-item-docs/guide.md"));
++    await waitFor(() => expect(screen.getByTestId("document-panel-secondary")).toHaveTextContent("guide.md"));
++    const secondaryEditor = within(screen.getByTestId("document-panel-secondary")).getByTestId("editor");
++    fireEvent.change(secondaryEditor, { target: { value: "# 保留的第二面板草稿\n" } });
++
++    fireEvent.click(within(screen.getByTestId("document-panel-secondary")).getByTestId("close-document-split"));
++    expect(screen.getByTestId("unsaved-documents-dialog")).toHaveTextContent("docs/guide.md");
++    fireEvent.click(screen.getByTestId("cancel-unsaved-action"));
++
++    expect(screen.queryByTestId("unsaved-documents-dialog")).toBeNull();
++    expect(screen.getByTestId("document-panel-secondary")).toHaveTextContent("guide.md");
++    expect(within(screen.getByTestId("document-panel-secondary")).getByTestId("editor")).toHaveValue("# 保留的第二面板草稿\n");
++  });
++
+   it("关闭脏标签时列出文档并可取消", async () => {
+     render(<App />);
+ 
+diff --git a/src/App.tsx b/src/App.tsx
+index e9b3efe..32f7752 100644
+--- a/src/App.tsx
++++ b/src/App.tsx
+@@ -215,8 +215,11 @@ function App() {
+   documentLayoutRef.current = documentLayout;
+   const [caret, setCaret] = useState<CaretPosition>({ line: 1, column: 1 });
+   const [settingsOpen, setSettingsOpen] = useState(false);
++  const [viewMenuOpen, setViewMenuOpen] = useState(false);
+   const [quickOpen, setQuickOpen] = useState(false);
+   const [focusMode, setFocusMode] = useState(false);
++  const viewMenuRef = useRef<HTMLDivElement>(null);
++  const viewMenuTriggerRef = useRef<HTMLButtonElement>(null);
+   const [activeHeading, setActiveHeading] = useState("");
+   const [workspaceRestoreReady, setWorkspaceRestoreReady] = useState(environment.kind === "browser");
+   /** 文件树的编辑状态（R-06）：新建/重命名的输入框由 App 统一持有 */
+@@ -231,6 +234,51 @@ function App() {
+   const settingsRef = useRef(settings);
+   const startupQueueRef = useRef(Promise.resolve());
+ 
++  useEffect(() => {
++    if (!viewMenuOpen) return;
++
++    const items = (): HTMLButtonElement[] => Array.from(
++      viewMenuRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitemcheckbox"]') ?? [],
++    );
++    items()[0]?.focus();
++
++    const onPointerDown = (event: PointerEvent): void => {
++      if (event.target instanceof Node && viewMenuRef.current?.contains(event.target)) return;
++      setViewMenuOpen(false);
++    };
++    const onKeyDown = (event: KeyboardEvent): void => {
++      if (event.key === "Escape") {
++        event.preventDefault();
++        setViewMenuOpen(false);
++        viewMenuTriggerRef.current?.focus();
++        return;
++      }
++
++      if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
++      const menuItems = items();
++      if (menuItems.length === 0) return;
++      const target = event.target;
++      const currentIndex = menuItems.findIndex((item) => item === target);
++      if (currentIndex < 0 && target !== viewMenuTriggerRef.current) return;
++      event.preventDefault();
++      if (event.key === "Home") menuItems[0].focus();
++      else if (event.key === "End") menuItems[menuItems.length - 1].focus();
++      else if (currentIndex < 0) menuItems[event.key === "ArrowUp" ? menuItems.length - 1 : 0].focus();
++      else {
++        const step = event.key === "ArrowDown" ? 1 : -1;
++        const nextIndex = (currentIndex + step + menuItems.length) % menuItems.length;
++        menuItems[nextIndex].focus();
++      }
++    };
++
++    document.addEventListener("pointerdown", onPointerDown);
++    document.addEventListener("keydown", onKeyDown);
++    return () => {
++      document.removeEventListener("pointerdown", onPointerDown);
++      document.removeEventListener("keydown", onKeyDown);
++    };
++  }, [viewMenuOpen]);
++
+   const commitDocumentLayout = useCallback((change: (current: DocumentLayout) => DocumentLayout): void => {
+     const next = change(documentLayoutRef.current);
+     const openIds = new Set([...next.primary.tabs, ...next.secondary.tabs].map((reference) => reference.id));
+@@ -1200,6 +1248,7 @@ function App() {
+           if (documentLayoutRef.current.focusedPane !== paneId) focusDocumentPane(paneId);
+         }}
+       >
++        <div className="document-panel-header">
+         <div
+           className="document-tabs"
+           role="tablist"
+@@ -1252,9 +1301,29 @@ function App() {
+               </div>
+             );
+           })}
+-          {paneId === "secondary" && documentLayout.split ? (
+-            <button type="button" className="document-tab-action" aria-label="关闭第二面板" onClick={() => void closeSplitPane()}>关闭面板</button>
+-          ) : null}
++        </div>
++        {paneId === "primary" ? (
++          <div className="document-panel-actions" role="group" aria-label="主文档面板操作">
++            <button
++              type="button"
++              className="document-panel-action"
++              onClick={() => commitDocumentLayout((current) => splitDocumentLayout(current))}
++              disabled={documentLayout.split || documentLayout.primary.tabs.length === 0}
++              data-testid="split-documents"
++              title="在旁边创建一个空文档面板"
++            >创建分屏</button>
++          </div>
++        ) : null}
++        {paneId === "secondary" && documentLayout.split ? (
++          <div className="document-panel-actions" role="group" aria-label="第二文档面板操作">
++            <button type="button" className="document-panel-action" onClick={toggleOuterDirection} data-testid="toggle-document-layout">
++              {documentLayout.direction === "horizontal" ? "上下排列" : "左右排列"}
++            </button>
++            <button type="button" className="document-panel-action" aria-label="关闭第二面板" title="关闭分屏" onClick={() => void closeSplitPane()} data-testid="close-document-split">
++              关闭面板
++            </button>
++          </div>
++        ) : null}
+         </div>
+         <EditorPane
+           key={activeReference?.id ?? paneId}
+@@ -1338,29 +1407,29 @@ function App() {
+ 
+         <span className="app-spacer" />
+         <button className="btn btn-ghost" onClick={() => setQuickOpen(true)} title="Ctrl+P">快速打开</button>
+-        <button
+-          type="button"
+-          className="btn btn-ghost"
+-          onClick={() => commitDocumentLayout((current) => splitDocumentLayout(current))}
+-          disabled={documentLayout.split || documentLayout.primary.tabs.length === 0}
+-          data-testid="split-documents"
+-          title="在旁边创建一个空文档面板"
+-        >
+-          创建分屏
+-        </button>
+-        {documentLayout.split ? (
+-          <>
+-            <button type="button" className="btn btn-ghost" onClick={toggleOuterDirection} data-testid="toggle-document-layout">
+-              {documentLayout.direction === "horizontal" ? "上下排列" : "左右排列"}
++        <div className="view-menu-anchor" ref={viewMenuRef}>
++          <button
++            ref={viewMenuTriggerRef}
++            type="button"
++            className="btn btn-ghost"
++            onClick={() => setViewMenuOpen((open) => !open)}
++            aria-expanded={viewMenuOpen}
++            aria-haspopup="menu"
++            aria-controls="app-view-menu"
++            data-testid="view-menu-trigger"
++          >视图</button>
++          <div id="app-view-menu" className="view-menu" role="menu" aria-label="视图" hidden={!viewMenuOpen}>
++            <button type="button" role="menuitemcheckbox" aria-checked={settings.showTree} className="view-menu-item" onClick={() => updateSettings({ showTree: !settings.showTree })}>
++              文件树
+             </button>
+-            <button type="button" className="btn btn-ghost" onClick={() => void closeSplitPane()} data-testid="close-document-split">
+-              关闭分屏
++            <button type="button" role="menuitemcheckbox" aria-checked={settings.showOutline} className="view-menu-item" onClick={() => updateSettings({ showOutline: !settings.showOutline })}>
++              大纲
+             </button>
+-          </>
+-        ) : null}
+-        <button className="btn btn-ghost" aria-pressed={settings.showTree} onClick={() => updateSettings({ showTree: !settings.showTree })}>文件树</button>
+-        <button className="btn btn-ghost" aria-pressed={settings.showOutline} onClick={() => updateSettings({ showOutline: !settings.showOutline })}>大纲</button>
+-        <button className="btn btn-ghost" aria-pressed={focusMode} onClick={() => setFocusMode(value => !value)} title="F8">{focusMode ? "退出专注" : "专注"}</button>
++            <button type="button" role="menuitemcheckbox" aria-checked={focusMode} className="view-menu-item" onClick={() => setFocusMode((value) => !value)} title="F8">
++              {focusMode ? "退出专注" : "专注"}
++            </button>
++          </div>
++        </div>
+ 
+         <div className="settings-anchor">
+           <button
+@@ -1391,20 +1460,6 @@ function App() {
+         >
+           {workspace.workspaces.length === 0 ? "打开工作区" : "添加文件夹"}
+         </button>
+-
+-        {workspace.workspaces.length > 0 ? (
+-          <>
+-            <label className="switch">
+-              <input
+-                type="checkbox"
+-                checked={workspace.onlyMarkdown}
+-                onChange={(event) => workspace.setOnlyMarkdown(event.target.checked)}
+-                data-testid="only-markdown"
+-              />
+-              只看 .md
+-            </label>
+-          </>
+-        ) : null}
+       </header>
+ 
+       {workspace.error ? (
+@@ -1429,9 +1484,20 @@ function App() {
+           {workspace.workspaces.length > 0 ? (
+             <>
+               <nav className="tree-pane" aria-label="文件树" hidden={!settings.showTree}>
+-                <label>排序 <select aria-label="文件排序" value={settings.treeSort} onChange={e => updateSettings({ treeSort: e.target.value as "name" | "modified" })}>
+-                  <option value="name">名称</option><option value="modified">修改时间</option>
+-                </select></label>
++                <div className="tree-toolbar">
++                  <label>排序 <select aria-label="文件排序" value={settings.treeSort} onChange={e => updateSettings({ treeSort: e.target.value as "name" | "modified" })}>
++                    <option value="name">名称</option><option value="modified">修改时间</option>
++                  </select></label>
++                  <label className="switch tree-filter">
++                    <input
++                      type="checkbox"
++                      checked={workspace.onlyMarkdown}
++                      onChange={(event) => workspace.setOnlyMarkdown(event.target.checked)}
++                      data-testid="only-markdown"
++                    />
++                    只看 .md
++                  </label>
++                </div>
+                 {workspace.workspaces.map((info) => {
+                   const collapsed = workspace.isWorkspaceCollapsed(info.root);
+                   const fileInGroup = focusedFile?.workspaceRoot === info.root;
+diff --git a/e2e/ui-layout.spec.ts b/e2e/ui-layout.spec.ts
+new file mode 100644
+index 0000000..1ef0b8e
+--- /dev/null
++++ b/e2e/ui-layout.spec.ts
+@@ -0,0 +1,159 @@
++import { mkdir } from "node:fs/promises";
++import { resolve } from "node:path";
++import { expect, test } from "@playwright/test";
++
++const screenshots = resolve(process.cwd(), ".agent-runs/2026-09-28-ui-polish/evidence/UI-03/screenshots");
++
++async function openSampleDocument(page: import("@playwright/test").Page): Promise<void> {
++  await page.goto("/");
++  await page.getByTestId("open-workspace").click();
++  await page.getByTestId("tree-item-README.md").click();
++  await expect(page.getByTestId("editor")).toBeVisible();
++}
++
++async function layoutMetrics(page: import("@playwright/test").Page) {
++  return page.locator(".app-header").evaluate((header) => {
++    const bounds = header.getBoundingClientRect();
++    const rowCenters = Array.from(header.children)
++      .map((child) => child.getBoundingClientRect())
++      .filter((rect) => rect.width > 0 && rect.height > 0)
++      .map((rect) => Math.round(rect.top + rect.height / 2));
++    return {
++      width: bounds.width,
++      height: bounds.height,
++      clientWidth: header.clientWidth,
++      scrollWidth: header.scrollWidth,
++      rowCenters: [...new Set(rowCenters)],
++      viewportWidth: window.innerWidth,
++      documentScrollWidth: document.documentElement.scrollWidth,
++    };
++  });
++}
++
++test.describe("UI-03 responsive navigation and document actions", () => {
++  test("1024px workspace keeps the app header to one row and at most 56px", async ({ page }) => {
++    await page.setViewportSize({ width: 1024, height: 900 });
++    await openSampleDocument(page);
++
++    const metrics = await layoutMetrics(page);
++    expect(metrics.height, `header metrics: ${JSON.stringify(metrics)}`).toBeLessThanOrEqual(56);
++    expect(metrics.rowCenters, `header metrics: ${JSON.stringify(metrics)}`).toHaveLength(1);
++    expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.clientWidth);
++    expect(metrics.documentScrollWidth).toBeLessThanOrEqual(metrics.viewportWidth);
++
++    await mkdir(screenshots, { recursive: true });
++    await page.screenshot({
++      path: resolve(screenshots, "ui-03-1024px-v001.png"),
++      fullPage: false,
++      animations: "disabled",
++    });
++  });
++
++  test("800px workspace keeps app actions reachable without horizontal overflow", async ({ page }) => {
++    await page.setViewportSize({ width: 800, height: 900 });
++    await openSampleDocument(page);
++
++    const actionLocators = [
++      page.getByRole("button", { name: "快速打开" }),
++      page.getByTestId("view-menu-trigger"),
++      page.getByTestId("open-settings"),
++      page.getByTestId("open-workspace"),
++    ];
++    const actionBounds = [];
++    for (const action of actionLocators) {
++      await expect(action).toBeVisible();
++      await expect(action).toBeEnabled();
++      const box = await action.boundingBox();
++      expect(box, "visible app action should have a rendered box").not.toBeNull();
++      actionBounds.push(box!);
++    }
++
++    const metrics = await layoutMetrics(page);
++    expect(metrics.height, `header metrics: ${JSON.stringify(metrics)}`).toBeLessThanOrEqual(56);
++    expect(metrics.rowCenters, `header metrics: ${JSON.stringify(metrics)}`).toHaveLength(1);
++    expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.clientWidth);
++    expect(metrics.documentScrollWidth).toBeLessThanOrEqual(metrics.viewportWidth);
++    for (const box of actionBounds) {
++      expect(box.x).toBeGreaterThanOrEqual(0);
++      expect(box.x + box.width).toBeLessThanOrEqual(800);
++    }
++
++    await mkdir(screenshots, { recursive: true });
++    await page.screenshot({
++      path: resolve(screenshots, "ui-03-800px-v001.png"),
++      fullPage: false,
++      animations: "disabled",
++    });
++  });
++
++  test("view menu reports state and closes with Escape or an outside click", async ({ page }) => {
++    await openSampleDocument(page);
++    const trigger = page.getByTestId("view-menu-trigger");
++    const menu = page.getByRole("menu", { name: "视图" });
++    const treeToggle = menu.getByRole("menuitemcheckbox", { name: "文件树" });
++    const outlineToggle = menu.getByRole("menuitemcheckbox", { name: "大纲" });
++    const focusToggle = menu.getByRole("menuitemcheckbox", { name: "专注" });
++
++    await trigger.click();
++    await expect(trigger).toHaveAttribute("aria-expanded", "true");
++    await expect(treeToggle).toHaveAttribute("aria-checked", "true");
++    await expect(outlineToggle).toHaveAttribute("aria-checked", "true");
++    await expect(focusToggle).toHaveAttribute("aria-checked", "false");
++
++    await treeToggle.click();
++    await expect(treeToggle).toHaveAttribute("aria-checked", "false");
++    await expect(page.getByRole("navigation", { name: "文件树" })).toBeHidden();
++    await page.keyboard.press("Escape");
++    await expect(trigger).toHaveAttribute("aria-expanded", "false");
++    await expect(trigger).toBeFocused();
++
++    await trigger.click();
++    await expect(outlineToggle).toBeVisible();
++    await outlineToggle.click();
++    await expect(outlineToggle).toHaveAttribute("aria-checked", "false");
++    await page.keyboard.press("Escape");
++    await expect(trigger).toHaveAttribute("aria-expanded", "false");
++
++    await trigger.click();
++    await focusToggle.click();
++    await expect(focusToggle).toHaveAttribute("aria-checked", "true");
++    await expect(page.locator(".app-body")).toHaveClass(/app-body--focused/);
++    await page.locator(".app-title").click();
++    await expect(trigger).toHaveAttribute("aria-expanded", "false");
++  });
++
++  test("tree filter and panel actions keep their effects outside the draggable tabs", async ({ page }) => {
++    await openSampleDocument(page);
++    const filter = page.getByTestId("only-markdown");
++    await expect(filter).toBeVisible();
++    await expect(filter.locator("xpath=ancestor::*[contains(concat(' ',normalize-space(@class),' '),' tree-toolbar ')]")).toBeVisible();
++    await expect(page.getByTestId("tree-item-notes.txt")).toHaveCount(0);
++    await filter.click();
++    await expect(page.getByTestId("tree-item-notes.txt")).toHaveCount(1);
++    await filter.click();
++    await expect(page.getByTestId("tree-item-notes.txt")).toHaveCount(0);
++
++    const primary = page.getByTestId("document-panel-primary");
++    const tablist = primary.getByRole("tablist");
++    const createSplit = primary.getByTestId("split-documents");
++    await expect(createSplit).toBeVisible();
++    expect(await createSplit.evaluate((element) => element.closest('[role="tablist"]'))).toBeNull();
++    await createSplit.click();
++
++    const secondary = page.getByTestId("document-panel-secondary");
++    await expect(secondary).toBeVisible();
++    const layoutToggle = secondary.getByTestId("toggle-document-layout");
++    const closeSplit = secondary.getByTestId("close-document-split");
++    expect(await layoutToggle.evaluate((element) => element.closest('[role="tablist"]'))).toBeNull();
++    expect(await closeSplit.evaluate((element) => element.closest('[role="tablist"]'))).toBeNull();
++    await layoutToggle.click();
++    await expect(page.getByTestId("documents-layout")).toHaveClass(/documents-layout--vertical/);
++    await layoutToggle.click();
++    await expect(page.getByTestId("documents-layout")).toHaveClass(/documents-layout--horizontal/);
++    await closeSplit.click();
++    await expect(secondary).toHaveCount(0);
++
++    // Context actions live alongside the tab strip while the existing drag handle remains on the tab itself.
++    await expect(tablist.getByRole("tab", { name: /README\.md/ })).not.toHaveAttribute("draggable", "true");
++  });
++});

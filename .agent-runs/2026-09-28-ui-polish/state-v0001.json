@@ -1,0 +1,47 @@
+{
+  "schema_version": 1,
+  "run_id": "2026-09-28-ui-polish",
+  "revision": 1,
+  "updated_at": "2026-09-28T15:13:34Z",
+  "run_status": "PLANNING",
+  "workspace": {
+    "path": ".agent-runs/2026-09-28-ui-polish",
+    "policy": "agent-runs",
+    "repository_base": "cfed534"
+  },
+  "goal": {
+    "summary": "Research excellent editor/document-tool UI patterns and implement a focused UI improvement for mdreader.",
+    "input_ref": "inputs/goal-v001.md",
+    "requirements": [
+      {"id":"R1","text":"Inspect relevant public GitHub projects and record transferable UI ideas with exact source revisions/files and limitations."},
+      {"id":"R2","text":"Use the research and current product to implement a focused, valuable UI improvement."},
+      {"id":"R3","text":"Add or update tests, run required verification, rebuild root-level mdreader.exe, and commit the completed changes."}
+    ]
+  },
+  "authorization": {
+    "allowed_actions":["read public GitHub source/documentation","edit current repository UI and related tests within approved plan","run typecheck/unit/e2e/Rust tests and build","update root mdreader.exe","create local Git commit"],
+    "verification_requested": true,
+    "external_actions_authorized":["read-only public GitHub browsing"]
+  },
+  "model_policy": {
+    "default":{"model":"gpt-6-luna","reasoning_effort":"max"},
+    "planner_upgrade":{"model":"gpt-6-sol","reasoning_effort":"medium","earliest_cycle":4},
+    "upgrade_decisions":[],
+    "explicit_overrides":[],
+    "dispatches":[],
+    "compliance_status":"UNVERIFIED",
+    "runtime_observability":"UNKNOWN"
+  },
+  "feedback_cycles":{"used":0,"base_limit":8,"limit":8,"authorized_extensions":[]},
+  "user_input":{"status":"NONE","question_round":0,"frontier":[],"question_ref":null,"answer_ref":null,"confirmation_ref":null},
+  "plan":{"status":"DRAFT","revision":1,"artifact_ref":"plans/plan-v001.md","prior_art_research":{"status":"NOT_ASSESSED","report_ref":null,"source_refs":[]},"requirement_map":[],"review_records":[]},
+  "steps":[],
+  "final_reviews":{
+    "acceptance":{"status":"PENDING","record_ref":null,"input_revisions":[]},
+    "consolidation":{"status":"PENDING","record_ref":null,"input_revisions":[]},
+    "closure":{"status":"PENDING","record_ref":null,"input_revisions":[]}
+  },
+  "consolidation":{"status":"NOT_STARTED","artifact_refs":[],"canonical_log_ref":null,"cleanup_manifest_ref":null,"cleanup_receipt_ref":null,"removed_log_refs":[],"compacted_event_range":null},
+  "escalation":null,
+  "latest_event_sequence":1
+}

@@ -1,0 +1,16 @@
+
+> mdreader@0.1.0 test:e2e
+> playwright test e2e/math.spec.ts -g KaTeX 的样式与字体确实生效（不是散架的 HTML）
+
+[WebServer] (node:49652) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+
+Running 1 test using 1 worker
+
+(node:46836) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ok 1 [edge] › e2e\math.spec.ts:95:1 › KaTeX 的样式与字体确实生效（不是散架的 HTML） (2.9s)
+
+  1 passed (7.0s)
+
+[exit_code=0]

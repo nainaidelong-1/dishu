@@ -1,0 +1,8 @@
+
+> mdreader@0.1.0 test:e2e
+> playwright test e2e/p0-completion.spec.ts -g outline follows scrolling and panels can be collapsed independently
+
+Error: spawn EPERM
+
+
+[exit_code=1]

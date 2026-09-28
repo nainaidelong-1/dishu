@@ -1,0 +1,116 @@
+
+> mdreader@0.1.0 test:e2e
+> playwright test
+
+[WebServer] (node:36312) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+
+Running 82 tests using 10 workers
+
+(node:33976) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:61712) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:16672) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:55800) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:35660) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:50200) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:66420) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:49328) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:51324) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:59760) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ok  4 [edge] › e2e\document-tabs.spec.ts:163:1 › closing a dirty tab lists affected files and cancel keeps the draft (14.7s)
+  ok  2 [edge] › e2e\document-tabs.spec.ts:70:1 › the dragged tab follows the pointer and previews its new order before release (16.7s)
+  ok  7 [edge] › e2e\file-ops.spec.ts:25:1 › 新建文件：出现在文件树里并被自动打开（R-06） (15.7s)
+  ok  3 [edge] › e2e\document-tabs.spec.ts:114:1 › dragging a tab to a panel edge creates a split and opens it there (16.4s)
+  ok  5 [edge] › e2e\file-ops.spec.ts:36:1 › 新建文件夹：出现在文件树里（R-06） (15.4s)
+  ok  1 [edge] › e2e\document-tabs.spec.ts:44:1 › dragging tabs reorders them and preserves the order after restart (18.3s)
+  ok  6 [edge] › e2e\document-tabs.spec.ts:24:1 › switching tabs retains each unsaved buffer and duplicate opens reuse the tab (18.5s)
+  ok  9 [edge] › e2e\document-tabs.spec.ts:148:1 › clicking a document pane makes it the target for the next file-tree open (18.4s)
+  ok 10 [edge] › e2e\document-tabs.spec.ts:128:1 › the empty split panel receives the next file and restores its layout after restart (21.2s)
+  ok  8 [edge] › e2e\document-tabs.spec.ts:99:1 › dragging a tab to another panel moves the document without duplicating it (21.1s)
+  ok 12 [edge] › e2e\file-ops.spec.ts:60:1 › 名字非法时被本地拦下并说明原因（R-06） (9.9s)
+  ok 14 [edge] › e2e\file-ops.spec.ts:87:1 › 删除：确认框点「移到回收站」后才真的删（R-06） (10.3s)
+  ok 15 [edge] › e2e\file-ops.spec.ts:105:1 › 删除时点取消：文件保持不动（R-06） (9.5s)
+  ok 11 [edge] › e2e\file-ops.spec.ts:45:1 › 新建位置跟随当前文件所在目录（R-06） (12.1s)
+  ok 13 [edge] › e2e\file-ops.spec.ts:72:1 › 重命名：文件树上跟着变，打开的文件路径也变（R-06） (12.2s)
+  ok 17 [edge] › e2e\file-ops.spec.ts:128:1 › Esc 取消新建：不留下输入框、也不建文件（R-06） (9.6s)
+  ok 16 [edge] › e2e\file-ops.spec.ts:116:1 › 确认框没点之前，什么都不会发生（防静默放行） (11.4s)
+  ok 19 [edge] › e2e\images.spec.ts:32:1 › 找不到的图片显示占位并说明是哪张（R-18） (9.0s)
+  ok 18 [edge] › e2e\images.spec.ts:19:1 › 工作区内图片真的渲染出来（不是破图）（R-18） (10.7s)
+  ok 20 [edge] › e2e\images.spec.ts:39:1 › 点击图片放大，Esc 或点击任意处关闭（R-18） (12.0s)
+  ok 21 [edge] › e2e\images.spec.ts:64:1 › 子目录文档用 ../ 也能取到图片（基准是当前文件所在目录）（R-18） (11.3s)
+  ok 22 [edge] › e2e\insert-commands.spec.ts:25:1 › 工具栏插入公式块 → 源码出现 $$ 且预览渲染出公式（R-37+R-38） (12.4s)
+  ok 23 [edge] › e2e\insert-commands.spec.ts:36:1 › 工具栏插入表格 → 预览出现表头（R-38） (12.5s)
+  ok 24 [edge] › e2e\insert-commands.spec.ts:46:1 › 格式菜单改标题级别，并把当前行状态显示在按钮上（R-38） (11.8s)
+  ok 25 [edge] › e2e\insert-commands.spec.ts:58:1 › 快捷键 Ctrl+1 设标题、Ctrl+0 还原（R-25） (12.3s)
+  ok 29 [edge] › e2e\main-chain.spec.ts:25:1 › 打开工作区后能看到文件树，且默认只显示 Markdown (9.9s)
+  ok 26 [edge] › e2e\insert-commands.spec.ts:69:1 › 快捷键 Ctrl+Alt+M 插入公式块（R-25） (11.9s)
+  ok 27 [edge] › e2e\insert-commands.spec.ts:78:1 › 工具栏加粗 / 斜体 / 链接都能落到源码上（R-38） (13.6s)
+  ok 30 [edge] › e2e\main-chain.spec.ts:40:1 › CodeMirror 编辑器就位：行号槽、可编辑内容区、Markdown 语法着色 (10.2s)
+  ok 28 [edge] › e2e\insert-commands.spec.ts:96:1 › 代码块内改标题会被拒绝并提示（R-38 的边界） (15.3s)
+  ok 31 [edge] › e2e\main-chain.spec.ts:62:1 › 展开嵌套目录并打开其中的文件 (11.0s)
+  ok 34 [edge] › e2e\main-chain.spec.ts:120:1 › 状态栏显示光标位置与字数 (11.3s)
+  ok 36 [edge] › e2e\markdown-preview.spec.ts:26:1 › 打开 md 文件后渲染出标题、强调等元素，原文记号不露出 (10.4s)
+  ok 33 [edge] › e2e\main-chain.spec.ts:108:1 › Ctrl+S 触发保存 (12.0s)
+  ok 35 [edge] › e2e\main-chain.spec.ts:134:1 › Ctrl+F 打开文档内查找面板（R-24 的功能基座） (11.0s)
+  ok 37 [edge] › e2e\markdown-preview.spec.ts:37:1 › 源码与预览并排，且源码保留 Markdown 原文 (11.0s)
+  ok 38 [edge] › e2e\markdown-preview.spec.ts:51:1 › 视图切换：预览隐藏源码，源码隐藏预览 (11.4s)
+  ok 32 [edge] › e2e\main-chain.spec.ts:76:1 › 编辑后保存，再次打开能看到改动确实写回 (17.9s)
+  ok 39 [edge] › e2e\markdown-preview.spec.ts:61:1 › 编辑后预览跟着更新（防抖之后） (13.9s)
+  ok 40 [edge] › e2e\markdown-preview.spec.ts:73:1 › 代码块有语言类名，且语言标记本身不显示在正文里 (16.6s)
+  ok 44 [edge] › e2e\markdown-preview.spec.ts:143:1 › 阅读宽度自适应：正文随窗口变宽，但有软上限（R-27） (12.7s)
+  ok 46 [edge] › e2e\markdown-preview.spec.ts:182:1 › 源码光标选区精确高亮到预览中的半句话（R-40） (13.4s)
+  ok 41 [edge] › e2e\markdown-preview.spec.ts:84:1 › 表格横向可滚动，且表头吸顶（R-17） (18.1s)
+  ok 45 [edge] › e2e\markdown-preview.spec.ts:160:1 › 切到固定模式后，正文宽度不随窗口变化（R-27） (15.1s)
+  ok 47 [edge] › e2e\markdown-preview.spec.ts:199:1 › 预览选中的半句话把源码光标移到精确位置（R-40） (11.7s)
+  ok 43 [edge] › e2e\markdown-preview.spec.ts:112:1 › 设计系统：关键结构具备预期样式，而不是一页裸 HTML (17.2s)
+  ok 42 [edge] › e2e\markdown-preview.spec.ts:99:1 › 远程图片不发起请求，替换为占位（隐私要求） (18.2s)
+  ok 48 [edge] › e2e\markdown-preview.spec.ts:219:1 › 预览内双击标题展开 Markdown 源码并更新渲染结果 (14.3s)
+  ok 51 [edge] › e2e\markdown-preview.spec.ts:294:1 › 关闭并重新打开文档后撤销历史清空 (14.0s)
+  ok 54 [edge] › e2e\math.spec.ts:41:1 › 识别 TeX 定界符与保守推断的变量/多行公式，源码仍保持原样 (11.7s)
+  ok 50 [edge] › e2e\markdown-preview.spec.ts:268:1 › 预览编辑的撤销和重做跨视图及文档标签保留 (16.8s)
+  ok 56 [edge] › e2e\math.spec.ts:88:1 › 错误公式降级成红色片段，不打掉整篇预览（R-37） (12.9s)
+  ok 58 [edge] › e2e\p0-completion.spec.ts:34:1 › search match count and code copy control (10.4s)
+  ok 55 [edge] › e2e\math.spec.ts:74:1 › KaTeX 的样式与字体确实生效（不是散架的 HTML） (14.8s)
+  ok 52 [edge] › e2e\markdown-preview.spec.ts:312:1 › 暗色主题下正文颜色与背景仍可读（跟随系统） (17.6s)
+  ok 53 [edge] › e2e\math.spec.ts:21:1 › 行内与块级公式都渲染成 KaTeX 排版产物（R-37） (20.6s)
+  ok 57 [edge] › e2e\p0-completion.spec.ts:9:1 › quick open, layout, settings and focus mode (17.9s)
+  ok 49 [edge] › e2e\markdown-preview.spec.ts:235:1 › 预览内双击列表、引用、表格单元格和代码块时展开对应源码 (28.8s)
+  ok 61 [edge] › e2e\p0-completion.spec.ts:83:1 › format shortcuts and view shortcut work (12.6s)
+  ok 64 [edge] › e2e\panel-resize.spec.ts:28:1 › 未打开工作区时文档区仍占据主区域（R-39） (10.1s)
+P0 5000-line preview: 3831 ms
+  ok 60 [edge] › e2e\p0-completion.spec.ts:63:1 › outline follows scrolling and panels can be collapsed independently (15.2s)
+  ok 62 [edge] › e2e\p0-completion.spec.ts:98:1 › rename requires confirmation and can be cancelled (13.8s)
+  ok 59 [edge] › e2e\p0-completion.spec.ts:45:1 › long document renders in a worker and keeps typing responsive (17.9s)
+  ok 65 [edge] › e2e\panel-resize.spec.ts:49:1 › 拖拽侧栏手柄改变工作区面板宽度（R-39） (16.6s)
+  ok 63 [edge] › e2e\p0-completion.spec.ts:109:1 › cross-file anchors and modified-time sorting (19.8s)
+  ok 66 [edge] › e2e\panel-resize.spec.ts:64:1 › 双击侧栏手柄复位默认宽度（R-39） (17.2s)
+  ok 68 [edge] › e2e\panel-resize.spec.ts:90:1 › 拖拽大纲手柄改变大纲面板高度（R-39） (16.2s)
+  ok 73 [edge] › e2e\smoke.spec.ts:13:1 › 应用外壳能加载、根组件挂载，且无控制台报错 (8.5s)
+  ok 69 [edge] › e2e\panel-resize.spec.ts:116:1 › 侧栏手柄可以用方向键微调（R-39） (12.9s)
+  ok 72 [edge] › e2e\panel-resize.spec.ts:138:1 › 侧栏手柄在可访问性上是分隔条（R-39） (11.9s)
+  ok 71 [edge] › e2e\panel-resize.spec.ts:129:1 › 侧栏有最小宽度，拖过头也会被夹住（R-39） (16.5s)
+  ok 67 [edge] › e2e\panel-resize.spec.ts:77:1 › 侧栏宽度在刷新后保持（R-39） (24.3s)
+  ok 70 [edge] › e2e\panel-resize.spec.ts:103:1 › 大纲高度在刷新后保持（R-39） (23.1s)
+  ok 74 [edge] › e2e\split-pane.spec.ts:38:1 › 拖拽分隔条改变两侧宽度（R-36） (16.9s)
+  ok 76 [edge] › e2e\split-pane.spec.ts:61:1 › 键盘方向键可调比例（R-36） (13.5s)
+  ok 79 [edge] › e2e\ui-layout.spec.ts:34:3 › UI-03 responsive navigation and document actions › 1024px workspace keeps the app header to one row and at most 56px (13.2s)
+  ok 75 [edge] › e2e\split-pane.spec.ts:50:1 › 双击分隔条复位均分（R-36） (17.0s)
+  ok 78 [edge] › e2e\split-pane.spec.ts:87:1 › 源码/预览单栏模式下没有分隔条（R-36） (14.3s)
+  ok 80 [edge] › e2e\ui-layout.spec.ts:52:3 › UI-03 responsive navigation and document actions › 800px workspace keeps app actions reachable without horizontal overflow (13.7s)
+  ok 77 [edge] › e2e\split-pane.spec.ts:76:1 › 拖动比例在刷新后仍然保持（R-36） (18.3s)
+  ok 81 [edge] › e2e\ui-layout.spec.ts:89:3 › UI-03 responsive navigation and document actions › view menu reports state and closes with Escape or an outside click (12.6s)
+  ok 82 [edge] › e2e\ui-layout.spec.ts:125:3 › UI-03 responsive navigation and document actions › tree filter and panel actions keep their effects outside the draggable tabs (11.5s)
+
+  82 passed (2.3m)
+
+[exit_code=0]

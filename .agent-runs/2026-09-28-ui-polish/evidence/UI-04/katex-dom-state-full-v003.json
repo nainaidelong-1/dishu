@@ -1,0 +1,92 @@
+{
+  "suiteStats": {
+    "startTime": "2026-09-28T17:03:43.727Z",
+    "duration": 126058.03300000001,
+    "expected": 82,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0
+  },
+  "test": "KaTeX 的样式与字体确实生效（不是散架的 HTML）",
+  "status": "passed",
+  "network": [
+    {
+      "type": "request",
+      "url": "http://localhost:1420/node_modules/katex/dist/katex.min.css",
+      "resourceType": "script"
+    },
+    {
+      "type": "response",
+      "url": "http://localhost:1420/node_modules/katex/dist/katex.min.css",
+      "status": 200
+    },
+    {
+      "type": "request",
+      "url": "http://localhost:1420/src/App.css",
+      "resourceType": "script"
+    },
+    {
+      "type": "response",
+      "url": "http://localhost:1420/src/App.css",
+      "status": 200
+    },
+    {
+      "type": "request",
+      "url": "http://localhost:1420/node_modules/.vite/deps/rehype-katex.js?v=ccd7288f",
+      "resourceType": "script"
+    },
+    {
+      "type": "response",
+      "url": "http://localhost:1420/node_modules/.vite/deps/rehype-katex.js?v=ccd7288f",
+      "status": 200
+    },
+    {
+      "type": "request",
+      "url": "http://localhost:1420/node_modules/katex/dist/fonts/KaTeX_Math-Italic.woff2",
+      "resourceType": "font"
+    },
+    {
+      "type": "request",
+      "url": "http://localhost:1420/node_modules/katex/dist/fonts/KaTeX_Main-Regular.woff2",
+      "resourceType": "font"
+    },
+    {
+      "type": "response",
+      "url": "http://localhost:1420/node_modules/katex/dist/fonts/KaTeX_Math-Italic.woff2",
+      "status": 200
+    },
+    {
+      "type": "response",
+      "url": "http://localhost:1420/node_modules/katex/dist/fonts/KaTeX_Main-Regular.woff2",
+      "status": 200
+    }
+  ],
+  "connection": {
+    "isConnected": true,
+    "documentContains": true,
+    "rootNodeName": "HTMLDocument",
+    "parentTag": "P",
+    "parentClassName": "md-source-active-block",
+    "documentKatexCount": 1,
+    "previewKatexCount": 1,
+    "activeTokenCount": 0,
+    "targetNodeCount": 1
+  },
+  "computed": {
+    "font": "16.8px / 20.16px KaTeX_Main, \"Times New Roman\", serif",
+    "fontFamily": "KaTeX_Main, \"Times New Roman\", serif",
+    "display": "inline",
+    "visibility": "visible"
+  },
+  "matchingKatexRule": [
+    {
+      "href": "<inline stylesheet>",
+      "selector": ".katex",
+      "matchedSelectors": ".katex",
+      "font": "1.21em / 1.2 KaTeX_Main, \"Times New Roman\", serif",
+      "fontFamily": "KaTeX_Main, \"Times New Roman\", serif",
+      "cssText": ".katex { font: 1.21em / 1.2 KaTeX_Main, \"Times New Roman\", serif; position: relative; text-indent: 0px; text-rendering: auto; }"
+    }
+  ],
+  "requestFailures": []
+}

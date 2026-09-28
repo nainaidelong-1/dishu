@@ -1,0 +1,16 @@
+
+> mdreader@0.1.0 test:e2e
+> playwright test e2e/p0-completion.spec.ts -g outline follows scrolling and panels can be collapsed independently
+
+[WebServer] (node:65096) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+
+Running 1 test using 1 worker
+
+(node:47772) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ok 1 [edge] › e2e\p0-completion.spec.ts:63:1 › outline follows scrolling and panels can be collapsed independently (3.9s)
+
+  1 passed (7.4s)
+
+[exit_code=0]

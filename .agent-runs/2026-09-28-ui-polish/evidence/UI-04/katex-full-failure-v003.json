@@ -1,0 +1,138 @@
+{
+  "suiteStats": {
+    "startTime": "2026-09-28T16:56:49.197Z",
+    "duration": 130750.495,
+    "expected": 81,
+    "skipped": 0,
+    "unexpected": 1,
+    "flaky": 0
+  },
+  "test": "KaTeX 的样式与字体确实生效（不是散架的 HTML）",
+  "status": "failed",
+  "error": [
+    "Error: KaTeX 自带字体族应生效（说明它的 CSS 已加载）\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoContain\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // indexOf\u001b[22m\n\nExpected substring: \u001b[32m\"KaTeX\"\u001b[39m\nReceived string:    \u001b[31m\"\"\u001b[39m\n\n  163 |\n  164 |   const fontFamily = styles.computed.fontFamily;\n> 165 |   expect(fontFamily, \"KaTeX 自带字体族应生效（说明它的 CSS 已加载）\").toContain(\"KaTeX\");\n      |                                                      ^\n  166 |\n  167 |   const box = await katex.boundingBox();\n  168 |   expect(box, \"公式应当有实际尺寸\").not.toBeNull();\n    at D:\\桌面\\md阅读器\\e2e\\math.spec.ts:165:54"
+  ],
+  "network": [
+    {
+      "type": "request",
+      "url": "http://localhost:1420/node_modules/katex/dist/katex.min.css",
+      "resourceType": "script"
+    },
+    {
+      "type": "response",
+      "url": "http://localhost:1420/node_modules/katex/dist/katex.min.css",
+      "status": 200
+    },
+    {
+      "type": "request",
+      "url": "http://localhost:1420/src/App.css",
+      "resourceType": "script"
+    },
+    {
+      "type": "response",
+      "url": "http://localhost:1420/src/App.css",
+      "status": 200
+    },
+    {
+      "type": "request",
+      "url": "http://localhost:1420/node_modules/.vite/deps/rehype-katex.js?v=ccd7288f",
+      "resourceType": "script"
+    },
+    {
+      "type": "response",
+      "url": "http://localhost:1420/node_modules/.vite/deps/rehype-katex.js?v=ccd7288f",
+      "status": 200
+    },
+    {
+      "type": "request",
+      "url": "http://localhost:1420/node_modules/katex/dist/fonts/KaTeX_Math-Italic.woff2",
+      "resourceType": "font"
+    },
+    {
+      "type": "request",
+      "url": "http://localhost:1420/node_modules/katex/dist/fonts/KaTeX_Main-Regular.woff2",
+      "resourceType": "font"
+    },
+    {
+      "type": "response",
+      "url": "http://localhost:1420/node_modules/katex/dist/fonts/KaTeX_Math-Italic.woff2",
+      "status": 200
+    },
+    {
+      "type": "response",
+      "url": "http://localhost:1420/node_modules/katex/dist/fonts/KaTeX_Main-Regular.woff2",
+      "status": 200
+    }
+  ],
+  "className": "katex md-source-active-token",
+  "computed": {
+    "font": "",
+    "fontFamily": "",
+    "display": "",
+    "visibility": ""
+  },
+  "matchingKatexRules": [
+    {
+      "href": "<inline stylesheet>",
+      "selector": ".katex",
+      "matchedSelectors": ".katex",
+      "font": "1.21em / 1.2 KaTeX_Main, \"Times New Roman\", serif",
+      "fontFamily": "KaTeX_Main, \"Times New Roman\", serif",
+      "cssText": ".katex { font: 1.21em / 1.2 KaTeX_Main, \"Times New Roman\", serif; position: relative; text-indent: 0px; text-rendering: auto; }"
+    }
+  ],
+  "fontFacesMainMath": [
+    {
+      "href": "<inline stylesheet>",
+      "fontFamily": "KaTeX_Main",
+      "src": "url(\"/node_modules/katex/dist/fonts/KaTeX_Main-Bold.woff2\") format(\"woff2\"), url(\"/node_modules/katex/dist/fonts/KaTeX_Main-Bold.woff\") format(\"woff\"), url(\"/node_modules/katex/dist/fonts/KaTeX_Main-Bold.ttf\") format(\"truetype\")"
+    },
+    {
+      "href": "<inline stylesheet>",
+      "fontFamily": "KaTeX_Main",
+      "src": "url(\"/node_modules/katex/dist/fonts/KaTeX_Main-BoldItalic.woff2\") format(\"woff2\"), url(\"/node_modules/katex/dist/fonts/KaTeX_Main-BoldItalic.woff\") format(\"woff\"), url(\"/node_modules/katex/dist/fonts/KaTeX_Main-BoldItalic.ttf\") format(\"truetype\")"
+    },
+    {
+      "href": "<inline stylesheet>",
+      "fontFamily": "KaTeX_Main",
+      "src": "url(\"/node_modules/katex/dist/fonts/KaTeX_Main-Italic.woff2\") format(\"woff2\"), url(\"/node_modules/katex/dist/fonts/KaTeX_Main-Italic.woff\") format(\"woff\"), url(\"/node_modules/katex/dist/fonts/KaTeX_Main-Italic.ttf\") format(\"truetype\")"
+    },
+    {
+      "href": "<inline stylesheet>",
+      "fontFamily": "KaTeX_Main",
+      "src": "url(\"/node_modules/katex/dist/fonts/KaTeX_Main-Regular.woff2\") format(\"woff2\"), url(\"/node_modules/katex/dist/fonts/KaTeX_Main-Regular.woff\") format(\"woff\"), url(\"/node_modules/katex/dist/fonts/KaTeX_Main-Regular.ttf\") format(\"truetype\")"
+    },
+    {
+      "href": "<inline stylesheet>",
+      "fontFamily": "KaTeX_Math",
+      "src": "url(\"/node_modules/katex/dist/fonts/KaTeX_Math-BoldItalic.woff2\") format(\"woff2\"), url(\"/node_modules/katex/dist/fonts/KaTeX_Math-BoldItalic.woff\") format(\"woff\"), url(\"/node_modules/katex/dist/fonts/KaTeX_Math-BoldItalic.ttf\") format(\"truetype\")"
+    },
+    {
+      "href": "<inline stylesheet>",
+      "fontFamily": "KaTeX_Math",
+      "src": "url(\"/node_modules/katex/dist/fonts/KaTeX_Math-Italic.woff2\") format(\"woff2\"), url(\"/node_modules/katex/dist/fonts/KaTeX_Math-Italic.woff\") format(\"woff\"), url(\"/node_modules/katex/dist/fonts/KaTeX_Math-Italic.ttf\") format(\"truetype\")"
+    }
+  ],
+  "stylesheetStates": [
+    {
+      "href": null,
+      "disabled": false,
+      "ownerTag": "STYLE",
+      "ownerRel": null
+    },
+    {
+      "href": null,
+      "disabled": false,
+      "ownerTag": "STYLE",
+      "ownerRel": null
+    },
+    {
+      "href": null,
+      "disabled": false,
+      "ownerTag": "STYLE",
+      "ownerRel": null
+    }
+  ],
+  "requestFailures": [],
+  "connectionFieldsCaptured": false
+}

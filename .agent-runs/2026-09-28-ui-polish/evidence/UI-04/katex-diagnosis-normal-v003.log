@@ -1,0 +1,8 @@
+
+> mdreader@0.1.0 test:e2e
+> playwright test e2e/math.spec.ts -g KaTeX 的样式与字体确实生效（不是散架的 HTML）
+
+Error: spawn EPERM
+
+
+[exit_code=1]

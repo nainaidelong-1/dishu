@@ -1,0 +1,968 @@
+{
+  "schema_version": 1,
+  "run_id": "2026-09-28-ui-polish",
+  "revision": 84,
+  "updated_at": "2026-09-28T18:32:00Z",
+  "run_status": "CONSOLIDATING",
+  "workspace": {
+    "path": ".agent-runs/2026-09-28-ui-polish",
+    "policy": "agent-runs",
+    "repository_base": "cfed534"
+  },
+  "goal": {
+    "summary": "Research excellent editor/document-tool UI patterns and implement a focused UI improvement for mdreader.",
+    "input_ref": "inputs/goal-v001.md",
+    "requirements": [
+      {
+        "id": "R1",
+        "text": "Inspect relevant public GitHub projects and record transferable UI ideas with exact source revisions/files and limitations."
+      },
+      {
+        "id": "R2",
+        "text": "Use the research and current product to implement a focused, valuable UI improvement."
+      },
+      {
+        "id": "R3",
+        "text": "Add or update tests, run required verification, rebuild root-level mdreader.exe, and commit the completed changes."
+      }
+    ]
+  },
+  "authorization": {
+    "allowed_actions": [
+      "read public GitHub source/documentation",
+      "edit current repository UI and related tests within approved plan",
+      "run typecheck/unit/e2e/Rust tests and build",
+      "update root mdreader.exe",
+      "create local Git commit"
+    ],
+    "verification_requested": true,
+    "external_actions_authorized": [
+      "read-only public GitHub browsing"
+    ]
+  },
+  "model_policy": {
+    "default": {
+      "model": "gpt-6-luna",
+      "reasoning_effort": "max"
+    },
+    "planner_upgrade": {
+      "model": "gpt-6-sol",
+      "reasoning_effort": "medium",
+      "earliest_cycle": 4
+    },
+    "upgrade_decisions": [
+      {
+        "review_ref": "reviews/plan-review-v001.md",
+        "severity": "ROUTINE",
+        "action": "KEEP_CURRENT",
+        "next_planner_assignment": null,
+        "rationale": "Plan passed; no correction dispatch is needed."
+      },
+      {
+        "review_ref": "reviews/UI-02-review-v001.md",
+        "severity": "ROUTINE",
+        "action": "KEEP_CURRENT",
+        "next_planner_assignment": {
+          "model": "gpt-6-luna",
+          "reasoning_effort": "max"
+        },
+        "rationale": "Passing review with no planning or route defect; continue the next approved plan step."
+      },
+      {
+        "review_ref": "reviews/UI-03-review-v001.md",
+        "severity": "ROUTINE",
+        "action": "KEEP_CURRENT",
+        "next_planner_assignment": {
+          "model": "gpt-6-luna",
+          "reasoning_effort": "max"
+        },
+        "rationale": "Passing step review with no planning or route defect; continue to the next approved validation step."
+      },
+      {
+        "review_ref": "reviews/UI-04-review-v001.md",
+        "severity": "LOCAL_EXECUTION_DEFECT",
+        "action": "KEEP_CURRENT",
+        "next_planner_assignment": {
+          "model": "gpt-6-luna",
+          "reasoning_effort": "max"
+        },
+        "rationale": "The failure is a narrow stale E2E locator for a control moved as approved; correct the test without revising the plan or upgrading the Planner."
+      },
+      {
+        "review_ref": "reviews/UI-04-review-v002.md",
+        "severity": "LOCAL_EXECUTION_DEFECT",
+        "action": "KEEP_CURRENT",
+        "next_planner_assignment": {
+          "model": "gpt-6-luna",
+          "reasoning_effort": "max"
+        },
+        "rationale": "Full E2E still fails on the computed KaTeX font family, and evidence is insufficient to waive it. A narrow stylesheet/matched-rule diagnostic and correction are feasible without changing the plan."
+      },
+      {
+        "review_ref": "reviews/UI-04-review-v003.md#sha256:D5ED8AE4CDB89305928AD9FB9F845DF5785295D3EC5E7DFB3A7F8B33529BFF6A",
+        "severity": "ROUTINE",
+        "action": "KEEP_CURRENT",
+        "next_planner_assignment": null,
+        "rationale": "UI-04 passes; no Planner correction is needed."
+      },
+      {
+        "review_ref": "reviews/UI-05-review-v001.md#sha256:4B59785CFCE54F73F34B3764CEDAD91FC33C60C0E8353C8AFC11363E04435F1F",
+        "severity": "ROUTINE",
+        "action": "KEEP_CURRENT",
+        "next_planner_assignment": "gpt-6-luna/max",
+        "rationale": "Focused product commit meets UI05 commit criteria. Canonical log and cleanup manifest remain mandatory post-acceptance Planner consolidation deliverables."
+      },
+      {
+        "review_ref": "reviews/acceptance-review-v001.md#sha256:041229DC27E6AD5100A2761C157EA1C900460370E3E7D15C3D52849EDC917CCC",
+        "severity": "ROUTINE",
+        "action": "KEEP_CURRENT",
+        "next_planner_assignment": "gpt-6-luna/max",
+        "rationale": "R1-R3 pass. Continue the required post-acceptance Planner consolidation using the accepted default assignment."
+      },
+      {
+        "review_ref": "reviews/closure-review-v001.md#sha256:F57749DF15C829C91B93F5E206982695916980A90F10E515765393AF7BC7170B",
+        "severity": "LOCAL_EXECUTION_DEFECT",
+        "action": "KEEP_CURRENT",
+        "next_planner_assignment": "gpt-6-luna/max",
+        "rationale": "Two historical event lines truncate a hash by one character. The referenced patch is present with a verified full hash; an append-only correction note and revised canonical log can repair the audit trail."
+      }
+    ],
+    "explicit_overrides": [],
+    "dispatches": [
+      {
+        "role": "Planner",
+        "cycle": 0,
+        "requested_model": "gpt-6-luna",
+        "requested_reasoning_effort": "max",
+        "assigned_model": "gpt-6-luna",
+        "assigned_reasoning_effort": "max",
+        "assignment_status": "ACCEPTED",
+        "policy_match": "MATCH",
+        "delegation_method": "spawn_agent",
+        "tool_outcome": "agent-id-returned:/root/planner_ui",
+        "runtime_reported_model": null,
+        "runtime_reported_reasoning_effort": null,
+        "runtime_observability": "UNAVAILABLE",
+        "model_decision": null
+      },
+      {
+        "role": "Reviewer",
+        "cycle": 0,
+        "requested_model": "gpt-6-luna",
+        "requested_reasoning_effort": "max",
+        "assigned_model": "gpt-6-luna",
+        "assigned_reasoning_effort": "max",
+        "assignment_status": "ACCEPTED",
+        "policy_match": "MATCH",
+        "delegation_method": "spawn_agent",
+        "tool_outcome": "completed:/root/review_plan_ui",
+        "runtime_reported_model": null,
+        "runtime_reported_reasoning_effort": null,
+        "runtime_observability": "UNAVAILABLE",
+        "model_decision": null
+      },
+      {
+        "role": "Executor",
+        "cycle": 0,
+        "step_id": "UI-01",
+        "requested_model": "gpt-6-luna",
+        "requested_reasoning_effort": "max",
+        "assigned_model": "gpt-6-luna",
+        "assigned_reasoning_effort": "max",
+        "assignment_status": "ACCEPTED",
+        "policy_match": "MATCH",
+        "delegation_method": "spawn_agent",
+        "tool_outcome": "STEP_DONE_WITH_CONCERNS:/root/executor_ui01",
+        "runtime_reported_model": null,
+        "runtime_reported_reasoning_effort": null,
+        "runtime_observability": "UNAVAILABLE",
+        "model_decision": null
+      },
+      {
+        "role": "Reviewer",
+        "cycle": 0,
+        "step_id": "UI-01",
+        "requested_model": "gpt-6-luna",
+        "requested_reasoning_effort": "max",
+        "assigned_model": "gpt-6-luna",
+        "assigned_reasoning_effort": "max",
+        "assignment_status": "ACCEPTED",
+        "policy_match": "MATCH",
+        "delegation_method": "spawn_agent",
+        "tool_outcome": "completed:/root/review_ui01",
+        "runtime_reported_model": null,
+        "runtime_reported_reasoning_effort": null,
+        "runtime_observability": "UNAVAILABLE",
+        "model_decision": null
+      },
+      {
+        "role": "Executor",
+        "cycle": 0,
+        "step_id": "UI-02",
+        "requested_model": "gpt-6-luna",
+        "requested_reasoning_effort": "max",
+        "assigned_model": "gpt-6-luna",
+        "assigned_reasoning_effort": "max",
+        "assignment_status": "ACCEPTED",
+        "policy_match": "MATCH",
+        "delegation_method": "spawn_agent",
+        "tool_outcome": "STEP_DONE:/root/executor_ui02",
+        "runtime_reported_model": null,
+        "runtime_reported_reasoning_effort": null,
+        "runtime_observability": "UNAVAILABLE",
+        "model_decision": null
+      },
+      {
+        "role": "Reviewer",
+        "cycle": 0,
+        "step_id": "UI-02",
+        "requested_model": "gpt-6-luna",
+        "requested_reasoning_effort": "max",
+        "assigned_model": "gpt-6-luna",
+        "assigned_reasoning_effort": "max",
+        "assignment_status": "ACCEPTED",
+        "policy_match": "MATCH",
+        "delegation_method": "spawn_agent",
+        "tool_outcome": "PASS:/root/review_ui02",
+        "runtime_reported_model": null,
+        "runtime_reported_reasoning_effort": null,
+        "runtime_observability": "UNAVAILABLE",
+        "model_decision": null
+      },
+      {
+        "role": "Executor",
+        "cycle": 0,
+        "step_id": "UI-03",
+        "requested_model": "gpt-6-luna",
+        "requested_reasoning_effort": "max",
+        "assigned_model": "gpt-6-luna",
+        "assigned_reasoning_effort": "max",
+        "assignment_status": "ACCEPTED",
+        "policy_match": "MATCH",
+        "delegation_method": "spawn_agent",
+        "tool_outcome": "STEP_DONE:/root/executor_ui03",
+        "runtime_reported_model": null,
+        "runtime_reported_reasoning_effort": null,
+        "runtime_observability": "UNAVAILABLE",
+        "model_decision": null
+      },
+      {
+        "role": "Reviewer",
+        "cycle": 0,
+        "step_id": "UI-03",
+        "requested_model": "gpt-6-luna",
+        "requested_reasoning_effort": "max",
+        "assigned_model": "gpt-6-luna",
+        "assigned_reasoning_effort": "max",
+        "assignment_status": "ACCEPTED",
+        "policy_match": "MATCH",
+        "delegation_method": "spawn_agent",
+        "tool_outcome": "PASS:/root/review_ui03",
+        "runtime_reported_model": null,
+        "runtime_reported_reasoning_effort": null,
+        "runtime_observability": "UNAVAILABLE",
+        "model_decision": null
+      },
+      {
+        "role": "Executor",
+        "cycle": 0,
+        "step_id": "UI-04",
+        "requested_model": "gpt-6-luna",
+        "requested_reasoning_effort": "max",
+        "assigned_model": "gpt-6-luna",
+        "assigned_reasoning_effort": "max",
+        "assignment_status": "ACCEPTED",
+        "policy_match": "MATCH",
+        "delegation_method": "spawn_agent",
+        "tool_outcome": "BLOCKED:/root/executor_ui04:81/82 E2E; awaiting independent review",
+        "runtime_reported_model": null,
+        "runtime_reported_reasoning_effort": null,
+        "runtime_observability": "UNAVAILABLE",
+        "model_decision": null
+      },
+      {
+        "role": "Reviewer",
+        "cycle": 0,
+        "step_id": "UI-04",
+        "requested_model": "gpt-6-luna",
+        "requested_reasoning_effort": "max",
+        "assigned_model": "gpt-6-luna",
+        "assigned_reasoning_effort": "max",
+        "assignment_status": "ACCEPTED",
+        "policy_match": "MATCH",
+        "delegation_method": "spawn_agent",
+        "tool_outcome": "EXECUTION_DEFECT:/root/review_ui04",
+        "runtime_reported_model": null,
+        "runtime_reported_reasoning_effort": null,
+        "runtime_observability": "UNAVAILABLE",
+        "model_decision": null
+      },
+      {
+        "role": "Executor",
+        "cycle": 1,
+        "step_id": "UI-04",
+        "requested_model": "gpt-6-luna",
+        "requested_reasoning_effort": "max",
+        "assigned_model": "gpt-6-luna",
+        "assigned_reasoning_effort": "max",
+        "assignment_status": "ACCEPTED",
+        "policy_match": "MATCH",
+        "delegation_method": "followup_task",
+        "tool_outcome": "STEP_DONE_WITH_CONCERNS:/root/executor_ui04:targeted test passed, full E2E has separate math font failure",
+        "runtime_reported_model": null,
+        "runtime_reported_reasoning_effort": null,
+        "runtime_observability": "UNAVAILABLE",
+        "model_decision": "KEEP_CURRENT"
+      },
+      {
+        "role": "Reviewer",
+        "cycle": 1,
+        "step_id": "UI-04",
+        "requested_model": "gpt-6-luna",
+        "requested_reasoning_effort": "max",
+        "assigned_model": "gpt-6-luna",
+        "assigned_reasoning_effort": "max",
+        "assignment_status": "ACCEPTED",
+        "policy_match": "MATCH",
+        "delegation_method": "spawn_agent",
+        "tool_outcome": "EXECUTION_DEFECT:/root/review_ui04_v002",
+        "runtime_reported_model": null,
+        "runtime_reported_reasoning_effort": null,
+        "runtime_observability": "UNAVAILABLE",
+        "model_decision": null
+      },
+      {
+        "role": "Executor",
+        "cycle": 2,
+        "step_id": "UI-04",
+        "requested_model": "gpt-6-luna",
+        "requested_reasoning_effort": "max",
+        "assigned_model": "gpt-6-luna",
+        "assigned_reasoning_effort": "max",
+        "assignment_status": "ACCEPTED",
+        "policy_match": "MATCH",
+        "delegation_method": "followup_task",
+        "tool_outcome": "STEP_DONE:/root/executor_ui04",
+        "runtime_reported_model": null,
+        "runtime_reported_reasoning_effort": null,
+        "runtime_observability": "UNAVAILABLE",
+        "model_decision": "KEEP_CURRENT"
+      },
+      {
+        "role": "Reviewer",
+        "cycle": 2,
+        "step_id": "UI-04",
+        "requested_model": "gpt-6-luna",
+        "requested_reasoning_effort": "max",
+        "assigned_model": "gpt-6-luna",
+        "assigned_reasoning_effort": "max",
+        "assignment_status": "ACCEPTED",
+        "policy_match": "MATCH",
+        "delegation_method": "spawn_agent",
+        "tool_outcome": "PASS:/root/review_ui04_v003",
+        "runtime_reported_model": null,
+        "runtime_reported_reasoning_effort": null,
+        "runtime_observability": "UNAVAILABLE",
+        "model_decision": null
+      },
+      {
+        "role": "Executor",
+        "cycle": 0,
+        "step_id": "UI-05",
+        "requested_model": "gpt-6-luna",
+        "requested_reasoning_effort": "max",
+        "assigned_model": "gpt-6-luna",
+        "assigned_reasoning_effort": "max",
+        "assignment_status": "ACCEPTED",
+        "policy_match": "MATCH",
+        "delegation_method": "spawn_agent",
+        "tool_outcome": "STEP_DONE:/root/executor_ui05:d1187efe96003cb7eb402f655ca770221acacbe8",
+        "runtime_reported_model": null,
+        "runtime_reported_reasoning_effort": null,
+        "runtime_observability": "UNAVAILABLE",
+        "model_decision": null
+      },
+      {
+        "role": "Reviewer",
+        "cycle": 0,
+        "step_id": "UI-05",
+        "requested_model": "gpt-6-luna",
+        "requested_reasoning_effort": "max",
+        "assigned_model": "gpt-6-luna",
+        "assigned_reasoning_effort": "max",
+        "assignment_status": "ACCEPTED",
+        "policy_match": "MATCH",
+        "delegation_method": "spawn_agent",
+        "tool_outcome": "PASS:/root/review_ui05",
+        "runtime_reported_model": null,
+        "runtime_reported_reasoning_effort": null,
+        "runtime_observability": "UNAVAILABLE",
+        "model_decision": null
+      },
+      {
+        "role": "Reviewer",
+        "cycle": 0,
+        "step_id": "ACCEPTANCE",
+        "requested_model": "gpt-6-luna",
+        "requested_reasoning_effort": "max",
+        "assigned_model": "gpt-6-luna",
+        "assigned_reasoning_effort": "max",
+        "assignment_status": "ACCEPTED",
+        "policy_match": "MATCH",
+        "delegation_method": "spawn_agent",
+        "tool_outcome": "PASS:/root/review_acceptance",
+        "runtime_reported_model": null,
+        "runtime_reported_reasoning_effort": null,
+        "runtime_observability": "UNAVAILABLE",
+        "model_decision": "KEEP_CURRENT"
+      },
+      {
+        "role": "Planner",
+        "cycle": 0,
+        "step_id": "FINAL_CONSOLIDATION",
+        "requested_model": "gpt-6-luna",
+        "requested_reasoning_effort": "max",
+        "assigned_model": "gpt-6-luna",
+        "assigned_reasoning_effort": "max",
+        "assignment_status": "ACCEPTED",
+        "policy_match": "MATCH",
+        "delegation_method": "spawn_agent",
+        "tool_outcome": "STEP_DONE:/root/planner_final_consolidation; final log + empty cleanup manifest staged",
+        "runtime_reported_model": null,
+        "runtime_reported_reasoning_effort": null,
+        "runtime_observability": "UNAVAILABLE",
+        "model_decision": "KEEP_CURRENT"
+      },
+      {
+        "role": "Reviewer",
+        "cycle": 0,
+        "step_id": "CONSOLIDATION",
+        "requested_model": "gpt-6-luna",
+        "requested_reasoning_effort": "max",
+        "assigned_model": "gpt-6-luna",
+        "assigned_reasoning_effort": "max",
+        "assignment_status": "ACCEPTED",
+        "policy_match": "MATCH",
+        "delegation_method": "spawn_agent",
+        "tool_outcome": "PASS:/root/review_consolidation",
+        "runtime_reported_model": null,
+        "runtime_reported_reasoning_effort": null,
+        "runtime_observability": "UNAVAILABLE",
+        "model_decision": null
+      },
+      {
+        "role": "Planner",
+        "cycle": 0,
+        "step_id": "CLEANUP",
+        "requested_model": "gpt-6-luna",
+        "requested_reasoning_effort": "max",
+        "assigned_model": "gpt-6-luna",
+        "assigned_reasoning_effort": "max",
+        "assignment_status": "ACCEPTED",
+        "policy_match": "MATCH",
+        "delegation_method": "followup_task",
+        "tool_outcome": "STEP_DONE:/root/planner_final_consolidation; zero deletions; receipt written",
+        "runtime_reported_model": null,
+        "runtime_reported_reasoning_effort": null,
+        "runtime_observability": "UNAVAILABLE",
+        "model_decision": "KEEP_CURRENT"
+      },
+      {
+        "role": "Reviewer",
+        "cycle": 0,
+        "step_id": "CLOSURE",
+        "requested_model": "gpt-6-luna",
+        "requested_reasoning_effort": "max",
+        "assigned_model": "gpt-6-luna",
+        "assigned_reasoning_effort": "max",
+        "assignment_status": "ACCEPTED",
+        "policy_match": "MATCH",
+        "delegation_method": "spawn_agent",
+        "tool_outcome": "EXECUTION_DEFECT:/root/review_closure",
+        "runtime_reported_model": null,
+        "runtime_reported_reasoning_effort": null,
+        "runtime_observability": "UNAVAILABLE",
+        "model_decision": "KEEP_CURRENT"
+      },
+      {
+        "role": "Planner",
+        "cycle": 3,
+        "step_id": "FINAL_CONSOLIDATION_REPAIR",
+        "requested_model": "gpt-6-luna",
+        "requested_reasoning_effort": "max",
+        "assigned_model": "gpt-6-luna",
+        "assigned_reasoning_effort": "max",
+        "assignment_status": "ACCEPTED",
+        "policy_match": "MATCH",
+        "delegation_method": "followup_task",
+        "tool_outcome": "STEP_DONE:/root/planner_final_consolidation; correction artifact + final-log-v002 created",
+        "runtime_reported_model": null,
+        "runtime_reported_reasoning_effort": null,
+        "runtime_observability": "UNAVAILABLE",
+        "model_decision": "KEEP_CURRENT"
+      },
+      {
+        "role": "Reviewer",
+        "cycle": 3,
+        "step_id": "CONSOLIDATION_REVIEW_V002",
+        "requested_model": "gpt-6-luna",
+        "requested_reasoning_effort": "max",
+        "assigned_model": null,
+        "assigned_reasoning_effort": null,
+        "assignment_status": "PENDING",
+        "policy_match": "PENDING",
+        "delegation_method": "spawn_agent",
+        "tool_outcome": "PENDING",
+        "runtime_reported_model": null,
+        "runtime_reported_reasoning_effort": null,
+        "runtime_observability": "UNKNOWN",
+        "model_decision": null
+      }
+    ],
+    "compliance_status": "ASSIGNMENT_COMPLIANT",
+    "runtime_observability": "UNAVAILABLE"
+  },
+  "feedback_cycles": {
+    "used": 4,
+    "base_limit": 8,
+    "limit": 8,
+    "authorized_extensions": []
+  },
+  "user_input": {
+    "status": "NONE",
+    "question_round": 0,
+    "frontier": [],
+    "question_ref": null,
+    "answer_ref": null,
+    "confirmation_ref": null
+  },
+  "plan": {
+    "status": "APPROVED",
+    "revision": 1,
+    "artifact_ref": "plans/plan-v001.md",
+    "prior_art_research": {
+      "status": "COMPLETE",
+      "report_ref": "research/prior-art-v001.md",
+      "source_refs": [
+        "https://github.com/microsoft/vscode/blob/main/src/vs/base/browser/ui/toolbar/toolbar.ts",
+        "https://github.com/microsoft/vscode/blob/main/api/ux-guidelines/overview.md",
+        "https://github.com/Zettlr/Zettlr/blob/develop/source/common/modules/markdown-editor/theme/editor.ts",
+        "https://github.com/marktext/marktext/blob/develop/packages/desktop/src/renderer/src/components/sideBar/tree.vue"
+      ]
+    },
+    "requirement_map": [
+      {
+        "requirement": "R1",
+        "steps": [
+          "UI-01",
+          "UI-02"
+        ]
+      },
+      {
+        "requirement": "R2",
+        "steps": [
+          "UI-01",
+          "UI-02"
+        ]
+      },
+      {
+        "requirement": "R3",
+        "steps": [
+          "UI-03",
+          "UI-04",
+          "UI-05"
+        ]
+      }
+    ],
+    "review_records": [
+      "reviews/plan-review-v001.md"
+    ]
+  },
+  "steps": [
+    {
+      "id": "UI-01",
+      "order": 1,
+      "status": "APPROVED",
+      "depends_on": [],
+      "acceptance_criteria": [
+        "Inventory all current header actions, handlers, shortcut labels, and existing relevant component/E2E tests."
+      ],
+      "evidence_requirements": [
+        "versioned source/test inventory note"
+      ],
+      "artifact_refs": [
+        "evidence/UI-01/source-test-inventory-v001.md"
+      ],
+      "source_revision": {
+        "base": "cfed534",
+        "head": "cfed5344460e666cf96465c4449499abd7823bb6",
+        "diff_ref": null
+      },
+      "evidence": [],
+      "review_records": [
+        "reviews/UI-01-review-v001.md"
+      ]
+    },
+    {
+      "id": "UI-02",
+      "order": 2,
+      "status": "APPROVED",
+      "depends_on": [
+        "UI-01"
+      ],
+      "acceptance_criteria": [
+        "App-level actions and contextual tree/document actions are placed by scope.",
+        "Persistent view menu can restore hidden tree/outline and toggle focus mode.",
+        "Current action effects and accessible states remain available; no new dependencies."
+      ],
+      "evidence_requirements": [
+        "source diff",
+        "focused component tests"
+      ],
+      "artifact_refs": [
+        "evidence/UI-02/ui02.diff-v001.patch",
+        "evidence/UI-02/executor-evidence-v001.md",
+        "reviews/UI-02-review-v001.md"
+      ],
+      "source_revision": {
+        "base": "cfed5344460e666cf96465c4449499abd7823bb6",
+        "head": null,
+        "diff_ref": "evidence/UI-02/ui02.diff-v001.patch#sha256:3F66A4F659F71EC26B39F921DD38AC28A18CDC81F23C98063D4FA853589D46C9"
+      },
+      "evidence": [
+        {
+          "ref": "evidence/UI-02/executor-evidence-v001.md#sha256:368BA7DAE7D59E51D8A98DDD829DFAEC5D4925FB70B995DCD98DB9F69C9648FB",
+          "result": "PASS",
+          "command": "npm test -- src/App.test.tsx",
+          "observed": "14 passed; successful authorized retry after sandboxed Windows spawn EPERM"
+        },
+        {
+          "ref": "evidence/UI-02/executor-evidence-v001.md#sha256:368BA7DAE7D59E51D8A98DDD829DFAEC5D4925FB70B995DCD98DB9F69C9648FB",
+          "result": "PASS",
+          "command": "git diff --check",
+          "observed": "passed"
+        }
+      ],
+      "review_records": [
+        "reviews/UI-02-review-v001.md"
+      ]
+    },
+    {
+      "id": "UI-03",
+      "order": 3,
+      "status": "APPROVED",
+      "depends_on": [
+        "UI-02"
+      ],
+      "acceptance_criteria": [
+        "At 1024px viewport header remains one row at height <=56 CSS px with workspace open.",
+        "At 800px app-level actions remain available and no horizontal overflow is introduced.",
+        "Moved actions retain their previous effects; view menu responds to Escape and outside click.",
+        "Browser-mode screenshots are captured at desktop and compact widths."
+      ],
+      "evidence_requirements": [
+        "E2E test output",
+        "versioned screenshots"
+      ],
+      "artifact_refs": [
+        "evidence/UI-03/ui-layout.spec-v001.ts",
+        "evidence/UI-03/executor-evidence-v001.md",
+        "evidence/UI-03/screenshots/ui-03-1024px-v001.png",
+        "evidence/UI-03/screenshots/ui-03-800px-v001.png",
+        "reviews/UI-03-review-v001.md"
+      ],
+      "source_revision": {
+        "base": "cfed5344460e666cf96465c4449499abd7823bb6",
+        "head": null,
+        "diff_ref": "evidence/UI-03/ui-layout.spec-v001.ts#sha256:78C9F782EACD0338D43294719E606E240C5ABF1668E9AD5CBA436F062139E460"
+      },
+      "evidence": [
+        {
+          "ref": "evidence/UI-03/executor-evidence-v001.md#sha256:80164F568091F8D101A76B8B6A53E1491235F83CB4B30180D291C55F74EDD96C",
+          "result": "PASS",
+          "command": "npm run test:e2e -- e2e/ui-layout.spec.ts",
+          "observed": "4 passed"
+        },
+        {
+          "ref": "evidence/UI-03/executor-evidence-v001.md#sha256:80164F568091F8D101A76B8B6A53E1491235F83CB4B30180D291C55F74EDD96C",
+          "result": "PASS",
+          "command": "npm run test:e2e -- e2e/ui-layout.spec.ts e2e/document-tabs.spec.ts",
+          "observed": "12 passed in 18.7s; includes tab ordering, drag-to-split and live drag preview"
+        },
+        {
+          "ref": "evidence/UI-03/executor-evidence-v001.md#sha256:80164F568091F8D101A76B8B6A53E1491235F83CB4B30180D291C55F74EDD96C",
+          "result": "PASS",
+          "command": "Playwright Edge viewport measurement",
+          "observed": "1024px and 800px: header 52px, one row, no horizontal overflow; required actions reachable at 800px"
+        }
+      ],
+      "review_records": [
+        "reviews/UI-03-review-v001.md"
+      ]
+    },
+    {
+      "id": "UI-04",
+      "order": 4,
+      "status": "APPROVED",
+      "depends_on": [
+        "UI-02",
+        "UI-03"
+      ],
+      "acceptance_criteria": [
+        "typecheck, full unit, Rust, and E2E suites pass.",
+        "git diff --check passes.",
+        "build:exe refreshes root mdreader.exe and its SHA-256 is recorded."
+      ],
+      "evidence_requirements": [
+        "exact command outputs",
+        "root executable metadata/hash"
+      ],
+      "artifact_refs": [
+        "evidence/UI-04/executor-report-v001.md",
+        "evidence/UI-04/typecheck-v001.log",
+        "evidence/UI-04/npm-test-v001.log",
+        "evidence/UI-04/npm-test-elevated-v001.log",
+        "evidence/UI-04/test-rust-v001.log",
+        "evidence/UI-04/test-e2e-v001.log",
+        "evidence/UI-04/test-e2e-elevated-v001.log",
+        "evidence/UI-04/failure-context-v001.md",
+        "reviews/UI-04-review-v001.md",
+        "evidence/UI-04/executor-report-v002.md",
+        "evidence/UI-04/p0-locator-correction-v002.patch",
+        "evidence/UI-04/test-e2e-targeted-v002.log",
+        "evidence/UI-04/test-e2e-targeted-elevated-v002.log",
+        "evidence/UI-04/test-e2e-v002.log",
+        "evidence/UI-04/test-e2e-elevated-v002.log",
+        "evidence/UI-04/failure-context-math-v002.md",
+        "reviews/UI-04-review-v002.md",
+        "evidence/UI-04/executor-report-v003.md",
+        "evidence/UI-04/p0-locator-correction-v003.patch",
+        "evidence/UI-04/katex-diagnosis-json-v003.log",
+        "evidence/UI-04/katex-full-failure-v003.json",
+        "evidence/UI-04/test-e2e-domstate-json-elevated-v003.log",
+        "evidence/UI-04/katex-dom-state-full-v003.json",
+        "evidence/UI-04/test-e2e-final-elevated-v003.log",
+        "evidence/UI-04/diff-check-v003.log",
+        "evidence/UI-04/build-exe-elevated-v003.log",
+        "evidence/UI-04/exe-metadata-prebuild-v003.log",
+        "evidence/UI-04/exe-metadata-postbuild-v003.log",
+        "evidence/UI-04/implementation-diff-v001.patch#sha256:6BD1DED3C4BA2ECB51ECCF0D93C686C44F6F1A1C0723A831AD4EAD817102CD67",
+        "reviews/UI-04-review-v003.md#sha256:D5ED8AE4CDB89305928AD9FB9F845DF5785295D3EC5E7DFB3A7F8B33529BFF6A"
+      ],
+      "source_revision": {
+        "base": "cfed5344460e666cf96465c4449499abd7823bb6",
+        "head": null,
+        "diff_ref": "evidence/UI-04/implementation-diff-v001.patch#sha256:6BD1DED3C4BA2ECB51ECCF0D93C686C44F6F1A1C0723A831AD4EAD817102CD67"
+      },
+      "evidence": [
+        {
+          "ref": "evidence/UI-04/executor-report-v001.md#sha256:372CA820C7944C1EB8A5C100BF06B99DB65F80E97BE8D5F740778D6D66277F87",
+          "result": "PASS",
+          "command": "npm run typecheck",
+          "observed": "exit 0"
+        },
+        {
+          "ref": "evidence/UI-04/executor-report-v001.md#sha256:372CA820C7944C1EB8A5C100BF06B99DB65F80E97BE8D5F740778D6D66277F87",
+          "result": "PASS",
+          "command": "npm test (approved elevated retry)",
+          "observed": "36 test files, 479 passed"
+        },
+        {
+          "ref": "evidence/UI-04/executor-report-v001.md#sha256:372CA820C7944C1EB8A5C100BF06B99DB65F80E97BE8D5F740778D6D66277F87",
+          "result": "PASS",
+          "command": "npm run test:rust",
+          "observed": "66 library + 2 binary + 9 real-filesystem tests passed; 0 doc tests"
+        },
+        {
+          "ref": "evidence/UI-04/executor-report-v001.md#sha256:372CA820C7944C1EB8A5C100BF06B99DB65F80E97BE8D5F740778D6D66277F87",
+          "result": "FAIL",
+          "command": "npm run test:e2e (approved elevated retry)",
+          "observed": "81 passed, 1 failed of 82; stale header button locator in e2e/p0-completion.spec.ts:71"
+        },
+        {
+          "ref": "evidence/UI-04/executor-report-v002.md#sha256:28DD25E32B4BA99DE484A363285F0D63C5337E0E183E2EC07E426FDC18B85C0D",
+          "result": "PASS",
+          "command": "npm run test:e2e -- e2e/p0-completion.spec.ts -g 'outline follows scrolling and panels can be collapsed independently' (approved elevated retry)",
+          "observed": "1 passed"
+        },
+        {
+          "ref": "evidence/UI-04/executor-report-v002.md#sha256:28DD25E32B4BA99DE484A363285F0D63C5337E0E183E2EC07E426FDC18B85C0D",
+          "result": "FAIL",
+          "command": "npm run test:e2e (approved elevated retry)",
+          "observed": "81 passed, 1 failed of 82; e2e/math.spec.ts:81 computed fontFamily empty, expected KaTeX"
+        },
+        {
+          "ref": "evidence/UI-04/executor-report-v003.md#sha256:BFB62A4F828A4D7E6C7DFB696C7B4F04F5A4939EBDD9DF3720CF74E043428AB8",
+          "result": "PASS",
+          "command": "npm run typecheck; npm test; npm run test:rust",
+          "observed": "typecheck exit 0; 36 test files / 479 unit tests pass; Rust 66 library + 2 binary + 9 real_fs pass"
+        },
+        {
+          "ref": "evidence/UI-04/executor-report-v003.md#sha256:BFB62A4F828A4D7E6C7DFB696C7B4F04F5A4939EBDD9DF3720CF74E043428AB8",
+          "result": "PASS",
+          "command": "npm run test:e2e (approved elevated execution, final files without diagnostics)",
+          "observed": "82/82 pass"
+        },
+        {
+          "ref": "evidence/UI-04/executor-report-v003.md#sha256:BFB62A4F828A4D7E6C7DFB696C7B4F04F5A4939EBDD9DF3720CF74E043428AB8",
+          "result": "PASS",
+          "command": "git diff --check",
+          "observed": "exit 0"
+        },
+        {
+          "ref": "evidence/UI-04/executor-report-v003.md#sha256:BFB62A4F828A4D7E6C7DFB696C7B4F04F5A4939EBDD9DF3720CF74E043428AB8",
+          "result": "PASS",
+          "command": "npm run build:exe (approved elevated execution)",
+          "observed": "exit 0; root mdreader.exe refreshed; SHA-256 30193B2C734E5ED0C1869EF248CBE357797BF1EE7EAB56D8C65C44434A857555"
+        },
+        {
+          "ref": "evidence/UI-04/executor-report-v003.md#sha256:BFB62A4F828A4D7E6C7DFB696C7B4F04F5A4939EBDD9DF3720CF74E043428AB8",
+          "result": "CONCERN_REVIEW",
+          "command": "KaTeX full-suite diagnostic rerun",
+          "observed": "one 81/82 diagnostic run captured blank computed style; subsequent 82/82 diagnostic and final no-diagnostic runs pass; causal trigger remains undetermined"
+        },
+        {
+          "ref": "reviews/UI-04-review-v003.md#sha256:D5ED8AE4CDB89305928AD9FB9F845DF5785295D3EC5E7DFB3A7F8B33529BFF6A",
+          "result": "PASS",
+          "command": "independent review",
+          "observed": "All UI-04 acceptance criteria pass; previous KaTeX 81/82 failure retained as unexplained, followed by diagnostic and clean 82/82 full-suite passes; EXE actual hash matches build record"
+        }
+      ],
+      "review_records": [
+        "reviews/UI-04-review-v001.md",
+        "reviews/UI-04-review-v002.md",
+        "reviews/UI-04-review-v003.md"
+      ]
+    },
+    {
+      "id": "UI-05",
+      "order": 5,
+      "status": "APPROVED",
+      "depends_on": [
+        "UI-04"
+      ],
+      "acceptance_criteria": [
+        "One focused local commit includes code, tests, and root executable.",
+        "Final log and required workflow evidence/state are preserved; cleanup manifest contains only redundant scratch logs."
+      ],
+      "evidence_requirements": [
+        "commit ID",
+        "final status and closure review"
+      ],
+      "artifact_refs": [
+        "evidence/UI-05/executor-evidence-v001.md#sha256:BF7D80B0B6C30CBA193A1CF53D05FBFFEC43537264E2FB591F37E314B92157D1",
+        "reviews/UI-05-review-v001.md#sha256:4B59785CFCE54F73F34B3764CEDAD91FC33C60C0E8353C8AFC11363E04435F1F",
+        "evidence/UI-05/executor-evidence-v002.md#sha256:3C22EAB26C0E7E15B5D6FC7252AC1B5A331D39DC6B454E2C4D86A268F06C7848"
+      ],
+      "source_revision": {
+        "base": "cfed5344460e666cf96465c4449499abd7823bb6",
+        "head": "d1187efe96003cb7eb402f655ca770221acacbe8",
+        "diff_ref": "commit:d1187efe96003cb7eb402f655ca770221acacbe8"
+      },
+      "evidence": [
+        {
+          "ref": "evidence/UI-05/executor-evidence-v001.md#sha256:BF7D80B0B6C30CBA193A1CF53D05FBFFEC43537264E2FB591F37E314B92157D1",
+          "result": "PASS",
+          "command": "local git commit",
+          "observed": "Commit d1187efe96003cb7eb402f655ca770221acacbe8 contains the approved code, tests, and root executable; working-tree product files clean"
+        },
+        {
+          "ref": "evidence/UI-05/executor-evidence-v001.md#sha256:BF7D80B0B6C30CBA193A1CF53D05FBFFEC43537264E2FB591F37E314B92157D1",
+          "result": "PENDING_CONSOLIDATION",
+          "command": "final workflow log and cleanup manifest",
+          "observed": "Will be produced and independently reviewed in the required post-acceptance consolidation phase"
+        },
+        {
+          "ref": "reviews/UI-05-review-v001.md#sha256:4B59785CFCE54F73F34B3764CEDAD91FC33C60C0E8353C8AFC11363E04435F1F",
+          "result": "PASS",
+          "command": "independent commit review",
+          "observed": "Focused commit contains only six approved product files and root executable; final log and cleanup manifest explicitly deferred to mandatory post-acceptance consolidation"
+        },
+        {
+          "ref": "evidence/UI-05/executor-evidence-v002.md#sha256:3C22EAB26C0E7E15B5D6FC7252AC1B5A331D39DC6B454E2C4D86A268F06C7848",
+          "result": "PASS",
+          "command": "Controller corrected commit evidence capture",
+          "observed": "Immutable v002 accurately records commit, changed files, status, and verified EXE hash; zero control bytes; malformed v001 retained as history"
+        }
+      ],
+      "review_records": [
+        "reviews/UI-05-review-v001.md"
+      ]
+    }
+  ],
+  "final_reviews": {
+    "acceptance": {
+      "status": "PASS",
+      "record_ref": "reviews/acceptance-review-v001.md#sha256:041229DC27E6AD5100A2761C157EA1C900460370E3E7D15C3D52849EDC917CCC",
+      "input_revisions": [
+        "inputs/goal-v001.md#sha256:E0F4450F6B899580D4B26ECD84950A0859C0C0C23C7B5D48D63671A8F89B70CE",
+        "plans/plan-v001.md#sha256:D08185226CDD9EA92B7B0C0618178D4E10F1E99FCA27D6AA06083C6BB689DFBA",
+        "research/prior-art-v001.md#sha256:5AE8E5496AD45F29086B60730C3459E1A18C2880564D687AF7C257EAD261D7A3",
+        "commit:d1187efe96003cb7eb402f655ca770221acacbe8",
+        "evidence/UI-05/executor-evidence-v002.md#sha256:3C22EAB26C0E7E15B5D6FC7252AC1B5A331D39DC6B454E2C4D86A268F06C7848"
+      ]
+    },
+    "consolidation": {
+      "status": "EXECUTION_DEFECT",
+      "record_ref": "reviews/consolidation-review-v002.md#sha256:BAFC04E399F5BC79A10D0371B52C3CFAAA04116F116624188AF08E33865D5848",
+      "input_revisions": [
+        "state-v00081.json#sha256:4583E2C476CCF3D8844AC6DA1D037835EBE02AD250B75C79EC2AAD863FB5B1BD",
+        "reviews/consolidation-review-v002.md#sha256:BAFC04E399F5BC79A10D0371B52C3CFAAA04116F116624188AF08E33865D5848",
+        "events.jsonl#sequence-72",
+        "events.jsonl#sequence-76",
+        "events.jsonl#sequence-77",
+        "events.jsonl#sequence-78",
+        "events.jsonl#sequence-83",
+        "events.jsonl#sequence-82",
+        "events.jsonl#sequence-83"
+      ]
+    },
+    "closure": {
+      "status": "EXECUTION_DEFECT",
+      "record_ref": "reviews/closure-review-v001.md#sha256:F57749DF15C829C91B93F5E206982695916980A90F10E515765393AF7BC7170B",
+      "input_revisions": [
+        "state-v00064.json#sha256:F5976F381697B4AFCFBB49FFADC6B6827A189C30617C9628AF4C85C35FF0A292",
+        "state-v00065.json#sha256:E4B3CC3A8DC2E7E7D0414B211F7C5BACF1C7F7856C72EE5EA089FBDD3E519CD7",
+        "final-log-v001.md#sha256:41F833DC6A54EAC51637F92B0AB0EA9A95F143F7C9FAB0FFFD841BF5C069D520",
+        "cleanup-manifest-v001.md#sha256:6F4DF586EC7C22D1874B5FBEC693AA94634E8D033FB71B1472BEC72897794FC6",
+        "cleanup-receipt-v001.md#sha256:7D02969583C996237E34F51F7874B37267ECF2B2FB92D21CA095F4E8CF263DC6"
+      ]
+    }
+  },
+  "consolidation": {
+    "status": "CONSOLIDATION_REPAIR",
+    "artifact_refs": [
+      "final-log-v002.md#sha256:8718F5F8E905BEDC84555CF66201FC7E683EB8D648B198E1234F406A1A261AB8",
+      "evidence/event-reference-corrections-v001.md#sha256:3711D5C7551E236A2BD784B696C1186E60C61B8335AA3B7C4E18D95552BA9B1B",
+      "events.jsonl#sequence-67",
+      "events.jsonl#sequence-68",
+      "events.jsonl#sequence-69",
+      "events.jsonl#sequence-70",
+      "events.jsonl#sequence-71",
+      "events.jsonl#sequence-72",
+      "events.jsonl#sequence-73",
+      "events.jsonl#sequence-74",
+      "events.jsonl#sequence-75",
+      "events.jsonl#sequence-76",
+      "cleanup-manifest-v001.md#sha256:6F4DF586EC7C22D1874B5FBEC693AA94634E8D033FB71B1472BEC72897794FC6",
+      "cleanup-receipt-v001.md#sha256:7D02969583C996237E34F51F7874B37267ECF2B2FB92D21CA095F4E8CF263DC6",
+      "events.jsonl#sequence-77",
+      "events.jsonl#sequence-78",
+      "events.jsonl#sequence-79",
+      "state-v00078.json#sha256:0E1BF82F592DA69468DB6B7751FB2E27DB7970CC844359EEB28B4B9448393CFE",
+      "events.jsonl#sequence-81",
+      "events.jsonl#sequence-83",
+      "events.jsonl#sequence-84"
+    ],
+    "canonical_log_ref": "final-log-v002.md#sha256:8718F5F8E905BEDC84555CF66201FC7E683EB8D648B198E1234F406A1A261AB8",
+    "cleanup_manifest_ref": "cleanup-manifest-v001.md#sha256:6F4DF586EC7C22D1874B5FBEC693AA94634E8D033FB71B1472BEC72897794FC6",
+    "cleanup_receipt_ref": "cleanup-receipt-v001.md#sha256:7D02969583C996237E34F51F7874B37267ECF2B2FB92D21CA095F4E8CF263DC6",
+    "removed_log_refs": [],
+    "compacted_event_range": null
+  },
+  "escalation": null,
+  "latest_event_sequence": 84,
+  "reviewer_followups": [
+    "UI-02: consolidate duplicate split-close controls; keep split actions outside role=tablist tab semantics and drag surface; cover dirty-secondary close and cancel."
+  ]
+}
