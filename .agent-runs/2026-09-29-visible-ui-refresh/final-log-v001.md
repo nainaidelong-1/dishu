@@ -2,7 +2,7 @@
 
 **Run:** `2026-09-29-visible-ui-refresh`  
 **Plan:** `plans/plan-v004.md` (approved after independent plan review)  
-**Status:** Product acceptance and independent S5 closure review passed. The record-bundle commit C1 and ID-log commit C2 are finalized and preserved. The reviewed post-closure records are ready for commit C3; a follow-up log commit will record its ID and terminal state.
+**Status:** Product acceptance and independent S5 closure review passed. Record-bundle commits C1/C2 and post-closure record commit C3 are finalized. This final log update records C3 and the terminal run state.
 
 ## Goal and decisions
 
@@ -56,7 +56,7 @@ Root `mdreader.exe` was refreshed from 6,558,208 bytes (SHA-256 `54053567E6D1C14
 - Closure review v001 returned GAP (P2): this log used an unresolved hash variable instead of the addendum SHA above. `evidence/S5/closure-log-correction-v001.md` records the finding and exact correction (SHA-256 `C05CE8A1B3D723E5EB588175733CD4D181E4761DC7B9D283AF6458288ABC2FCE`). Closure review v002 passed after correction. The v003 static inventory remains the original 36-file snapshot; later correction and closure records are separately named and hash-checked.
 - Closure review v001: GAP (P2), report `reviews/closure-review-v001.md`, SHA-256 `603F526BC8034F6F9E7BBB59ED85F7020E9D6A9D7E8237A92A4748C24241811C`.
 - Closure review v002: PASS (ROUTINE), report `reviews/closure-review-v002.md`, SHA-256 `2C82CC6839F04004E4D82119EF263432D36A6DE4829A7B61F4FCAFF9BB4D40B1`. It verified the corrected log and note, unchanged C1/C2 trees, all 36 inventory entries, cleanup records, executable hash, and event/state continuity through sequence 82.
-- Post-closure correction commit C3: pending; this commit will preserve the correction, both closure reports, and this updated log. A following record-log commit will record C3's ID and mark the run complete.
+- Post-closure record commit C3: `7cc54f3bcf0f89208c813fb865164f7c0aa91054`; it preserves the correction, both closure reports, final log, and append-only closure evidence. This follow-up log update records C3; the corresponding terminal state is committed with this update.
 - The default sandbox denied writes to `.git/index.lock`; the authorized Git write path is used for the required commits.
 ## Retention
 
