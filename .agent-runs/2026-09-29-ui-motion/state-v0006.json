@@ -1,0 +1,134 @@
+{
+  "schema_version": 1,
+  "run_id": "2026-09-29-ui-motion",
+  "revision": 6,
+  "updated_at": "2026-09-29T12:00:12Z",
+  "run_status": "PLANNING",
+  "workspace": {
+    "path": ".agent-runs/2026-09-29-ui-motion",
+    "policy": "repository-convention",
+    "repository_base": "d6ae153a84f2879df1b5d7e5f03baa26f4a11cea"
+  },
+  "goal": {
+    "summary": "Create a visibly improved, minimal, dynamic mdreader UI informed by Google and Apple design guidance.",
+    "input_ref": "inputs/goal-v001.md",
+    "requirements": [
+      {
+        "id": "R1",
+        "text": "Make the visual redesign immediately noticeable while keeping the reading canvas calm."
+      },
+      {
+        "id": "R2",
+        "text": "Add purposeful motion and interaction feedback and honor reduced-motion preferences."
+      },
+      {
+        "id": "R3",
+        "text": "Use official Google/Apple guidance and relevant open-source patterns; adapt rather than copy."
+      },
+      {
+        "id": "R4",
+        "text": "Preserve existing behavior, accessibility, offline support, and avoid unnecessary dependencies/assets."
+      },
+      {
+        "id": "R5",
+        "text": "Update tests, run required checks, refresh root EXE, and commit per AGENTS.md."
+      }
+    ]
+  },
+  "authorization": {
+    "allowed_actions": [
+      "read repository",
+      "browse official design guidance and public GitHub sources",
+      "edit local UI and test files",
+      "capture local verification screenshots",
+      "run repository tests and build",
+      "refresh root executable",
+      "create local Git commit"
+    ],
+    "verification_requested": true,
+    "external_actions_authorized": []
+  },
+  "model_policy": {
+    "default": {
+      "model": "gpt-6-luna",
+      "reasoning_effort": "max"
+    },
+    "planner_upgrade": {
+      "model": "gpt-6-sol",
+      "reasoning_effort": "medium",
+      "earliest_cycle": 4
+    },
+    "upgrade_decisions": [],
+    "explicit_overrides": [],
+    "dispatches": [
+      {
+        "requested_reasoning_effort": "max",
+        "status": "INTERRUPTED_NO_ARTIFACTS",
+        "role": "planner",
+        "requested_model": "gpt-6-luna",
+        "task_name": "planner_ui_motion",
+        "task_summary": "Research GitHub prior art and produce the initial implementation plan.",
+        "agent_id": "/root/planner_ui_motion",
+        "assignment_status": "INTERRUPTED",
+        "policy_match": "REQUESTED_CONFIGURATION_RECORDED_RUNTIME_UNOBSERVABLE"
+      }
+    ],
+    "compliance_status": "UNVERIFIED",
+    "runtime_observability": "UNKNOWN"
+  },
+  "feedback_cycles": {
+    "used": 0,
+    "base_limit": 8,
+    "limit": 8,
+    "authorized_extensions": []
+  },
+  "user_input": {
+    "status": "NONE",
+    "question_round": 0,
+    "frontier": [],
+    "question_ref": null,
+    "answer_ref": null,
+    "confirmation_ref": null
+  },
+  "plan": {
+    "status": "DRAFT",
+    "revision": 1,
+    "artifact_ref": null,
+    "prior_art_research": {
+      "status": "NOT_ASSESSED",
+      "report_ref": null,
+      "source_refs": []
+    },
+    "requirement_map": [],
+    "review_records": []
+  },
+  "steps": [],
+  "final_reviews": {
+    "acceptance": {
+      "status": "PENDING",
+      "record_ref": null,
+      "input_revisions": []
+    },
+    "consolidation": {
+      "status": "PENDING",
+      "record_ref": null,
+      "input_revisions": []
+    },
+    "closure": {
+      "status": "PENDING",
+      "record_ref": null,
+      "input_revisions": []
+    }
+  },
+  "consolidation": {
+    "status": "NOT_STARTED",
+    "artifact_refs": [],
+    "canonical_log_ref": null,
+    "cleanup_manifest_ref": null,
+    "cleanup_receipt_ref": null,
+    "removed_log_refs": [],
+    "compacted_event_range": null
+  },
+  "escalation": null,
+  "latest_event_sequence": 6
+}

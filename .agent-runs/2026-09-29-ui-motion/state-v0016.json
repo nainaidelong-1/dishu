@@ -1,0 +1,249 @@
+{
+  "schema_version": 1,
+  "run_id": "2026-09-29-ui-motion",
+  "revision": 16,
+  "updated_at": "2026-09-29T12:13:23Z",
+  "run_status": "PLANNING",
+  "workspace": {
+    "path": ".agent-runs/2026-09-29-ui-motion",
+    "policy": "repository-convention",
+    "repository_base": "d6ae153a84f2879df1b5d7e5f03baa26f4a11cea"
+  },
+  "goal": {
+    "summary": "Create a visibly improved, minimal, dynamic mdreader UI informed by Google and Apple design guidance.",
+    "input_ref": "inputs/goal-v001.md",
+    "requirements": [
+      {
+        "id": "R1",
+        "text": "Make the visual redesign immediately noticeable while keeping the reading canvas calm."
+      },
+      {
+        "id": "R2",
+        "text": "Add purposeful motion and interaction feedback and honor reduced-motion preferences."
+      },
+      {
+        "id": "R3",
+        "text": "Use official Google/Apple guidance and relevant open-source patterns; adapt rather than copy."
+      },
+      {
+        "id": "R4",
+        "text": "Preserve existing behavior, accessibility, offline support, and avoid unnecessary dependencies/assets."
+      },
+      {
+        "id": "R5",
+        "text": "Update tests, run required checks, refresh root EXE, and commit per AGENTS.md."
+      }
+    ]
+  },
+  "authorization": {
+    "allowed_actions": [
+      "read repository",
+      "browse official design guidance and public GitHub sources",
+      "edit local UI and test files",
+      "capture local verification screenshots",
+      "run repository tests and build",
+      "refresh root executable",
+      "create local Git commit"
+    ],
+    "verification_requested": true,
+    "external_actions_authorized": []
+  },
+  "model_policy": {
+    "default": {
+      "model": "gpt-6-luna",
+      "reasoning_effort": "max"
+    },
+    "planner_upgrade": {
+      "model": "gpt-6-sol",
+      "reasoning_effort": "medium",
+      "earliest_cycle": 4
+    },
+    "upgrade_decisions": [],
+    "explicit_overrides": [],
+    "dispatches": [
+      {
+        "requested_reasoning_effort": "max",
+        "status": "INTERRUPTED_NO_ARTIFACTS",
+        "role": "planner",
+        "requested_model": "gpt-6-luna",
+        "task_name": "planner_ui_motion",
+        "task_summary": "Research GitHub prior art and produce the initial implementation plan.",
+        "agent_id": "/root/planner_ui_motion",
+        "assignment_status": "INTERRUPTED",
+        "policy_match": "REQUESTED_CONFIGURATION_RECORDED_RUNTIME_UNOBSERVABLE"
+      },
+      {
+        "requested_model": "gpt-6-luna",
+        "role": "planner_followup",
+        "task_summary": "Use verified prior-art refs to finish research note and implementation plan.",
+        "status": "COMPLETED",
+        "task_name": "planner_ui_motion",
+        "requested_reasoning_effort": "max",
+        "agent_id": "/root/planner_ui_motion",
+        "assignment_status": "COMPLETED",
+        "policy_match": "REQUESTED_CONFIGURATION_RECORDED_RUNTIME_UNOBSERVABLE",
+        "artifact_refs": [
+          "research/prior-art-v001.md",
+          "plans/plan-v001.md"
+        ]
+      },
+      {
+        "requested_reasoning_effort": "max",
+        "requested_model": "gpt-6-luna",
+        "task_name": "plan_reviewer_ui_motion",
+        "agent_id": "/root/plan_reviewer_ui_motion",
+        "role": "plan_reviewer",
+        "policy_match": "REQUESTED_CONFIGURATION_RECORDED_RUNTIME_UNOBSERVABLE",
+        "assignment_status": "COMPLETED",
+        "status": "COMPLETED",
+        "artifact_refs": [
+          "reviews/plan-review-v001.md"
+        ]
+      },
+      {
+        "requested_reasoning_effort": "max",
+        "task_summary": "Revise UI-04 to gate build/copy on a process check and preserve v001.",
+        "requested_model": "gpt-6-luna",
+        "role": "planner_correction",
+        "task_name": "planner_ui_motion",
+        "status": "COMPLETED",
+        "agent_id": "/root/planner_ui_motion",
+        "assignment_status": "COMPLETED",
+        "policy_match": "REQUESTED_CONFIGURATION_RECORDED_RUNTIME_UNOBSERVABLE",
+        "artifact_refs": [
+          "plans/plan-v002.md"
+        ]
+      },
+      {
+        "status": "CONFIRMED",
+        "requested_model": "gpt-6-luna",
+        "task_summary": "Review plan-v002 against finding in plan-review-v001.",
+        "requested_reasoning_effort": "max",
+        "task_name": "plan_reviewer_ui_motion",
+        "role": "plan_reviewer_correction",
+        "agent_id": "/root/plan_reviewer_ui_motion",
+        "assignment_status": "ASSIGNED",
+        "policy_match": "REQUESTED_CONFIGURATION_RECORDED_RUNTIME_UNOBSERVABLE"
+      }
+    ],
+    "compliance_status": "UNVERIFIED",
+    "runtime_observability": "UNKNOWN"
+  },
+  "feedback_cycles": {
+    "used": 1,
+    "base_limit": 8,
+    "limit": 8,
+    "authorized_extensions": []
+  },
+  "user_input": {
+    "status": "NONE",
+    "question_round": 0,
+    "frontier": [],
+    "question_ref": null,
+    "answer_ref": null,
+    "confirmation_ref": null
+  },
+  "plan": {
+    "status": "REVIEW_PENDING",
+    "revision": 2,
+    "artifact_ref": "plans/plan-v002.md",
+    "prior_art_research": {
+      "status": "ASSESSED",
+      "report_ref": "research/prior-art-v001.md",
+      "source_refs": [
+        "https://github.com/microsoft/vscode/commit/1f32dfe6453f2f2c0342a8d68634e50e67d1af04",
+        "https://github.com/Zettlr/Zettlr/commit/490e8b60255bfb24e4ecefd7a21a2e75920eeed1",
+        "https://github.com/marktext/marktext/commit/b7a5dbb6e9d30f71966eb7e001957c811b429ed9",
+        "research/official-guidance-v001.md"
+      ]
+    },
+    "requirement_map": [
+      {
+        "steps": [
+          "UI-01",
+          "UI-03"
+        ],
+        "id": "R1"
+      },
+      {
+        "steps": [
+          "UI-02",
+          "UI-03"
+        ],
+        "id": "R2"
+      },
+      {
+        "steps": [
+          "research",
+          "UI-01",
+          "UI-02"
+        ],
+        "id": "R3"
+      },
+      {
+        "steps": [
+          "UI-01",
+          "UI-02",
+          "UI-03"
+        ],
+        "id": "R4"
+      },
+      {
+        "steps": [
+          "UI-03",
+          "UI-04",
+          "UI-05"
+        ],
+        "id": "R5"
+      }
+    ],
+    "review_records": [
+      {
+        "role": "independent_plan_review",
+        "plan_ref": "plans/plan-v001.md",
+        "status": "FAIL",
+        "record_ref": "reviews/plan-review-v001.md",
+        "input_revisions": [
+          "plans/plan-v001.md",
+          "research/prior-art-v001.md",
+          "research/official-guidance-v001.md"
+        ]
+      },
+      {
+        "status": "PENDING",
+        "addresses": "reviews/plan-review-v001.md",
+        "plan_ref": "plans/plan-v002.md",
+        "role": "independent_plan_review"
+      }
+    ]
+  },
+  "steps": [],
+  "final_reviews": {
+    "acceptance": {
+      "status": "PENDING",
+      "record_ref": null,
+      "input_revisions": []
+    },
+    "consolidation": {
+      "status": "PENDING",
+      "record_ref": null,
+      "input_revisions": []
+    },
+    "closure": {
+      "status": "PENDING",
+      "record_ref": null,
+      "input_revisions": []
+    }
+  },
+  "consolidation": {
+    "status": "NOT_STARTED",
+    "artifact_refs": [],
+    "canonical_log_ref": null,
+    "cleanup_manifest_ref": null,
+    "cleanup_receipt_ref": null,
+    "removed_log_refs": [],
+    "compacted_event_range": null
+  },
+  "escalation": null,
+  "latest_event_sequence": 16
+}
