@@ -50,7 +50,7 @@ Root `mdreader.exe` was refreshed from 6,558,208 bytes (SHA-256 `54053567E6D1C14
 
 ## S5 record commit chain
 
-- Record-bundle commit: `RECORD_BUNDLE_COMMIT_ID_PENDING`.
+- Record-bundle commit: `06bd3e29b98bea78cf6e87b3567d555015b23dc3`.
 - Record-bundle-ID log commit: pending; it will replace only the single pending-ID marker above with the verified final record-bundle commit ID.
 - Independent closure review and post-closure-record commit: pending.
 - Independent consolidation review v001 passed, then a post-commit hash audit found truncated displayed paths in inventory v001/v002 and a stale self-hash entry in v002. The originals remain as historical records. `evidence/S5/record-bundle-inventory-v003.md` is the corrected authoritative static-file inventory; all 36 paths, sizes, and hashes passed independent review. The correction note is `evidence/S5/inventory-audit-correction-v001.md`; its independent PASS addendum is `reviews/consolidation-review-v002-addendum-v001.md` (SHA-256 ``$reportSha``). The original local C1 candidate `208faa38a2fb09855beaeac5575378cd9ce91b2d` will be amended with these corrections before C2.
