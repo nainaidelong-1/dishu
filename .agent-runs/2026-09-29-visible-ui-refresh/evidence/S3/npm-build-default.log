@@ -1,0 +1,31 @@
+
+> mdreader@0.1.0 build
+> tsc && vite build
+
+failed to load config from D:\桌面\md阅读器\vite.config.ts
+error during build:
+Error: Build failed with 1 error:
+
+[plugin externalize-deps]
+Error: spawn EPERM
+    at ChildProcess.spawn (node:internal/child_process:421:11)
+    at spawn (node:child_process:796:9)
+    at Object.execFile (node:child_process:349:17)
+    at exec (node:child_process:236:25)
+    at optimizeSafeRealPathSync (file:///D:/%E6%A1%8C%E9%9D%A2/md%E9%98%85%E8%AF%BB%E5%99%A8/node_modules/vite/dist/node/chunks/node.js:2438:2)
+    at windowsSafeRealPathSync (file:///D:/%E6%A1%8C%E9%9D%A2/md%E9%98%85%E8%AF%BB%E5%99%A8/node_modules/vite/dist/node/chunks/node.js:2424:3)
+    at getRealPath (file:///D:/%E6%A1%8C%E9%9D%A2/md%E9%98%85%E8%AF%BB%E5%99%A8/node_modules/vite/dist/node/chunks/node.js:28972:36)
+    at tryResolveRealFileOrType (file:///D:/%E6%A1%8C%E9%9D%A2/md%E9%98%85%E8%AF%BB%E5%99%A8/node_modules/vite/dist/node/chunks/node.js:28966:9)
+    at tryCleanFsResolve (file:///D:/%E6%A1%8C%E9%9D%A2/md%E9%98%85%E8%AF%BB%E5%99%A8/node_modules/vite/dist/node/chunks/node.js:28715:21)
+    at tryFsResolve (file:///D:/%E6%A1%8C%E9%9D%A2/md%E9%98%85%E8%AF%BB%E5%99%A8/node_modules/vite/dist/node/chunks/node.js:28708:14)
+    at aggregateBindingErrorsIntoJsError (file:///D:/%E6%A1%8C%E9%9D%A2/md%E9%98%85%E8%AF%BB%E5%99%A8/node_modules/rolldown/dist/shared/error-CRNyaqoL.mjs:48:18)
+    at unwrapBindingResult (file:///D:/%E6%A1%8C%E9%9D%A2/md%E9%98%85%E8%AF%BB%E5%99%A8/node_modules/rolldown/dist/shared/error-CRNyaqoL.mjs:18:128)
+    at #build (file:///D:/%E6%A1%8C%E9%9D%A2/md%E9%98%85%E8%AF%BB%E5%99%A8/node_modules/rolldown/dist/shared/rolldown-B-jRyK4b.mjs:133:34)
+    at async bundleConfigFile (file:///D:/%E6%A1%8C%E9%9D%A2/md%E9%98%85%E8%AF%BB%E5%99%A8/node_modules/vite/dist/node/chunks/node.js:37448:12)
+    at async bundleAndLoadConfigFile (file:///D:/%E6%A1%8C%E9%9D%A2/md%E9%98%85%E8%AF%BB%E5%99%A8/node_modules/vite/dist/node/chunks/node.js:37344:18)
+    at async loadConfigFromFile (file:///D:/%E6%A1%8C%E9%9D%A2/md%E9%98%85%E8%AF%BB%E5%99%A8/node_modules/vite/dist/node/chunks/node.js:37305:42)
+    at async resolveConfig (file:///D:/%E6%A1%8C%E9%9D%A2/md%E9%98%85%E8%AF%BB%E5%99%A8/node_modules/vite/dist/node/chunks/node.js:36906:22)
+    at async createBuilder (file:///D:/%E6%A1%8C%E9%9D%A2/md%E9%98%85%E8%AF%BB%E5%99%A8/node_modules/vite/dist/node/chunks/node.js:34478:17)
+    at async CAC.<anonymous> (file:///D:/%E6%A1%8C%E9%9D%A2/md%E9%98%85%E8%AF%BB%E5%99%A8/node_modules/vite/dist/node/cli.js:769:19) {
+  errors: [Getter/Setter]
+}
