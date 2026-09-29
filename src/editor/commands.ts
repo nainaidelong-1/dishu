@@ -25,6 +25,8 @@ export interface EditSpec {
 }
 
 export type HeadingLevel = 0 | 1 | 2 | 3 | 4 | 5 | 6;
+export type InlineFormatTag = "mark" | "u";
+export type InlineStyleProperty = "font-size" | "color";
 
 export type EditorCommand =
   | { type: "heading"; level: HeadingLevel }
@@ -37,7 +39,9 @@ export type EditorCommand =
   | { type: "link" }
   | { type: "image" }
   | { type: "horizontalRule" }
-  | { type: "wrap"; marker: string };
+  | { type: "wrap"; marker: string }
+  | { type: "wrapTag"; tag: InlineFormatTag }
+  | { type: "textStyle"; property: InlineStyleProperty; value: string | null };
 
 /** 解析某一行是几级标题（0 表示不是标题）；供工具栏显示当前状态 */
 export function headingLevelOfLine(line: string): HeadingLevel {
@@ -229,6 +233,145 @@ export function toggleWrapSpec(state: EditorState, marker: string): EditSpec {
   };
 }
 
+/** 仅允许工具栏提供的字号范围和安全颜色值，避免命令生成可执行 CSS。 */
+function isAllowedInlineStyle(property: InlineStyleProperty, value: string): boolean {
+  if (property === "font-size") {
+    const match = /^(\d{1,2})px$/.exec(value);
+    if (match === null) return false;
+    const pixels = Number(match[1]);
+    return pixels >= 10 && pixels <= 48;
+  }
+  return (
+    /^#[\da-f]{6}$/i.test(value) ||
+    /^light-dark\(\s*#[\da-f]{6}\s*,\s*#[\da-f]{6}\s*\)$/i.test(value)
+  );
+}
+
+/** Inline HTML wrapper used for semantic formatting that Markdown has no core syntax for. */
+export function toggleTagSpec(state: EditorState, tag: "mark" | "u"): EditSpec | null {
+  const selection = state.selection.main;
+  if (isInsideFencedCode(state, selection.head)) return null;
+
+  const open = `<${tag}>`;
+  const close = `</${tag}>`;
+  const text = state.doc.sliceString(selection.from, selection.to);
+  const before = state.doc.sliceString(Math.max(0, selection.from - open.length), selection.from);
+  const after = state.doc.sliceString(selection.to, Math.min(state.doc.length, selection.to + close.length));
+
+  if (text.toLowerCase().startsWith(open) && text.toLowerCase().endsWith(close) && text.length >= open.length + close.length) {
+    const inner = text.slice(open.length, text.length - close.length);
+    return {
+      changes: { from: selection.from, to: selection.to, insert: inner },
+      selection: { anchor: selection.from, head: selection.from + inner.length },
+    };
+  }
+
+  if (before.toLowerCase() === open && after.toLowerCase() === close) {
+    return {
+      changes: [
+        { from: selection.from - open.length, to: selection.from, insert: "" },
+        { from: selection.to, to: selection.to + close.length, insert: "" },
+      ],
+      selection: { anchor: selection.from - open.length, head: selection.to - open.length },
+    };
+  }
+
+  const wrapped = `${open}${text}${close}`;
+  return {
+    changes: { from: selection.from, to: selection.to, insert: wrapped },
+    selection: { anchor: selection.from + open.length, head: selection.from + open.length + text.length },
+  };
+}
+
+type InlineStyleValues = Partial<Record<InlineStyleProperty, string>>;
+
+function parseSafeInlineStyles(value: string): InlineStyleValues {
+  const styles: InlineStyleValues = {};
+  for (const declaration of value.split(";")) {
+    const separator = declaration.indexOf(":");
+    if (separator === -1) continue;
+    const property = declaration.slice(0, separator).trim().toLowerCase();
+    const styleValue = declaration.slice(separator + 1).trim();
+    if ((property === "font-size" || property === "color") && isAllowedInlineStyle(property, styleValue)) {
+      styles[property] = styleValue;
+    }
+  }
+  return styles;
+}
+
+function styleAttribute(styles: InlineStyleValues): string {
+  return (["font-size", "color"] as const)
+    .filter((property) => styles[property] !== undefined)
+    .map((property) => `${property}: ${styles[property]}`)
+    .join("; ");
+}
+
+/** Set or clear a safe text style, updating an adjacent mdreader span instead of nesting it. */
+export function setTextStyleSpec(
+  state: EditorState,
+  property: InlineStyleProperty,
+  value: string | null,
+): EditSpec | null {
+  const selection = state.selection.main;
+  if (isInsideFencedCode(state, selection.head)) return null;
+  if (value !== null && !isAllowedInlineStyle(property, value)) return null;
+
+  const selectedText = state.doc.sliceString(selection.from, selection.to);
+  const before = state.doc.sliceString(0, selection.from);
+  const after = state.doc.sliceString(selection.to, Math.min(state.doc.length, selection.to + 7));
+  const openMatch = /<span\b[^<>]*>$/i.exec(before);
+  const closeMatch = /^<\/span>/i.exec(after);
+  let currentStyles: InlineStyleValues = {};
+  let openFrom = selection.from;
+
+  if (openMatch !== null && closeMatch !== null) {
+    const currentOpen = openMatch[0];
+    const styleMatch = /\bstyle\s*=\s*(["'])(.*?)\1/i.exec(currentOpen);
+    if (styleMatch !== null) {
+      currentStyles = parseSafeInlineStyles(styleMatch[2]);
+      openFrom = selection.from - currentOpen.length;
+    }
+  }
+
+  // Resetting a style where none exists is a harmless no-op.
+  if (value === null && currentStyles[property] === undefined) {
+    return { changes: { from: selection.from, to: selection.to, insert: selectedText } };
+  }
+
+  const nextStyles = { ...currentStyles };
+  if (value === null) delete nextStyles[property];
+  else nextStyles[property] = value;
+
+  const css = styleAttribute(nextStyles);
+  if (currentStyles[property] !== undefined || (openFrom !== selection.from && Object.keys(currentStyles).length > 0)) {
+    if (css === "") {
+      const closeTo = selection.to + (closeMatch?.[0].length ?? 0);
+      return {
+        changes: [
+          { from: openFrom, to: selection.from, insert: "" },
+          { from: selection.to, to: closeTo, insert: "" },
+        ],
+        selection: { anchor: openFrom, head: openFrom + selectedText.length },
+      };
+    }
+
+    const nextOpen = `<span style="${css}">`;
+    return {
+      changes: { from: openFrom, to: selection.from, insert: nextOpen },
+      selection: { anchor: openFrom + nextOpen.length, head: openFrom + nextOpen.length + selectedText.length },
+    };
+  }
+
+  if (value === null) return { changes: { from: selection.from, to: selection.to, insert: selectedText } };
+
+  const open = `<span style="${property}: ${value}">`;
+  const wrapped = `${open}${selectedText}</span>`;
+  return {
+    changes: { from: selection.from, to: selection.to, insert: wrapped },
+    selection: { anchor: selection.from + open.length, head: selection.from + open.length + selectedText.length },
+  };
+}
+
 /** 命令 → 事务规格。返回 null 表示该位置不适合执行（例如代码块里改标题） */
 export function specForCommand(state: EditorState, command: EditorCommand): EditSpec | null {
   switch (command.type) {
@@ -254,6 +397,10 @@ export function specForCommand(state: EditorState, command: EditorCommand): Edit
       return insertHorizontalRuleSpec(state);
     case "wrap":
       return toggleWrapSpec(state, command.marker);
+    case "wrapTag":
+      return toggleTagSpec(state, command.tag);
+    case "textStyle":
+      return setTextStyleSpec(state, command.property, command.value);
     default:
       return null;
   }

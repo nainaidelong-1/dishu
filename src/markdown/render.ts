@@ -101,7 +101,7 @@ const MATHML_ATTRIBUTES = ["className", "style", "ariaHidden", "xmlns", "display
  */
 const schema = {
   ...defaultSchema,
-  tagNames: [...(defaultSchema.tagNames ?? []), ...MATHML_TAGS],
+  tagNames: [...(defaultSchema.tagNames ?? []), ...MATHML_TAGS, "mark", "u"],
   attributes: {
     ...defaultSchema.attributes,
     // 高亮 span 放行 hljs / 占位类名 / KaTeX 类名与内部类名。
@@ -222,6 +222,33 @@ export function scrubStyleValue(value: string): string | null {
   return declarations.map((decl) => `${decl.property}: ${decl.value}`).join("; ");
 }
 
+/** Restrictive text styling for user-authored spans; KaTeX keeps its separate style allowlist. */
+export function scrubInlineTextStyleValue(value: string): string | null {
+  const declarations = value
+    .split(";")
+    .map((part) => part.trim())
+    .filter((part) => part !== "")
+    .map((part) => {
+      const index = part.indexOf(":");
+      if (index === -1) return null;
+      return { property: part.slice(0, index).trim().toLowerCase(), value: part.slice(index + 1).trim() };
+    })
+    .filter((decl): decl is { property: string; value: string } => decl !== null)
+    .filter((decl) => {
+      if (decl.property === "font-size") return /^(?:1[0-9]|[2-3][0-9]|4[0-8])px$/.test(decl.value);
+      if (decl.property === "color") {
+        return (
+          /^#[\da-f]{6}$/i.test(decl.value) ||
+          /^light-dark\(\s*#[\da-f]{6}\s*,\s*#[\da-f]{6}\s*\)$/i.test(decl.value)
+        );
+      }
+      return false;
+    });
+
+  if (declarations.length === 0) return null;
+  return declarations.map((decl) => `${decl.property}: ${decl.value}`).join("; ");
+}
+
 /** 元素是否是 KaTeX 的根（`.katex` / `.katex-display`）或 MathML */
 function isKatexRoot(node: Record<string, unknown>): boolean {
   const tagName = typeof node.tagName === "string" ? node.tagName : "";
@@ -262,7 +289,13 @@ function rehypeScrubKatexStyles() {
             else properties.style = scrubbed;
           }
         } else {
-          delete properties.style;
+          if (tagName === "span" && typeof properties.style === "string") {
+            const scrubbed = scrubInlineTextStyleValue(properties.style);
+            if (scrubbed === null) delete properties.style;
+            else properties.style = scrubbed;
+          } else {
+            delete properties.style;
+          }
           // 类名只对 span 收窄：span 是 KaTeX 与高亮的载体，
           // 而 code/li/ul 的类名（language-*、task-list-item…）由 schema 管，
           // 在这里一并过滤会误伤 R-16 的语言类名。

@@ -301,16 +301,15 @@ export function EditorPane({
         <div><label>我的版本<textarea readOnly value={file.text} aria-label="我的版本" /></label><label>磁盘版本<textarea readOnly value={diskText} aria-label="磁盘版本" /></label></div>
       </section> : null}
 
-      {mode === "preview" ? null : (
-        <EditorToolbar
-          headingLevel={headingLevelOfLine(currentLine)}
-          onCommand={(command: EditorCommand) => {
-            const done = editorRef.current?.runCommand(command);
-            // 代码块里改标题这类"位置不合适"的命令要给出反馈，不能静默无事发生
-            if (done === false) onNotice?.("当前位置不支持该格式（例如围栏代码块内）");
-          }}
-        />
-      )}
+      <EditorToolbar
+        headingLevel={headingLevelOfLine(currentLine)}
+        compact={mode === "preview"}
+        onCommand={(command: EditorCommand) => {
+          const done = editorRef.current?.runCommand(command);
+          // 代码块里改标题这类"位置不合适"的命令要给出反馈，不能静默无事发生
+          if (done === false) onNotice?.("当前位置不支持该格式（例如围栏代码块内）");
+        }}
+      />
 
       <div
         className={`doc-body doc-body-${mode}${verticalSplit && mode === "split" ? " doc-body-vertical" : ""}`}

@@ -18,8 +18,10 @@ import {
   insertTableSpec,
   isInsideFencedCode,
   setHeadingSpec,
+  setTextStyleSpec,
   specForCommand,
   toggleLinePrefixSpec,
+  toggleTagSpec,
   toggleWrapSpec,
   wrapInlineMathSpec,
   type EditSpec,
@@ -174,6 +176,52 @@ describe("toggleWrapSpec（粗体 / 斜体 / 行内代码）", () => {
     const doc = "abc";
     const state = EditorState.create({ doc, selection: { anchor: 0, head: 3 } });
     expect(apply(doc, toggleWrapSpec(state, "*"))?.text).toBe("*abc*");
+  });
+});
+
+describe("文字样式命令", () => {
+  it("添加与移除高亮和下划线标签，并保留文本选区", () => {
+    const doc = "选中这段文字";
+    const state = EditorState.create({ doc, selection: { anchor: 2, head: 6 } });
+    const highlighted = apply(doc, toggleTagSpec(state, "mark"));
+    expect(highlighted?.text).toBe("选中<mark>这段文字</mark>");
+    expect(highlighted?.text.slice(highlighted.from, highlighted.to)).toBe("这段文字");
+
+    const underlined = apply("<u>文字</u>", toggleTagSpec(EditorState.create({
+      doc: "<u>文字</u>", selection: { anchor: 3, head: 5 },
+    }), "u"));
+    expect(underlined?.text).toBe("文字");
+  });
+
+  it("代码围栏内部不接受 HTML 样式命令", () => {
+    const doc = "```\ncode\n```";
+    const state = EditorState.create({ doc, selection: { anchor: 7, head: 11 } });
+    expect(toggleTagSpec(state, "mark")).toBeNull();
+    expect(setTextStyleSpec(state, "font-size", "20px")).toBeNull();
+  });
+
+  it("字号和颜色合并在同一个 span，清除一种样式时保留另一种", () => {
+    const selected = "文字";
+    const doc = `<span style="font-size: 20px">${selected}</span>`;
+    const start = doc.indexOf(selected);
+    const state = EditorState.create({ doc, selection: { anchor: start, head: start + selected.length } });
+    const colored = apply(doc, setTextStyleSpec(state, "color", "#0b57d0"));
+    expect(colored?.text).toBe('<span style="font-size: 20px; color: #0b57d0">文字</span>');
+
+    const coloredStart = colored!.text.indexOf(selected);
+    const clearSizeState = EditorState.create({
+      doc: colored!.text,
+      selection: { anchor: coloredStart, head: coloredStart + selected.length },
+    });
+    const sizeCleared = apply(colored!.text, setTextStyleSpec(clearSizeState, "font-size", null));
+    expect(sizeCleared?.text).toBe('<span style="color: #0b57d0">文字</span>');
+  });
+
+  it("只接受安全的字号和颜色值", () => {
+    const state = EditorState.create({ doc: "文字", selection: { anchor: 0, head: 2 } });
+    expect(setTextStyleSpec(state, "font-size", "72px")).toBeNull();
+    expect(setTextStyleSpec(state, "color", "red")).toBeNull();
+    expect(setTextStyleSpec(state, "color", "url(javascript:alert(1))")).toBeNull();
   });
 });
 

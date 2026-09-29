@@ -20,6 +20,7 @@ import {
   normalizeAnchor,
   renderMarkdown,
   resolveAnchor,
+  scrubInlineTextStyleValue,
   scrubStyleValue,
 } from "./render";
 
@@ -378,6 +379,27 @@ describe("公式与净化的交界（R-20 在 R-37 上的延伸）", () => {
     expect(html).toContain("盖住界面");
   });
 
+  it("保留受限的字号与文字颜色，并删除其它 CSS 声明", () => {
+    const html = renderMarkdown(
+      '<span style="font-size:24px;color:light-dark(#0b57d0,#a8c7fa);position:fixed;background:url(https://evil.example/x)">强调</span>',
+    );
+
+    expect(html).toContain('font-size: 24px');
+    expect(html).toMatch(/color: light-dark\(#0b57d0,\s*#a8c7fa\)/);
+    expect(html).not.toContain("position:");
+    expect(html).not.toContain("background:");
+    expect(html).not.toContain("evil.example");
+  });
+
+  it("高亮与下划线语义标签可以安全保留", () => {
+    const html = renderMarkdown("<mark>重点</mark>，<u>强调</u>");
+
+    expect(html).toContain("<mark>");
+    expect(html).toContain("重点</span></mark>");
+    expect(html).toContain("<u>");
+    expect(html).toContain("强调</span></u>");
+  });
+
   it("冒充 katex 的元素：危险声明被剥掉，安全声明保留", () => {
     const html = renderMarkdown(
       '<span class="katex" style="height:1em;background:url(http://evil.example/x.png)">x</span>',
@@ -410,6 +432,14 @@ describe("scrubStyleValue", () => {
   it("全部被过滤时返回 null（调用方据此删除 style）", () => {
     expect(scrubStyleValue("color: red")).toBeNull();
     expect(scrubStyleValue("")).toBeNull();
+  });
+});
+
+describe("scrubInlineTextStyleValue", () => {
+  it("仅放行工具栏支持的字号和颜色", () => {
+    expect(scrubInlineTextStyleValue("font-size: 24px; color: #0b57d0; position: fixed"))
+      .toBe("font-size: 24px; color: #0b57d0");
+    expect(scrubInlineTextStyleValue("font-size: 72px; color: url(javascript:alert(1))")).toBeNull();
   });
 });
 

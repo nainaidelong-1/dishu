@@ -10,9 +10,9 @@ import { describe, expect, it, vi } from "vitest";
 
 import { EditorToolbar } from "./EditorToolbar";
 
-function setup(headingLevel: Parameters<typeof EditorToolbar>[0]["headingLevel"] = 0) {
+function setup(headingLevel: Parameters<typeof EditorToolbar>[0]["headingLevel"] = 0, compact = false) {
   const onCommand = vi.fn();
-  render(<EditorToolbar headingLevel={headingLevel} onCommand={onCommand} />);
+  render(<EditorToolbar headingLevel={headingLevel} compact={compact} onCommand={onCommand} />);
   return { onCommand };
 }
 
@@ -95,6 +95,44 @@ describe("EditorToolbar", () => {
 
     fireEvent.click(screen.getByTestId("format-link"));
     expect(onCommand).toHaveBeenLastCalledWith({ type: "link" });
+  });
+
+  it("下划线命令可从工具栏执行", () => {
+    const { onCommand } = setup();
+    fireEvent.click(screen.getByTestId("format-underline"));
+    expect(onCommand).toHaveBeenLastCalledWith({ type: "wrapTag", tag: "u" });
+  });
+
+  it("预览模式保留文字格式工具并隐藏源码结构操作", () => {
+    setup(0, true);
+    expect(screen.getByTestId("format-underline")).toBeInTheDocument();
+    expect(screen.getByTestId("text-style-menu")).toBeInTheDocument();
+    expect(screen.queryByTestId("format-menu")).toBeNull();
+    expect(screen.queryByTestId("insert-menu")).toBeNull();
+  });
+
+  it("文字样式面板支持字号、语义色板、自定义颜色与高亮", () => {
+    const { onCommand } = setup();
+    fireEvent.click(screen.getByTestId("text-style-menu"));
+    expect(screen.getByRole("dialog", { name: "文字样式" })).toBeInTheDocument();
+
+    fireEvent.change(screen.getByTestId("format-font-size"), { target: { value: "24" } });
+    expect(onCommand).toHaveBeenLastCalledWith({ type: "textStyle", property: "font-size", value: "24px" });
+    expect(screen.getByTestId("text-style-popover")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId("format-color-blue"));
+    expect(onCommand).toHaveBeenLastCalledWith({
+      type: "textStyle", property: "color", value: "light-dark(#0b57d0, #a8c7fa)",
+    });
+
+    fireEvent.change(screen.getByTestId("format-color-custom"), { target: { value: "#123456" } });
+    expect(onCommand).toHaveBeenLastCalledWith({ type: "textStyle", property: "color", value: "#123456" });
+
+    fireEvent.click(screen.getByTestId("format-color-reset"));
+    expect(onCommand).toHaveBeenLastCalledWith({ type: "textStyle", property: "color", value: null });
+
+    fireEvent.click(screen.getByTestId("format-highlight"));
+    expect(onCommand).toHaveBeenLastCalledWith({ type: "wrapTag", tag: "mark" });
   });
 
   it("Esc 收起菜单", () => {

@@ -178,9 +178,12 @@ describe("EditorPane · 视图模式", () => {
     expect(handlers.onNotice).toHaveBeenCalledWith(expect.stringContaining("不支持"));
   });
 
-  it("纯预览模式下没有工具栏", () => {
+  it("纯预览模式只显示行内格式工具", () => {
     renderPane({ initialMode: "preview" });
-    expect(screen.queryByTestId("editor-toolbar")).toBeNull();
+    expect(screen.getByTestId("editor-toolbar")).toHaveAttribute("data-compact", "true");
+    expect(screen.getByTestId("text-style-menu")).toBeInTheDocument();
+    expect(screen.queryByTestId("format-menu")).toBeNull();
+    expect(screen.queryByTestId("insert-menu")).toBeNull();
   });
 
   it("双击预览区块后在原位置编辑源码，并通过 CodeMirror 替换文档范围", () => {

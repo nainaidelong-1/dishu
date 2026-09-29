@@ -15,6 +15,8 @@ import type { EditorCommand, HeadingLevel } from "../editor/commands";
 export interface EditorToolbarProps {
   /** 当前光标所在行的标题级别（0 表示正文） */
   headingLevel: HeadingLevel;
+  /** 预览模式只显示适用于所选文本的行内格式 */
+  compact?: boolean;
   /** 命令被调用；返回 false 表示该位置不支持（例如代码块里改标题） */
   onCommand(command: EditorCommand): void;
 }
@@ -41,10 +43,22 @@ const INSERT_OPTIONS: Array<[string, EditorCommand]> = [
   ["分隔线", { type: "horizontalRule" }],
 ];
 
-type MenuName = "heading" | "insert";
+type MenuName = "heading" | "insert" | "text-style";
 
-export function EditorToolbar({ headingLevel, onCommand }: EditorToolbarProps) {
+const FONT_SIZES = [12, 14, 16, 18, 20, 24, 28, 32, 40, 48];
+const TEXT_COLORS = [
+  ["red", "红色", "light-dark(#b3261e, #f2b8b5)"],
+  ["orange", "橙色", "light-dark(#8b5000, #ffb86b)"],
+  ["yellow", "黄色", "light-dark(#705c00, #f1df8a)"],
+  ["green", "绿色", "light-dark(#146c2e, #81c995)"],
+  ["blue", "蓝色", "light-dark(#0b57d0, #a8c7fa)"],
+  ["purple", "紫色", "light-dark(#6750a4, #d0bcff)"],
+  ["pink", "粉色", "light-dark(#9c4146, #ffb2b7)"],
+] as const;
+
+export function EditorToolbar({ headingLevel, onCommand, compact = false }: EditorToolbarProps) {
   const [openMenu, setOpenMenu] = useState<MenuName | null>(null);
+  const [fontSizeValue, setFontSizeValue] = useState("");
   const rootRef = useRef<HTMLDivElement>(null);
 
   // 点击别处 / 按 Esc 收起菜单
@@ -66,13 +80,14 @@ export function EditorToolbar({ headingLevel, onCommand }: EditorToolbarProps) {
     };
   }, [openMenu]);
 
-  const run = (command: EditorCommand): void => {
+  const run = (command: EditorCommand, closeMenu = true): void => {
     onCommand(command);
-    setOpenMenu(null);
+    if (closeMenu) setOpenMenu(null);
   };
 
   return (
-    <div className="editor-toolbar" ref={rootRef} data-testid="editor-toolbar">
+    <div className="editor-toolbar" ref={rootRef} data-compact={compact} data-testid="editor-toolbar">
+      {!compact ? <>
       <div className="toolbar-menu-anchor">
         <button
           type="button"
@@ -136,6 +151,9 @@ export function EditorToolbar({ headingLevel, onCommand }: EditorToolbarProps) {
         ) : null}
       </div>
 
+      <div className="toolbar-divider" aria-hidden="true" />
+      </> : null}
+
       {/* 行内格式放在工具栏而不是快捷键：见 SourceEditor 里关于 Ctrl+B/I 被浏览器占用的说明 */}
       <button
         type="button"
@@ -158,6 +176,15 @@ export function EditorToolbar({ headingLevel, onCommand }: EditorToolbarProps) {
       <button
         type="button"
         className="btn btn-ghost"
+        onClick={() => run({ type: "wrapTag", tag: "u" })}
+        title="为选中文本添加或移除下划线"
+        data-testid="format-underline"
+      >
+        下划线
+      </button>
+      <button
+        type="button"
+        className="btn btn-ghost"
         onClick={() => run({ type: "link" })}
         title="插入链接"
         data-testid="format-link"
@@ -165,9 +192,99 @@ export function EditorToolbar({ headingLevel, onCommand }: EditorToolbarProps) {
         链接
       </button>
 
-      <span className="editor-toolbar-hint">
-        公式块 <kbd>Ctrl+Alt+M</kbd> · 标题 <kbd>Ctrl+1…6</kbd>
-      </span>
+      <div className="toolbar-menu-anchor toolbar-style-anchor">
+        <button
+          type="button"
+          className="btn btn-ghost toolbar-style-trigger"
+          aria-haspopup="dialog"
+          aria-expanded={openMenu === "text-style"}
+          onClick={() => setOpenMenu((open) => (open === "text-style" ? null : "text-style"))}
+          data-testid="text-style-menu"
+          title="修改字号、文字颜色或高亮"
+        >
+          <span className="toolbar-style-trigger-mark" aria-hidden="true">A</span>
+          <span>文字样式</span>
+          <span className="toolbar-chevron" aria-hidden="true">⌄</span>
+        </button>
+
+        {openMenu === "text-style" ? (
+          <section className="toolbar-format-popover" role="dialog" aria-label="文字样式" data-testid="text-style-popover">
+            <div className="toolbar-format-section">
+              <label className="toolbar-format-label" htmlFor="toolbar-font-size">字号</label>
+              <select
+                id="toolbar-font-size"
+                className="toolbar-font-size-select"
+                value={fontSizeValue}
+                onChange={(event) => {
+                  const value = event.target.value;
+                  setFontSizeValue("");
+                  run({ type: "textStyle", property: "font-size", value: value === "reset" ? null : `${value}px` }, false);
+                }}
+                data-testid="format-font-size"
+              >
+                <option value="">选择字号</option>
+                {FONT_SIZES.map((size) => <option key={size} value={size}>{size}px</option>)}
+                <option value="reset">恢复默认</option>
+              </select>
+            </div>
+
+            <div className="toolbar-format-section">
+              <span className="toolbar-format-label">文字颜色</span>
+              <div className="toolbar-color-row" role="group" aria-label="文字颜色">
+                {TEXT_COLORS.map(([name, label, value]) => (
+                  <button
+                    key={name}
+                    type="button"
+                    className={`toolbar-color-swatch toolbar-color-swatch-${name}`}
+                    style={{ backgroundColor: value }}
+                    aria-label={label}
+                    title={label}
+                    onClick={() => run({ type: "textStyle", property: "color", value }, false)}
+                    data-testid={`format-color-${name}`}
+                  />
+                ))}
+                <label className="toolbar-custom-color" title="自定义颜色">
+                  <input
+                    type="color"
+                    aria-label="自定义文字颜色"
+                    defaultValue="#0b57d0"
+                    onChange={(event) => run({ type: "textStyle", property: "color", value: event.target.value }, false)}
+                    data-testid="format-color-custom"
+                  />
+                  <span aria-hidden="true">＋</span>
+                </label>
+                <button
+                  type="button"
+                  className="toolbar-color-reset"
+                  onClick={() => run({ type: "textStyle", property: "color", value: null }, false)}
+                  data-testid="format-color-reset"
+                >
+                  默认
+                </button>
+              </div>
+            </div>
+
+            <div className="toolbar-format-section toolbar-format-emphasis">
+              <button
+                type="button"
+                className="toolbar-emphasis-button"
+                onClick={() => run({ type: "wrapTag", tag: "mark" }, false)}
+                data-testid="format-highlight"
+              >
+                <span className="toolbar-highlight-glyph" aria-hidden="true">ab</span>
+                高亮
+              </button>
+              <span className="toolbar-format-caption">为选中文字添加柔和底色</span>
+            </div>
+          </section>
+        ) : null}
+      </div>
+
+      {!compact ? (
+        <span className="editor-toolbar-hint">
+          公式块 <kbd>Ctrl+Alt+M</kbd> · 标题 <kbd>Ctrl+1…6</kbd>
+        </span>
+      ) : null}
     </div>
   );
 }

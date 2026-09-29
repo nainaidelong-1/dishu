@@ -252,8 +252,7 @@ export const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(fu
     view.dispatch({
       changes: spec.changes,
       selection: spec.selection,
-      // userEvent 让撤销历史把这条命今与逐字输入区分开（分组更合理）
-      userEvent: "input.command",
+      annotations: [Transaction.userEvent.of("input.command"), isolateHistory.of("full")],
       scrollIntoView: true,
     });
     view.focus();

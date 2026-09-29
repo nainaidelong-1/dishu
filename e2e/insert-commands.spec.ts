@@ -93,6 +93,55 @@ test("工具栏加粗 / 斜体 / 链接都能落到源码上（R-38）", async (
   await expect.poll(() => editorText(page)).toContain("](url)");
 });
 
+test("字号、文字颜色、高亮和下划线同步写入源码与预览", async ({ page }) => {
+  await replaceEditorText(page, "样式示例");
+  await page.getByTestId("editor").locator(".cm-content").click();
+  await page.keyboard.press("ControlOrMeta+a");
+
+  await page.getByTestId("text-style-menu").click();
+  await page.getByTestId("format-font-size").selectOption("24");
+  await page.getByTestId("format-color-blue").click();
+  await page.getByTestId("format-highlight").click();
+  await page.getByTestId("format-underline").click();
+
+  await expect.poll(() => editorText(page)).toContain("font-size: 24px");
+  await expect.poll(() => editorText(page)).toContain("light-dark(#0b57d0, #a8c7fa)");
+  await expect.poll(() => editorText(page)).toContain("<mark>");
+  await expect.poll(() => editorText(page)).toContain("<u>");
+
+  const formatted = page.getByTestId("preview").locator("span[style*='font-size']");
+  await expect(formatted).toHaveCSS("font-size", "24px");
+  await expect(formatted.locator("mark u")).toHaveText("样式示例");
+
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(() => editorText(page)).not.toContain("<u>");
+  await expect.poll(() => editorText(page)).toContain("<mark>");
+  await page.keyboard.press("ControlOrMeta+y");
+  await expect.poll(() => editorText(page)).toContain("<u>");
+});
+
+test("预览中选中文字后可通过紧凑工具栏修改样式", async ({ page }) => {
+  await replaceEditorText(page, "预览里的文字");
+  await page.getByTestId("view-preview").click();
+
+  const previewText = page.getByTestId("preview").locator(".md-source-text").filter({ hasText: "预览里的文字" });
+  await expect(previewText).toHaveText("预览里的文字");
+  await previewText.evaluate((element) => {
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    const selection = window.getSelection();
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+  });
+
+  await expect(page.getByTestId("editor-toolbar")).toHaveAttribute("data-compact", "true");
+  await page.getByTestId("text-style-menu").click();
+  await page.getByTestId("format-color-green").click();
+
+  await expect.poll(() => editorText(page)).toContain("light-dark(#146c2e, #81c995)");
+  await expect(page.getByTestId("preview").locator("span[style*='color']")).toHaveText("预览里的文字");
+});
+
 test("代码块内改标题会被拒绝并提示（R-38 的边界）", async ({ page }) => {
   await replaceEditorText(page, ["```", "code", "```"].join("\n"));
 
