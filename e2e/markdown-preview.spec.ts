@@ -113,7 +113,33 @@ test("设计系统：关键结构具备预期样式，而不是一页裸 HTML", 
   // 外壳是网格布局，三行分区
   const header = page.locator(".app-header");
   await expect(header).toBeVisible();
-  expect(await header.evaluate((el) => getComputedStyle(el).backdropFilter)).toContain("blur");
+  const headerStyle = await header.evaluate((el) => {
+    const style = getComputedStyle(el);
+    return { background: style.backgroundColor, foreground: getComputedStyle(el.querySelector(".app-title")!).color, backdropFilter: style.backdropFilter };
+  });
+  expect(headerStyle.background).not.toBe("rgba(0, 0, 0, 0)");
+  expect(headerStyle.foreground).not.toBe(headerStyle.background);
+  expect(headerStyle.backdropFilter).toBe("none");
+
+  const preview = page.getByTestId("preview");
+  const readingPaper = page.locator(".markdown-body");
+  const readingStyle = await page.evaluate(() => {
+    const canvas = getComputedStyle(document.querySelector(".preview")!);
+    const paper = getComputedStyle(document.querySelector(".markdown-body")!);
+    return {
+      canvas: canvas.backgroundColor,
+      paper: paper.backgroundColor,
+      radius: paper.borderTopLeftRadius,
+      shadow: paper.boxShadow,
+      marginTop: parseFloat(paper.marginTop),
+    };
+  });
+  await expect(preview).toBeVisible();
+  await expect(readingPaper).toBeVisible();
+  expect(readingStyle.canvas).not.toBe(readingStyle.paper);
+  expect(readingStyle.radius).toBe("14px");
+  expect(readingStyle.shadow).not.toBe("none");
+  expect(readingStyle.marginTop).toBeGreaterThanOrEqual(8);
 
   // 预览正文使用阅读字号，而不是网格里的默认字号
   const body = page.locator(".markdown-body");

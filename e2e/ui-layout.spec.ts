@@ -2,7 +2,7 @@ import { mkdir } from "node:fs/promises";
 import { resolve } from "node:path";
 import { expect, test } from "@playwright/test";
 
-const screenshots = resolve(process.cwd(), ".agent-runs/2026-09-29-ui-motion/evidence/UI-03/screenshots");
+const screenshots = resolve(process.cwd(), "test-results/ui-layout/screenshots");
 
 function maxTransitionSeconds(value: string): number {
   return Math.max(...value.split(",").map((part) => {
@@ -92,25 +92,31 @@ test.describe("UI-03 responsive navigation and document actions", () => {
         sidebar: style(".sidebar"),
         panel: style(".document-panel"),
         panelHeader: style(".document-panel-header"),
+        documentToolbar: style(".doc-toolbar"),
+        formatToolbar: style(".editor-toolbar"),
         editorSurface: style(".cm-editor"),
         readingSurface: style(".preview"),
+        readingPaper: style(".markdown-body"),
       };
     });
     expect(layers.header.background).not.toBe(layers.sidebar.background);
     expect(layers.sidebar.background).not.toBe(layers.panel.background);
     expect(layers.panelHeader.background).not.toBe(layers.readingSurface.background);
-    expect(layers.panel.borderRadius).toBe("14px");
+    expect(layers.documentToolbar.background).not.toBe(layers.panelHeader.background);
+    expect(layers.formatToolbar.background).not.toBe(layers.documentToolbar.background);
+    expect(layers.readingSurface.background).not.toBe(layers.readingPaper.background);
+    expect(layers.panel.borderRadius).toBe("18px");
     expect(layers.panel.boxShadow).not.toBe("none");
-    expect(layers.header.backgroundAlpha).toBeGreaterThan(0);
-    expect(layers.header.backgroundAlpha).toBeLessThan(1);
-    expect(layers.header.backdropFilter).toContain("blur");
+    expect(layers.header.backgroundAlpha).toBe(1);
+    expect(layers.header.backdropFilter).toBe("none");
+    expect(layers.readingPaper.borderRadius).toBe("14px");
+    expect(layers.readingPaper.boxShadow).not.toBe("none");
 
     const statusAlpha = await page.locator(".statusbar").evaluate((element) => {
       const channels = getComputedStyle(element).backgroundColor.match(/[\d.]+/g)?.map(Number) ?? [];
       return channels.length === 4 ? channels[3] : 1;
     });
-    expect(statusAlpha).toBeGreaterThan(0);
-    expect(statusAlpha).toBeLessThan(1);
+    expect(statusAlpha).toBe(1);
 
     const selectedTab = page.getByRole("tab", { name: /README\.md/ });
     await expect(selectedTab).toHaveAttribute("aria-selected", "true");
@@ -193,6 +199,7 @@ test.describe("UI-03 responsive navigation and document actions", () => {
         panel: background(".document-panel"),
         panelHeader: background(".document-panel-header"),
         canvas: background(".preview"),
+        paper: background(".markdown-body"),
         shellAlpha: (() => {
           const channels = getComputedStyle(document.querySelector(".app-header")!).backgroundColor.match(/[\d.]+/g)?.map(Number) ?? [];
           return channels.length === 4 ? channels[3] : 1;
@@ -207,11 +214,10 @@ test.describe("UI-03 responsive navigation and document actions", () => {
     expect(colors.shell).not.toBe(colors.sidebar);
     expect(colors.sidebar).not.toBe(colors.panel);
     expect(colors.panelHeader).not.toBe(colors.canvas);
-    expect(colors.shellAlpha).toBeGreaterThan(0);
-    expect(colors.shellAlpha).toBeLessThan(1);
-    expect(colors.backdropFilter).toContain("blur");
-    expect(colors.statusbarAlpha).toBeGreaterThan(0);
-    expect(colors.statusbarAlpha).toBeLessThan(1);
+    expect(colors.canvas).not.toBe(colors.paper);
+    expect(colors.shellAlpha).toBe(1);
+    expect(colors.backdropFilter).toBe("none");
+    expect(colors.statusbarAlpha).toBe(1);
 
     const primaryColors = await page.getByRole("button", { name: "添加文件夹" }).evaluate((button) => {
       const style = getComputedStyle(button);
