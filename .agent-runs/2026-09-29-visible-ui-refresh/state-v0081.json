@@ -1,0 +1,1353 @@
+{
+  "schema_version": 1,
+  "run_id": "2026-09-29-visible-ui-refresh",
+  "revision": 81,
+  "updated_at": "2026-09-29T18:03:47Z",
+  "run_status": "CLOSURE_REVIEW",
+  "workspace": {
+    "path": ".agent-runs/2026-09-29-visible-ui-refresh",
+    "policy": "repository-convention",
+    "repository_base": "9db158fbde6cd4b78a53fbd58214f684c5b6ce7e"
+  },
+  "goal": {
+    "summary": "让 mdreader 的界面改进显著可见，同时保持阅读、编辑、标签和分屏工作流可用。",
+    "input_ref": "inputs/goal-v001.md",
+    "requirements": [
+      {
+        "id": "R1",
+        "text": "做出用户打开应用后能直观看出的界面改进，而非只微调一个小控件。"
+      },
+      {
+        "id": "R2",
+        "text": "保留现有 Markdown 阅读、编辑、多标签和分屏工作流的可用性。"
+      },
+      {
+        "id": "R3",
+        "text": "通过实际前后界面截图和项目检查证明变化可见且没有明显回归。"
+      },
+      {
+        "id": "R4",
+        "text": "遵守仓库 AGENTS.md：改动对应 Git commit，更新相关测试，交付前验证全部通过。"
+      },
+      {
+        "id": "R5",
+        "text": "不使用 Computer Use 插件。"
+      }
+    ]
+  },
+  "authorization": {
+    "allowed_actions": [
+      "read repository",
+      "read-only GitHub research",
+      "modify UI implementation",
+      "update tests",
+      "run required validation",
+      "capture before/after UI screenshots",
+      "create Git commit"
+    ],
+    "verification_requested": true,
+    "external_actions_authorized": []
+  },
+  "model_policy": {
+    "default": {
+      "model": "gpt-6-luna",
+      "reasoning_effort": "max"
+    },
+    "planner_upgrade": {
+      "model": "gpt-6-sol",
+      "reasoning_effort": "medium",
+      "earliest_cycle": 4
+    },
+    "upgrade_decisions": [
+      {
+        "next_planner_model": "gpt-6-luna",
+        "review_ref": "reviews/plan-review-v001.md",
+        "action": "KEEP_CURRENT",
+        "next_planner_reasoning_effort": "max",
+        "rationale": "Reviewer attributed findings to plan scope/authorization and executable ordering, not a model assignment failure."
+      },
+      {
+        "action": "KEEP_CURRENT",
+        "review_ref": "reviews/plan-review-v002.md",
+        "rationale": "Reviewer identified one limited evidence-integration omission; assignment compliance remains intact.",
+        "next_planner_model": "gpt-6-luna",
+        "next_planner_reasoning_effort": "max"
+      },
+      {
+        "action": "DEFER_UNTIL_CYCLE_4",
+        "review_ref": "reviews/plan-review-v003.md",
+        "next_planner_reasoning_effort": "max",
+        "rationale": "Next correction is cycle 3, before cycle 4; per policy do not upgrade early and keep default assignment.",
+        "next_planner_model": "gpt-6-luna"
+      },
+      {
+        "next_planner_model": "gpt-6-luna",
+        "next_planner_reasoning_effort": "max",
+        "review_ref": "reviews/plan-review-v004.md",
+        "action": "KEEP_CURRENT",
+        "rationale": "No plan gap; preserve default assignment if a future correction is needed."
+      }
+    ],
+    "explicit_overrides": [],
+    "dispatches": [
+      {
+        "policy_match": "MATCH",
+        "tool_outcome": "accepted agent id /root/planner_visible_ui",
+        "assigned_model": "gpt-6-luna",
+        "runtime_reported_reasoning_effort": null,
+        "model_decision": "default policy",
+        "cycle": 0,
+        "runtime_reported_model": null,
+        "requested_model": "gpt-6-luna",
+        "role": "Planner",
+        "input_revisions": [
+          "inputs/goal-v001.md"
+        ],
+        "runtime_observability": "UNAVAILABLE",
+        "requested_reasoning_effort": "max",
+        "intended_transition": "PLANNING -> PLANNING",
+        "assignment_status": "ACCEPTED",
+        "delegation_method": "spawn_agent",
+        "assigned_reasoning_effort": "max"
+      },
+      {
+        "runtime_reported_reasoning_effort": null,
+        "role": "Planner",
+        "cycle": 0,
+        "assignment_status": "ACCEPTED",
+        "requested_reasoning_effort": "max",
+        "intended_transition": "PLANNING -> PLANNING",
+        "assigned_reasoning_effort": "max",
+        "assigned_model": "gpt-6-luna",
+        "runtime_observability": "UNAVAILABLE",
+        "requested_model": "gpt-6-luna",
+        "input_revisions": [
+          "inputs/goal-v001.md"
+        ],
+        "runtime_reported_model": null,
+        "policy_match": "MATCH",
+        "attempt": 2,
+        "tool_outcome": "interrupted after extended wait; no Planner artifacts were produced",
+        "delegation_method": "followup_task",
+        "model_decision": "inherit accepted assignment"
+      },
+      {
+        "delegation_method": "spawn_agent",
+        "requested_reasoning_effort": "max",
+        "runtime_observability": "UNAVAILABLE",
+        "runtime_reported_reasoning_effort": null,
+        "assigned_model": "gpt-6-luna",
+        "assigned_reasoning_effort": "max",
+        "attempt": 3,
+        "assignment_status": "ACCEPTED",
+        "tool_outcome": "interrupted after prolonged wait; no plan/research file produced",
+        "policy_match": "MATCH",
+        "intended_transition": "PLANNING -> PLANNING",
+        "cycle": 0,
+        "input_revisions": [
+          "inputs/goal-v001.md"
+        ],
+        "requested_model": "gpt-6-luna",
+        "model_decision": "default policy",
+        "runtime_reported_model": null,
+        "role": "Planner"
+      },
+      {
+        "requested_reasoning_effort": "max",
+        "assigned_reasoning_effort": "max",
+        "assigned_model": "gpt-6-luna",
+        "cycle": 0,
+        "tool_outcome": "interrupted after no output artifacts",
+        "assignment_status": "ACCEPTED",
+        "input_revisions": [
+          "inputs/goal-v001.md",
+          "https://github.com/mui/material-ui/blob/master/skills/material-ui-theming/AGENTS.md",
+          "https://raw.githubusercontent.com/material-components/material-web/main/README.md"
+        ],
+        "requested_model": "gpt-6-luna",
+        "model_decision": "inherit accepted assignment",
+        "policy_match": "MATCH",
+        "role": "Planner",
+        "runtime_observability": "UNAVAILABLE",
+        "intended_transition": "PLANNING -> PLANNING",
+        "attempt": 4,
+        "runtime_reported_model": null,
+        "runtime_reported_reasoning_effort": null,
+        "delegation_method": "followup_task"
+      },
+      {
+        "input_revisions": [
+          "inputs/goal-v001.md",
+          "https://github.com/mui/material-ui/blob/master/skills/material-ui-theming/AGENTS.md",
+          "https://raw.githubusercontent.com/material-components/material-web/main/README.md"
+        ],
+        "runtime_reported_model": null,
+        "requested_model": "gpt-6-luna",
+        "assigned_model": "gpt-6-luna",
+        "role": "Planner",
+        "requested_reasoning_effort": "max",
+        "intended_transition": "PLANNING -> PLANNING",
+        "policy_match": "MATCH",
+        "model_decision": "default policy",
+        "runtime_observability": "UNAVAILABLE",
+        "runtime_reported_reasoning_effort": null,
+        "assignment_status": "ACCEPTED",
+        "assigned_reasoning_effort": "max",
+        "delegation_method": "spawn_agent",
+        "tool_outcome": "interrupted after prolonged wait; no plan/research files produced",
+        "cycle": 0,
+        "attempt": 5
+      },
+      {
+        "assigned_reasoning_effort": "max",
+        "tool_outcome": "accepted agent id /root/plan_review_visible_ui",
+        "policy_match": "MATCH",
+        "role": "Reviewer",
+        "model_decision": "default policy",
+        "requested_model": "gpt-6-luna",
+        "assigned_model": "gpt-6-luna",
+        "runtime_reported_reasoning_effort": null,
+        "delegation_method": "spawn_agent",
+        "runtime_observability": "UNAVAILABLE",
+        "requested_reasoning_effort": "max",
+        "assignment_status": "ACCEPTED",
+        "input_revisions": [
+          "inputs/goal-v001.md",
+          "research/prior-art-v001.md",
+          "plans/plan-v001.md",
+          "state-v0016.json"
+        ],
+        "intended_transition": "PLAN_REVIEW -> PLAN_REVIEW",
+        "cycle": 0,
+        "runtime_reported_model": null
+      },
+      {
+        "requested_reasoning_effort": "max",
+        "model_decision": "KEEP_CURRENT",
+        "runtime_reported_reasoning_effort": null,
+        "requested_model": "gpt-6-luna",
+        "role": "Planner",
+        "runtime_reported_model": null,
+        "assignment_status": "ACCEPTED",
+        "policy_match": "MATCH",
+        "assigned_model": "gpt-6-luna",
+        "runtime_observability": "UNAVAILABLE",
+        "input_revisions": [
+          "inputs/goal-v001.md",
+          "plans/plan-v001.md",
+          "reviews/plan-review-v001.md",
+          "research/prior-art-v001.md"
+        ],
+        "cycle": 1,
+        "attempt": 6,
+        "assigned_reasoning_effort": "max",
+        "delegation_method": "spawn_agent",
+        "intended_transition": "PLAN_REWORK -> PLAN_REWORK",
+        "tool_outcome": "returned PLAN_READY and created plans/plan-v002.md; no source edits"
+      },
+      {
+        "assignment_status": "ACCEPTED",
+        "policy_match": "MATCH",
+        "tool_outcome": "accepted agent id /root/plan_review_visible_ui_v002",
+        "delegation_method": "spawn_agent",
+        "role": "Reviewer",
+        "runtime_reported_model": null,
+        "assigned_model": "gpt-6-luna",
+        "cycle": 0,
+        "model_decision": "KEEP_CURRENT",
+        "runtime_reported_reasoning_effort": null,
+        "intended_transition": "PLAN_REVIEW -> PLAN_REVIEW",
+        "requested_model": "gpt-6-luna",
+        "requested_reasoning_effort": "max",
+        "runtime_observability": "UNAVAILABLE",
+        "input_revisions": [
+          "inputs/goal-v001.md",
+          "research/prior-art-v001.md",
+          "plans/plan-v002.md",
+          "state-v0022.json",
+          "reviews/plan-review-v001.md"
+        ],
+        "assigned_reasoning_effort": "max"
+      },
+      {
+        "delegation_method": "followup_task",
+        "model_decision": "inherit accepted assignment",
+        "intended_transition": "PLAN_REWORK -> PLAN_REWORK",
+        "requested_reasoning_effort": "max",
+        "assigned_model": "gpt-6-luna",
+        "role": "Reviewer",
+        "tool_outcome": "accepted followup to /root/plan_review_visible_ui_v002 with inherited accepted gpt-6-luna/max",
+        "assigned_reasoning_effort": "max",
+        "runtime_reported_model": null,
+        "policy_match": "MATCH",
+        "input_revisions": [
+          "reviews/plan-review-v002.md",
+          "state-v0025.json"
+        ],
+        "runtime_observability": "UNAVAILABLE",
+        "attempt": "severity-addendum",
+        "cycle": 0,
+        "assignment_status": "ACCEPTED",
+        "requested_model": "gpt-6-luna",
+        "runtime_reported_reasoning_effort": null
+      },
+      {
+        "runtime_observability": "UNAVAILABLE",
+        "tool_outcome": "returned PLAN_READY plan-v003; updated S5 commit scope to include all retained S1-S3 evidence",
+        "cycle": 2,
+        "input_revisions": [
+          "inputs/goal-v001.md",
+          "plans/plan-v002.md",
+          "reviews/plan-review-v002.md",
+          "reviews/plan-review-v002-addendum-v001.md"
+        ],
+        "delegation_method": "followup_task",
+        "assigned_model": "gpt-6-luna",
+        "role": "Planner",
+        "intended_transition": "PLAN_REWORK -> PLAN_REWORK",
+        "runtime_reported_reasoning_effort": null,
+        "assignment_status": "ACCEPTED",
+        "policy_match": "MATCH",
+        "attempt": 7,
+        "assigned_reasoning_effort": "max",
+        "model_decision": "KEEP_CURRENT; inherited accepted matching assignment",
+        "requested_model": "gpt-6-luna",
+        "runtime_reported_model": null,
+        "requested_reasoning_effort": "max"
+      },
+      {
+        "input_revisions": [
+          "inputs/goal-v001.md",
+          "research/prior-art-v001.md",
+          "plans/plan-v003.md",
+          "reviews/plan-review-v002.md",
+          "reviews/plan-review-v002-addendum-v001.md",
+          "state-v0031.json"
+        ],
+        "runtime_reported_model": null,
+        "assigned_model": "gpt-6-luna",
+        "cycle": 0,
+        "intended_transition": "PLAN_REVIEW -> PLAN_REVIEW",
+        "requested_reasoning_effort": "max",
+        "role": "Reviewer",
+        "assignment_status": "ACCEPTED",
+        "requested_model": "gpt-6-luna",
+        "model_decision": "KEEP_CURRENT",
+        "policy_match": "MATCH",
+        "tool_outcome": "accepted agent id /root/plan_review_visible_ui_v003",
+        "runtime_reported_reasoning_effort": null,
+        "delegation_method": "spawn_agent",
+        "assigned_reasoning_effort": "max",
+        "runtime_observability": "UNAVAILABLE"
+      },
+      {
+        "input_revisions": [
+          "inputs/goal-v001.md",
+          "plans/plan-v003.md",
+          "reviews/plan-review-v003.md",
+          "reviews/plan-review-v003.md"
+        ],
+        "delegation_method": "followup_task",
+        "model_decision": "DEFER_UNTIL_CYCLE_4; keep current default until eligible",
+        "runtime_reported_reasoning_effort": null,
+        "requested_model": "gpt-6-luna",
+        "cycle": 3,
+        "intended_transition": "PLAN_REWORK -> PLAN_REWORK",
+        "assignment_status": "ACCEPTED",
+        "attempt": 8,
+        "assigned_reasoning_effort": "max",
+        "policy_match": "MATCH",
+        "requested_reasoning_effort": "max",
+        "tool_outcome": "returned PLAN_READY plans/plan-v004.md; corrected final-log self-reference by using a two-commit record-bundle and ID-log sequence",
+        "role": "Planner",
+        "runtime_reported_model": null,
+        "runtime_observability": "UNAVAILABLE",
+        "assigned_model": "gpt-6-luna"
+      },
+      {
+        "role": "Reviewer",
+        "cycle": 0,
+        "attempt": 9,
+        "delegation_method": "spawn_agent",
+        "requested_model": "gpt-6-luna",
+        "requested_reasoning_effort": "max",
+        "assigned_model": "gpt-6-luna",
+        "assigned_reasoning_effort": "max",
+        "runtime_reported_model": null,
+        "runtime_reported_reasoning_effort": null,
+        "runtime_observability": "UNAVAILABLE",
+        "model_decision": "default policy",
+        "policy_match": "MATCH",
+        "assignment_status": "ACCEPTED",
+        "intended_transition": "PLAN_REVIEW -> PLAN_REVIEW",
+        "tool_outcome": "returned PLAN_PASS; S1 alone authorized",
+        "input_revisions": [
+          "inputs/goal-v001.md",
+          "research/prior-art-v001.md",
+          "plans/plan-v004.md",
+          "reviews/plan-review-v001.md",
+          "reviews/plan-review-v002.md",
+          "reviews/plan-review-v002-addendum-v001.md",
+          "reviews/plan-review-v003.md",
+          "state-v0037.json"
+        ]
+      },
+      {
+        "role": "Executor",
+        "cycle": 0,
+        "attempt": 10,
+        "delegation_method": "spawn_agent",
+        "requested_model": "gpt-6-luna",
+        "requested_reasoning_effort": "max",
+        "assigned_model": "gpt-6-luna",
+        "assigned_reasoning_effort": "max",
+        "runtime_reported_model": null,
+        "runtime_reported_reasoning_effort": null,
+        "runtime_observability": "UNAVAILABLE",
+        "model_decision": "default policy",
+        "policy_match": "MATCH",
+        "assignment_status": "ACCEPTED",
+        "intended_transition": "READY -> EXECUTING",
+        "tool_outcome": "STEP_DONE; recaptured Edge baseline, verified 1440x900 and SHA-256, committed PNG and note as 75ec8fe51c280ab22ac403ad524421418cbdcaf0",
+        "input_revisions": [
+          "plans/plan-v004.md",
+          "reviews/plan-review-v004.md",
+          "evidence/S1/capture.mjs",
+          "state-v0040.json"
+        ]
+      },
+      {
+        "role": "Reviewer",
+        "cycle": 0,
+        "attempt": 11,
+        "delegation_method": "spawn_agent",
+        "requested_model": "gpt-6-luna",
+        "requested_reasoning_effort": "max",
+        "assigned_model": "gpt-6-luna",
+        "assigned_reasoning_effort": "max",
+        "runtime_reported_model": null,
+        "runtime_reported_reasoning_effort": null,
+        "runtime_observability": "UNAVAILABLE",
+        "model_decision": "default policy",
+        "policy_match": "MATCH",
+        "assignment_status": "ACCEPTED",
+        "intended_transition": "EXECUTION_REVIEW -> EXECUTION_REVIEW",
+        "tool_outcome": "returned PASS for S1",
+        "input_revisions": [
+          "inputs/goal-v001.md",
+          "plans/plan-v004.md",
+          "reviews/plan-review-v004.md",
+          "evidence/S1/before-v001.png",
+          "evidence/S1/capture-note-v001.md",
+          "75ec8fe51c280ab22ac403ad524421418cbdcaf0",
+          "state-v0043.json"
+        ]
+      },
+      {
+        "role": "Executor",
+        "cycle": 0,
+        "attempt": 12,
+        "delegation_method": "spawn_agent",
+        "requested_model": "gpt-6-luna",
+        "requested_reasoning_effort": "max",
+        "assigned_model": "gpt-6-luna",
+        "assigned_reasoning_effort": "max",
+        "runtime_reported_model": null,
+        "runtime_reported_reasoning_effort": null,
+        "runtime_observability": "UNAVAILABLE",
+        "model_decision": "default policy",
+        "policy_match": "MATCH",
+        "assignment_status": "ACCEPTED",
+        "intended_transition": "READY -> EXECUTING",
+        "tool_outcome": "STEP_DONE; redesigned five workspace regions; targeted Vitest 40 passed; focused Playwright 46 passed plus ui-layout rerun 6 passed; committed S2 as 0b199935141bf4ad5290e48749b3a6ee10ca2769",
+        "input_revisions": [
+          "inputs/goal-v001.md",
+          "plans/plan-v004.md",
+          "reviews/plan-review-v004.md",
+          "evidence/S1/before-v001.png",
+          "reviews/S1-review-v001.md",
+          "src/App.css",
+          "src/App.tsx",
+          "e2e/ui-layout.spec.ts",
+          "state-v0047.json"
+        ]
+      },
+      {
+        "role": "Reviewer",
+        "cycle": 0,
+        "attempt": 13,
+        "delegation_method": "spawn_agent",
+        "requested_model": "gpt-6-luna",
+        "requested_reasoning_effort": "max",
+        "assigned_model": "gpt-6-luna",
+        "assigned_reasoning_effort": "max",
+        "runtime_reported_model": null,
+        "runtime_reported_reasoning_effort": null,
+        "runtime_observability": "UNAVAILABLE",
+        "model_decision": "default policy",
+        "policy_match": "MATCH",
+        "assignment_status": "ACCEPTED",
+        "intended_transition": "EXECUTION_REVIEW -> EXECUTION_REVIEW",
+        "tool_outcome": "returned preliminary PASS; required model metadata supplied by accepted follow-up",
+        "input_revisions": [
+          "inputs/goal-v001.md",
+          "plans/plan-v004.md",
+          "reviews/plan-review-v004.md",
+          "reviews/S1-review-v001.md",
+          "evidence/S1/before-v001.png",
+          "evidence/S2/after-v001.png",
+          "evidence/S2/visual-comparison-v001.md",
+          "src/App.css at 0b199935141bf4ad5290e48749b3a6ee10ca2769",
+          "e2e/ui-layout.spec.ts at 0b199935141bf4ad5290e48749b3a6ee10ca2769",
+          "e2e/markdown-preview.spec.ts at 0b199935141bf4ad5290e48749b3a6ee10ca2769",
+          "state-v0050.json",
+          "events.jsonl through sequence 50"
+        ]
+      },
+      {
+        "role": "Reviewer",
+        "cycle": 0,
+        "attempt": 14,
+        "delegation_method": "followup_task",
+        "requested_model": "gpt-6-luna",
+        "requested_reasoning_effort": "max",
+        "assigned_model": "gpt-6-luna",
+        "assigned_reasoning_effort": "max",
+        "runtime_reported_model": null,
+        "runtime_reported_reasoning_effort": null,
+        "runtime_observability": "UNAVAILABLE",
+        "model_decision": "inherit accepted matching Reviewer assignment",
+        "policy_match": "MATCH",
+        "assignment_status": "ACCEPTED",
+        "intended_transition": "EXECUTION_REVIEW -> EXECUTION_REVIEW",
+        "tool_outcome": "completed S2 review metadata addendum: PASS, ROUTINE, KEEP_CURRENT, next Planner gpt-6-luna/max",
+        "input_revisions": [
+          "reviews/S2-review-v001.md pending",
+          "state-v0053.json",
+          "events.jsonl through sequence 53"
+        ]
+      },
+      {
+        "role": "Executor",
+        "cycle": 0,
+        "attempt": 15,
+        "delegation_method": "spawn_agent",
+        "requested_model": "gpt-6-luna",
+        "requested_reasoning_effort": "max",
+        "assigned_model": "gpt-6-luna",
+        "assigned_reasoning_effort": "max",
+        "runtime_reported_model": null,
+        "runtime_reported_reasoning_effort": null,
+        "runtime_observability": "UNAVAILABLE",
+        "model_decision": "default policy",
+        "policy_match": "MATCH",
+        "assignment_status": "ACCEPTED",
+        "intended_transition": "READY -> EXECUTING",
+        "tool_outcome": "STEP_DONE_WITH_CONCERNS; verify 492 Vitest and 77 Rust passed; E2E 89 passed; build passed with nonfatal warnings; EXE safely refreshed and committed as 1a8b9b43384f2d4024cd1c8bfe71477b942b464c",
+        "input_revisions": [
+          "inputs/goal-v001.md",
+          "plans/plan-v004.md",
+          "reviews/plan-review-v004.md",
+          "reviews/S2-review-v001.md",
+          "package.json",
+          "AGENTS.md",
+          "state-v0056.json",
+          "root mdreader.exe precheck"
+        ]
+      },
+      {
+        "role": "Reviewer",
+        "cycle": 0,
+        "attempt": 1,
+        "delegation_method": "spawn_agent",
+        "requested_model": "gpt-6-luna",
+        "requested_reasoning_effort": "max",
+        "assigned_model": "gpt-6-luna",
+        "assigned_reasoning_effort": "max",
+        "runtime_reported_model": null,
+        "runtime_reported_reasoning_effort": null,
+        "runtime_observability": "UNAVAILABLE",
+        "model_decision": "default policy",
+        "policy_match": "MATCH",
+        "assignment_status": "ACCEPTED",
+        "intended_transition": "EXECUTION_REVIEW -> EXECUTION_REVIEW",
+        "tool_outcome": "accepted agent id /root/review_s3_exe",
+        "input_revisions": [
+          "inputs/goal-v001.md",
+          "plans/plan-v004.md",
+          "reviews/plan-review-v004.md",
+          "reviews/S2-review-v001.md",
+          "evidence/S3/verification-v001.md",
+          "evidence/S3/npm-verify-retry.log",
+          "evidence/S3/npm-e2e-retry.log",
+          "evidence/S3/npm-build-retry.log",
+          "evidence/S3/npm-build-exe.log",
+          "mdreader.exe at 1a8b9b43384f2d4024cd1c8bfe71477b942b464c",
+          "state-v0059.json"
+        ]
+      },
+      {
+        "role": "Reviewer",
+        "cycle": 0,
+        "attempt": 1,
+        "delegation_method": "spawn_agent",
+        "requested_model": "gpt-6-luna",
+        "requested_reasoning_effort": "max",
+        "assigned_model": "gpt-6-luna",
+        "assigned_reasoning_effort": "max",
+        "runtime_reported_model": null,
+        "runtime_reported_reasoning_effort": null,
+        "runtime_observability": "UNAVAILABLE",
+        "model_decision": "default policy",
+        "policy_match": "MATCH",
+        "assignment_status": "ACCEPTED",
+        "intended_transition": "READY -> ACCEPTANCE_REVIEW",
+        "tool_outcome": "accepted agent id /root/acceptance_visible_ui",
+        "input_revisions": [
+          "inputs/goal-v001.md",
+          "plans/plan-v004.md",
+          "reviews/plan-review-v004.md",
+          "reviews/S1-review-v001.md",
+          "reviews/S2-review-v001.md",
+          "reviews/S3-review-v001.md",
+          "evidence/S1/before-v001.png",
+          "evidence/S2/after-v001.png",
+          "evidence/S2/visual-comparison-v001.md",
+          "evidence/S3/verification-v001.md",
+          "75ec8fe51c280ab22ac403ad524421418cbdcaf0",
+          "0b199935141bf4ad5290e48749b3a6ee10ca2769",
+          "1a8b9b43384f2d4024cd1c8bfe71477b942b464c",
+          "state-v0063.json"
+        ]
+      },
+      {
+        "role": "Reviewer",
+        "cycle": 0,
+        "attempt": 1,
+        "delegation_method": "spawn_agent",
+        "requested_model": "gpt-6-luna",
+        "requested_reasoning_effort": "max",
+        "assigned_model": "gpt-6-luna",
+        "assigned_reasoning_effort": "max",
+        "runtime_reported_model": null,
+        "runtime_reported_reasoning_effort": null,
+        "runtime_observability": "UNAVAILABLE",
+        "model_decision": "default policy",
+        "policy_match": "MATCH",
+        "assignment_status": "ACCEPTED",
+        "intended_transition": "CONSOLIDATING -> CONSOLIDATION_REVIEW",
+        "tool_outcome": "accepted agent id /root/consolidation_review_visible_ui; default git add blocked by repository .git ACL, candidate remains in workspace for review",
+        "input_revisions": [
+          "plans/plan-v004.md",
+          "inputs/goal-v001.md",
+          "final-log-v001.md",
+          "cleanup-manifest-v001.md",
+          "cleanup-receipt-v001.md",
+          "all retained S1-S3 evidence",
+          "state-v0067.json",
+          "events.jsonl through sequence 67"
+        ]
+      },
+      {
+        "role": "Reviewer",
+        "cycle": 0,
+        "attempt": 1,
+        "delegation_method": "spawn_agent",
+        "requested_model": "gpt-6-luna",
+        "requested_reasoning_effort": "max",
+        "assigned_model": "gpt-6-luna",
+        "assigned_reasoning_effort": "max",
+        "runtime_reported_model": null,
+        "runtime_reported_reasoning_effort": null,
+        "runtime_observability": "UNAVAILABLE",
+        "model_decision": "default policy",
+        "policy_match": "MATCH",
+        "assignment_status": "ACCEPTED",
+        "intended_transition": "CONSOLIDATION_REVIEW -> CONSOLIDATION_REVIEW",
+        "tool_outcome": "accepted agent id /root/review_inventory_correction",
+        "input_revisions": [
+          "evidence/S5/inventory-audit-correction-v001.md",
+          "final-log-v001.md",
+          "cleanup-manifest-v001.md",
+          "cleanup-receipt-v001.md",
+          "evidence/S5/record-bundle-inventory-v003.md",
+          "HEAD 208faa38a2fb09855beaeac5575378cd9ce91b2d",
+          "state-v0072.json"
+        ]
+      },
+      {
+        "role": "Reviewer",
+        "cycle": 0,
+        "attempt": 1,
+        "delegation_method": "spawn_agent",
+        "requested_model": "gpt-6-luna",
+        "requested_reasoning_effort": "max",
+        "assigned_model": "gpt-6-luna",
+        "assigned_reasoning_effort": "max",
+        "runtime_reported_model": null,
+        "runtime_reported_reasoning_effort": null,
+        "runtime_observability": "UNAVAILABLE",
+        "model_decision": "default policy",
+        "policy_match": "MATCH",
+        "assignment_status": "ACCEPTED",
+        "intended_transition": "CONSOLIDATING -> CLOSURE_REVIEW",
+        "tool_outcome": "accepted agent id /root/closure_review_visible_ui",
+        "input_revisions": [
+          "plans/plan-v004.md",
+          "final-log-v001.md",
+          "cleanup-manifest-v001.md",
+          "cleanup-receipt-v001.md",
+          "evidence/S5/record-bundle-inventory-v003.md",
+          "reviews/consolidation-review-v001.md",
+          "reviews/consolidation-review-v002-addendum-v001.md",
+          "HEAD C1 ",
+          "06bd3e29b98bea78cf6e87b3567d555015b23dc3",
+          "HEAD C2 ",
+          "288acc96f3e42cb7f98c4947f71f9146b0cca548",
+          "events.jsonl through sequence 75",
+          "state-v0075.json"
+        ]
+      }
+    ],
+    "compliance_status": "ASSIGNMENT_COMPLIANT",
+    "runtime_observability": "UNAVAILABLE"
+  },
+  "feedback_cycles": {
+    "used": 3,
+    "base_limit": 8,
+    "limit": 8,
+    "authorized_extensions": []
+  },
+  "user_input": {
+    "status": "NONE",
+    "question_round": 0,
+    "frontier": [],
+    "question_ref": null,
+    "answer_ref": null,
+    "confirmation_ref": null
+  },
+  "plan": {
+    "status": "APPROVED",
+    "revision": 4,
+    "artifact_ref": "plans/plan-v004.md",
+    "prior_art_research": {
+      "source_refs": [
+        "https://github.com/mui/material-ui/blob/master/skills/material-ui-theming/AGENTS.md",
+        "https://raw.githubusercontent.com/material-components/material-web/main/README.md",
+        "https://github.com/mui/material-ui/blob/master/LICENSE",
+        "https://github.com/material-components/material-web/blob/main/LICENSE"
+      ],
+      "status": "COMPLETE",
+      "report_ref": "research/prior-art-v001.md"
+    },
+    "requirement_map": [
+      {
+        "step_ids": [
+          "S1",
+          "S2",
+          "S3",
+          "S4"
+        ],
+        "requirement_id": "R1"
+      },
+      {
+        "step_ids": [
+          "S2",
+          "S3",
+          "S4"
+        ],
+        "requirement_id": "R2"
+      },
+      {
+        "step_ids": [
+          "S1",
+          "S2",
+          "S3",
+          "S4"
+        ],
+        "requirement_id": "R3"
+      },
+      {
+        "step_ids": [
+          "S2",
+          "S3",
+          "S5"
+        ],
+        "requirement_id": "R4"
+      },
+      {
+        "step_ids": [
+          "S1",
+          "S2",
+          "S3"
+        ],
+        "requirement_id": "R5"
+      }
+    ],
+    "review_records": [
+      {
+        "verdict": "PLAN_GAP",
+        "input_revisions": [
+          "inputs/goal-v001.md",
+          "research/prior-art-v001.md",
+          "plans/plan-v001.md",
+          "state-v0016.json",
+          "state-v0018.json",
+          "events.jsonl through sequence 18"
+        ],
+        "record_ref": "reviews/plan-review-v001.md",
+        "severity": "SERIOUS_PLANNING_OR_ROUTE_ERROR",
+        "finding_refs": [
+          "F1",
+          "F2",
+          "F3",
+          "F4"
+        ],
+        "model_action": "KEEP_CURRENT"
+      },
+      {
+        "record_ref": "reviews/plan-review-v002.md",
+        "verdict": "PENDING",
+        "input_revisions": [
+          "inputs/goal-v001.md",
+          "research/prior-art-v001.md",
+          "plans/plan-v002.md",
+          "state-v0022.json"
+        ]
+      },
+      {
+        "record_sha256": "52F9936FDEEB305CA1D97555DC78F2B084774C2D85FCF358FE14345BEF04D263",
+        "verdict": "PLAN_GAP",
+        "finding_refs": [
+          "F5"
+        ],
+        "severity": "MODERATE_REQUIREMENT_COVERAGE_GAP",
+        "model_action": "KEEP_CURRENT",
+        "record_ref": "reviews/plan-review-v002.md",
+        "input_revisions": [
+          "inputs/goal-v001.md",
+          "research/prior-art-v001.md",
+          "plans/plan-v002.md",
+          "reviews/plan-review-v001.md",
+          "state-v0022.json",
+          "state-v0024.json"
+        ]
+      },
+      {
+        "severity": "SERIOUS_PLANNING_OR_ROUTE_ERROR",
+        "finding_refs": [
+          "F5"
+        ],
+        "record_sha256": "9DA08CDFD461CE3B85CCB34C1121AA5A9EF80FE4C00278D0016584FB9E0F98DF",
+        "input_revisions": [
+          "reviews/plan-review-v002.md",
+          "plans/plan-v002.md",
+          "state-v0025.json",
+          "state-v0027.json"
+        ],
+        "model_action": "KEEP_CURRENT",
+        "verdict": "PLAN_GAP",
+        "record_ref": "reviews/plan-review-v002-addendum-v001.md"
+      },
+      {
+        "input_revisions": [
+          "inputs/goal-v001.md",
+          "research/prior-art-v001.md",
+          "plans/plan-v003.md",
+          "reviews/plan-review-v002.md",
+          "reviews/plan-review-v002-addendum-v001.md",
+          "state-v0031.json"
+        ],
+        "verdict": "PENDING",
+        "record_ref": "reviews/plan-review-v003.md"
+      },
+      {
+        "verdict": "PLAN_GAP",
+        "record_sha256": "0F5F656562421A2C487D937CA89445216CB5A424B0E1B82FBD98ECE77A9D8EEA",
+        "model_action": "DEFER_UNTIL_CYCLE_4",
+        "finding_refs": [
+          "F6"
+        ],
+        "severity": "SERIOUS_PLANNING_OR_ROUTE_ERROR",
+        "input_revisions": [
+          "inputs/goal-v001.md",
+          "research/prior-art-v001.md",
+          "plans/plan-v003.md",
+          "reviews/plan-review-v001.md",
+          "reviews/plan-review-v002.md",
+          "reviews/plan-review-v002-addendum-v001.md",
+          "state-v0031.json",
+          "state-v0033.json"
+        ],
+        "record_ref": "reviews/plan-review-v003.md"
+      },
+      {
+        "verdict": "PENDING",
+        "record_ref": "reviews/plan-review-v004.md",
+        "input_revisions": [
+          "inputs/goal-v001.md",
+          "research/prior-art-v001.md",
+          "plans/plan-v004.md",
+          "reviews/plan-review-v001.md",
+          "reviews/plan-review-v002.md",
+          "reviews/plan-review-v002-addendum-v001.md",
+          "reviews/plan-review-v003.md",
+          "state-v0036.json"
+        ]
+      },
+      {
+        "verdict": "PLAN_PASS",
+        "severity": "ROUTINE",
+        "model_action": "KEEP_CURRENT",
+        "record_ref": "reviews/plan-review-v004.md",
+        "record_sha256": "2DD2D4FE9C989AFB48CC432AFE702DF4F0DAB7838222C26DCF88A65C507CAFE3",
+        "finding_refs": [],
+        "input_revisions": [
+          "inputs/goal-v001.md",
+          "research/prior-art-v001.md",
+          "plans/plan-v004.md",
+          "reviews/plan-review-v001.md",
+          "reviews/plan-review-v002.md",
+          "reviews/plan-review-v002-addendum-v001.md",
+          "reviews/plan-review-v003.md",
+          "state-v0037.json",
+          "events.jsonl through sequence 39"
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "acceptance_criteria": [
+        "capture comparable 1440x900 Edge light-theme screenshot with header, file navigation, tab, toolbar and populated preview"
+      ],
+      "evidence_requirements": [
+        "evidence/S1/before-v001.png",
+        "capture note and SHA-256"
+      ],
+      "evidence": [
+        {
+          "ref": "evidence/S1/before-v001.png",
+          "sha256": "E9E17D0E0F0928D2DF66981C8D859F3D561064039F73C83C333D32C6EA635738",
+          "dimensions": "1440x900",
+          "commit": "75ec8fe51c280ab22ac403ad524421418cbdcaf0"
+        },
+        {
+          "ref": "evidence/S1/capture-note-v001.md",
+          "commit": "75ec8fe51c280ab22ac403ad524421418cbdcaf0"
+        }
+      ],
+      "order": 1,
+      "source_revision": {
+        "diff_ref": "75ec8fe51c280ab22ac403ad524421418cbdcaf0",
+        "head": "75ec8fe51c280ab22ac403ad524421418cbdcaf0",
+        "base": "9db158fbde6cd4b78a53fbd58214f684c5b6ce7e"
+      },
+      "id": "S1",
+      "status": "APPROVED",
+      "artifact_refs": [
+        "evidence/S1/before-v001.png",
+        "evidence/S1/capture-note-v001.md"
+      ],
+      "review_records": [
+        {
+          "status": "PASS",
+          "verdict": "PASS",
+          "severity": "ROUTINE",
+          "model_action": "KEEP_CURRENT",
+          "record_ref": "reviews/S1-review-v001.md",
+          "record_sha256": "EEC60763178D0E4B6D2559A14EDBB419DA04EF14D5B4EDEB02CE0A0A2786788C",
+          "input_revisions": [
+            "inputs/goal-v001.md",
+            "plans/plan-v004.md",
+            "reviews/plan-review-v004.md",
+            "evidence/S1/before-v001.png",
+            "evidence/S1/capture-note-v001.md",
+            "75ec8fe51c280ab22ac403ad524421418cbdcaf0",
+            "state-v0043.json",
+            "events.jsonl through sequence 45"
+          ]
+        }
+      ],
+      "depends_on": []
+    },
+    {
+      "acceptance_criteria": [
+        "at least four named workspace regions show visible hierarchy changes in paired screenshots",
+        "no clipping in baseline viewport",
+        "retained core interactions and reduced-motion behavior verified"
+      ],
+      "evidence_requirements": [
+        "evidence/S2/after-v001.png",
+        "visual comparison",
+        "targeted tests"
+      ],
+      "evidence": [
+        {
+          "ref": "evidence/S2/after-v001.png",
+          "sha256": "48EBACA6D58EA0040AA29E1267AB3FF254F52AACAD4623B4204B9AD7D967B3E3",
+          "dimensions": "1440x900",
+          "commit": "0b199935141bf4ad5290e48749b3a6ee10ca2769"
+        },
+        {
+          "ref": "evidence/S2/visual-comparison-v001.md",
+          "commit": "0b199935141bf4ad5290e48749b3a6ee10ca2769"
+        },
+        {
+          "ref": "targeted verification results",
+          "vitest": "npm run test -- src/components/EditorToolbar.test.tsx src/components/PreviewPane.test.tsx: 40 passed",
+          "playwright": "npm run test:e2e -- --workers=1 e2e/ui-layout.spec.ts e2e/document-tabs.spec.ts e2e/split-pane.spec.ts e2e/markdown-preview.spec.ts e2e/insert-commands.spec.ts: 46 passed; rerun after output path change e2e/ui-layout.spec.ts: 6 passed"
+        }
+      ],
+      "order": 2,
+      "source_revision": {
+        "diff_ref": "0b199935141bf4ad5290e48749b3a6ee10ca2769",
+        "head": "0b199935141bf4ad5290e48749b3a6ee10ca2769",
+        "base": "75ec8fe51c280ab22ac403ad524421418cbdcaf0"
+      },
+      "id": "S2",
+      "status": "APPROVED",
+      "artifact_refs": [
+        "src/App.css",
+        "e2e/ui-layout.spec.ts",
+        "e2e/markdown-preview.spec.ts",
+        "evidence/S2/after-v001.png",
+        "evidence/S2/capture-note-v001.md",
+        "evidence/S2/capture.mjs",
+        "evidence/S2/visual-comparison-v001.md"
+      ],
+      "review_records": [
+        {
+          "status": "PASS",
+          "verdict": "PASS",
+          "severity": "ROUTINE",
+          "model_action": "KEEP_CURRENT",
+          "record_ref": "reviews/S2-review-v001.md",
+          "record_sha256": "9EC3AC418E41640F297FB1262528C4D4C6CB8900439598D334A61616F661EAFE",
+          "input_revisions": [
+            "inputs/goal-v001.md",
+            "plans/plan-v004.md",
+            "reviews/plan-review-v004.md",
+            "reviews/S1-review-v001.md",
+            "evidence/S1/before-v001.png",
+            "evidence/S2/after-v001.png",
+            "evidence/S2/visual-comparison-v001.md",
+            "evidence/S2/capture-note-v001.md",
+            "evidence/S2/capture.mjs",
+            "src/App.css at 0b199935141bf4ad5290e48749b3a6ee10ca2769",
+            "e2e/ui-layout.spec.ts at 0b199935141bf4ad5290e48749b3a6ee10ca2769",
+            "e2e/markdown-preview.spec.ts at 0b199935141bf4ad5290e48749b3a6ee10ca2769",
+            "state-v0050.json",
+            "events.jsonl through sequence 55"
+          ]
+        }
+      ],
+      "depends_on": [
+        "S1"
+      ]
+    },
+    {
+      "acceptance_criteria": [
+        "npm run verify, npm run test:e2e -- --workers=1, npm run build exit 0",
+        "check process before npm run build:exe; root executable safely refreshed or blocker precisely reported",
+        "source, tests, and refreshed executable committed"
+      ],
+      "evidence_requirements": [
+        "evidence/S3/verification-v001.txt",
+        "root mdreader.exe SHA-256",
+        "observed commit ID"
+      ],
+      "evidence": [
+        {
+          "ref": "root mdreader.exe process check",
+          "result": "NOT_RUNNING",
+          "checked_at": "2026-09-29T16:56:37Z"
+        },
+        {
+          "ref": "root mdreader.exe before SHA-256",
+          "sha256": "54053567E6D1C14075CA6B793AD7395ED13089B6C1EB58C3A04A1F14A5E72067"
+        },
+        {
+          "ref": "evidence/S3/verification-v001.md",
+          "commit": "1a8b9b43384f2d4024cd1c8bfe71477b942b464c"
+        },
+        {
+          "ref": "full verification",
+          "vitest": "492 passed across 36 files",
+          "rust": "77 passed",
+          "playwright": "89 passed",
+          "build": "exit 0; 644 modules; nonfatal warnings",
+          "commit": "1a8b9b43384f2d4024cd1c8bfe71477b942b464c"
+        },
+        {
+          "ref": "root mdreader.exe",
+          "process_check": "NOT_RUNNING immediately before build:exe",
+          "size_before": 6558208,
+          "size_after": 6559232,
+          "sha256_before": "54053567E6D1C14075CA6B793AD7395ED13089B6C1EB58C3A04A1F14A5E72067",
+          "sha256_after": "8232BD19049DA403FC71DCFB5DE7C028D275F59107FDE73C815C4BCDBEF1C828",
+          "commit": "1a8b9b43384f2d4024cd1c8bfe71477b942b464c"
+        }
+      ],
+      "order": 3,
+      "source_revision": {
+        "diff_ref": "1a8b9b43384f2d4024cd1c8bfe71477b942b464c",
+        "head": "1a8b9b43384f2d4024cd1c8bfe71477b942b464c",
+        "base": "0b199935141bf4ad5290e48749b3a6ee10ca2769"
+      },
+      "id": "S3",
+      "status": "APPROVED",
+      "artifact_refs": [
+        "evidence/S3/verification-v001.md",
+        "evidence/S3/npm-verify.log",
+        "evidence/S3/npm-verify-retry.log",
+        "evidence/S3/npm-e2e-default.log",
+        "evidence/S3/npm-e2e-retry.log",
+        "evidence/S3/npm-build-default.log",
+        "evidence/S3/npm-build-retry.log",
+        "evidence/S3/npm-build-exe.log",
+        "mdreader.exe"
+      ],
+      "review_records": [
+        {
+          "status": "PASS",
+          "record_ref": "reviews/S3-review-v001.md",
+          "input_revisions": [
+            "inputs/goal-v001.md",
+            "plans/plan-v004.md",
+            "reviews/plan-review-v004.md",
+            "reviews/S2-review-v001.md",
+            "evidence/S3/verification-v001.md",
+            "evidence/S3/npm-verify-retry.log",
+            "evidence/S3/npm-e2e-retry.log",
+            "evidence/S3/npm-build-retry.log",
+            "evidence/S3/npm-build-exe.log",
+            "mdreader.exe at 1a8b9b43384f2d4024cd1c8bfe71477b942b464c",
+            "state-v0059.json",
+            "state-v0061.json",
+            "events.jsonl through sequence 61"
+          ],
+          "verdict": "PASS",
+          "severity": "ROUTINE",
+          "model_action": "KEEP_CURRENT",
+          "record_sha256": "E922B00E89B40E712A620EE925FC96E85C4C0CCED4732E51034A7941F6A20175"
+        }
+      ],
+      "depends_on": [
+        "S2"
+      ]
+    },
+    {
+      "acceptance_criteria": [
+        "independent review maps R1-R5 to screenshots, diff, test results, build/exe status and commit IDs",
+        "all supported requirements pass before consolidation"
+      ],
+      "evidence_requirements": [
+        "reviews/acceptance-review-v001.md"
+      ],
+      "evidence": [
+        {
+          "ref": "reviews/acceptance-review-v001.md",
+          "verdict": "PASS",
+          "sha256": "9F4EEEB8A70B574159042470283D203C58B62FD68F6DDF92E0FAD9CA98855812",
+          "requirements": "R1-R5 pass"
+        }
+      ],
+      "order": 4,
+      "source_revision": {
+        "diff_ref": null,
+        "head": null,
+        "base": null
+      },
+      "id": "S4",
+      "status": "APPROVED",
+      "artifact_refs": [
+        "reviews/acceptance-review-v001.md"
+      ],
+      "review_records": [
+        {
+          "status": "PASS",
+          "verdict": "PASS",
+          "severity": "ROUTINE",
+          "model_action": "KEEP_CURRENT",
+          "record_ref": "reviews/acceptance-review-v001.md",
+          "record_sha256": "9F4EEEB8A70B574159042470283D203C58B62FD68F6DDF92E0FAD9CA98855812",
+          "input_revisions": [
+            "inputs/goal-v001.md",
+            "plans/plan-v004.md",
+            "reviews/plan-review-v004.md",
+            "reviews/S1-review-v001.md",
+            "reviews/S2-review-v001.md",
+            "reviews/S3-review-v001.md",
+            "evidence/S1/before-v001.png",
+            "evidence/S2/after-v001.png",
+            "evidence/S2/visual-comparison-v001.md",
+            "evidence/S3/verification-v001.md",
+            "75ec8fe51c280ab22ac403ad524421418cbdcaf0",
+            "0b199935141bf4ad5290e48749b3a6ee10ca2769",
+            "1a8b9b43384f2d4024cd1c8bfe71477b942b464c",
+            "state-v0065.json",
+            "events.jsonl through sequence 65"
+          ]
+        }
+      ],
+      "depends_on": [
+        "S1",
+        "S2",
+        "S3"
+      ]
+    },
+    {
+      "acceptance_criteria": [
+        "final log and record bundle commit preserve all evidence",
+        "cleanup targets and removed files are both empty",
+        "separate consolidation and closure reviews pass",
+        "events.jsonl remains intact"
+      ],
+      "evidence_requirements": [
+        "final-log-v001.md",
+        "cleanup-manifest-v001.md",
+        "cleanup-receipt-v001.md",
+        "reviews/consolidation-review-v001.md",
+        "reviews/closure-review-v001.md"
+      ],
+      "evidence": [],
+      "order": 5,
+      "source_revision": {
+        "diff_ref": null,
+        "head": null,
+        "base": null
+      },
+      "id": "S5",
+      "status": "IN_REVIEW",
+      "artifact_refs": [
+        "evidence/S5/closure-log-correction-v001.md"
+      ],
+      "review_records": [
+        {
+          "status": "PASS",
+          "record_ref": "reviews/consolidation-review-v001.md",
+          "input_revisions": [
+            "plans/plan-v004.md",
+            "inputs/goal-v001.md",
+            "final-log-v001.md",
+            "cleanup-manifest-v001.md",
+            "cleanup-receipt-v001.md",
+            "evidence/S5/record-bundle-inventory-v001.md",
+            "state-v0069.json",
+            "events.jsonl through sequence 69"
+          ],
+          "verdict": "PASS",
+          "severity": "ROUTINE",
+          "model_action": "KEEP_CURRENT",
+          "record_sha256": "73B69058DC8F0F109214C6348D7E3B1A14C16DDB4964DE279D31A025C810CA19"
+        },
+        {
+          "status": "PASS",
+          "verdict": "PASS",
+          "severity": "P2",
+          "model_action": "KEEP_CURRENT",
+          "record_ref": "reviews/consolidation-review-v002-addendum-v001.md",
+          "record_sha256": "9DC03E02D055AE20C127D076E98374992138B67EB4002B19FCA0A765855D567E",
+          "input_revisions": [
+            "evidence/S5/inventory-audit-correction-v001.md",
+            "evidence/S5/record-bundle-inventory-v003.md",
+            "final-log-v001.md",
+            "cleanup-manifest-v001.md",
+            "cleanup-receipt-v001.md",
+            "HEAD 208faa38a2fb09855beaeac5575378cd9ce91b2d",
+            "state-v0073.json",
+            "events.jsonl through sequence 73"
+          ]
+        }
+      ],
+      "depends_on": [
+        "S1",
+        "S2",
+        "S3",
+        "S4"
+      ]
+    }
+  ],
+  "final_reviews": {
+    "acceptance": {
+      "status": "PASS",
+      "record_ref": "reviews/acceptance-review-v001.md",
+      "input_revisions": [
+        "inputs/goal-v001.md",
+        "plans/plan-v004.md",
+        "reviews/plan-review-v004.md",
+        "reviews/S1-review-v001.md",
+        "reviews/S2-review-v001.md",
+        "reviews/S3-review-v001.md",
+        "evidence/S1/before-v001.png",
+        "evidence/S2/after-v001.png",
+        "evidence/S2/visual-comparison-v001.md",
+        "evidence/S3/verification-v001.md",
+        "75ec8fe51c280ab22ac403ad524421418cbdcaf0",
+        "0b199935141bf4ad5290e48749b3a6ee10ca2769",
+        "1a8b9b43384f2d4024cd1c8bfe71477b942b464c",
+        "state-v0065.json",
+        "events.jsonl through sequence 65"
+      ]
+    },
+    "consolidation": {
+      "status": "PENDING",
+      "record_ref": null,
+      "input_revisions": []
+    },
+    "closure": {
+      "status": "GAP",
+      "record_ref": "reviews/closure-review-v001.md",
+      "input_revisions": [
+        "plans/plan-v004.md",
+        "final-log-v001.md corrected SHA and C1/C2 description",
+        "evidence/S5/closure-log-correction-v001.md SHA 380764299B6F9954F2D142E73D93AEB486C49983FBD84C9C5FF461667729C4B0",
+        "cleanup-manifest-v001.md",
+        "cleanup-receipt-v001.md",
+        "evidence/S5/record-bundle-inventory-v003.md",
+        "reviews/consolidation-review-v001.md",
+        "reviews/consolidation-review-v002-addendum-v001.md",
+        "reviews/closure-review-v001.md",
+        "HEAD C1 06bd3e29b98bea78cf6e87b3567d555015b23dc3",
+        "HEAD C2 288acc96f3e42cb7f98c4947f71f9146b0cca548",
+        "events.jsonl through sequence 79",
+        "state-v0079.json",
+        "events.jsonl through sequence 80",
+        "state-v0080.json"
+      ],
+      "verdict": "GAP",
+      "severity": "P2",
+      "record_sha256": "603F526BC8034F6F9E7BBB59ED85F7020E9D6A9D7E8237A92A4748C24241811C"
+    }
+  },
+  "consolidation": {
+    "status": "CORRECTION_REQUIRED",
+    "artifact_refs": [
+      "final-log-v001.md",
+      "cleanup-manifest-v001.md",
+      "cleanup-receipt-v001.md",
+      "reviews/S3-review-v001.md",
+      "reviews/acceptance-review-v001.md",
+      "reviews/consolidation-review-v001.md",
+      "evidence/S5/record-bundle-inventory-v001.md",
+      "evidence/S5/record-bundle-inventory-v002.md",
+      "all retained S1-S3 evidence",
+      "state-v0001.json through state-v0071.json",
+      "events.jsonl through sequence 71",
+      "evidence/S5/inventory-audit-correction-v001.md",
+      "reviews/consolidation-review-v002-addendum-v001.md",
+      "evidence/S5/inventory-audit-correction-v001.md",
+      "evidence/S5/record-bundle-inventory-v003.md",
+      "C1 06bd3e29b98bea78cf6e87b3567d555015b23dc3 C2 288acc96f3e42cb7f98c4947f71f9146b0cca548 reviews/closure-review-v001.md",
+      "reviews/closure-review-v001.md"
+    ],
+    "canonical_log_ref": "final-log-v001.md",
+    "cleanup_manifest_ref": "cleanup-manifest-v001.md",
+    "cleanup_receipt_ref": "cleanup-receipt-v001.md",
+    "removed_log_refs": [],
+    "compacted_event_range": null
+  },
+  "escalation": null,
+  "latest_event_sequence": 81
+}
