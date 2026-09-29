@@ -1,8 +1,8 @@
 /**
  * mdreader 视觉系统。
  *
- * 设计取向：Apple 式的"克制"——灰阶很窄、只有一个强调色、层级靠留白与字重而不是线条，
- * 圆角与阴影都很轻。所有数值都收敛成变量，因为 R-26（主题）与 R-27（字号/行高/阅读宽度可调）
+ * 设计取向：用清晰的语义表面区分工作区、导航、文档控件和阅读内容，
+ * 正文保持安静。所有数值都收敛成变量，因为 R-26（主题）与 R-27（字号/行高/阅读宽度可调）
  * 后续都要靠改变量实现，写死具体数字等于给自己挖坑。
  *
  * 三条自我约束：
@@ -19,28 +19,35 @@
      这样颜色只写一份，不会出现"改了亮色忘了暗色"的分叉 */
   color-scheme: light dark;
 
-  /* 灰阶：Apple 的正文黑是 #1d1d1f，次级文字 #6e6e73，标签 #86868b */
-  --bg-app: light-dark(#f5f5f7, #1c1c1e);
-  --bg-solid: light-dark(#ffffff, #2c2c2e);
-  --bg-translucent: light-dark(rgba(255, 255, 255, 0.72), rgba(30, 30, 32, 0.72));
-  --bg-subtle: light-dark(#f0f0f2, #2c2c2e);
-  --bg-hover: light-dark(rgba(0, 0, 0, 0.04), rgba(255, 255, 255, 0.06));
-  --bg-pressed: light-dark(rgba(0, 0, 0, 0.07), rgba(255, 255, 255, 0.1));
-  --bg-code: light-dark(#f6f6f8, #242426);
+  /* Semantic surfaces keep shell, navigation, panel chrome, and reading content distinct. */
+  --bg-app: light-dark(#e8edf4, #141b26);
+  --bg-solid: light-dark(#ffffff, #252f3c);
+  --bg-translucent: light-dark(rgba(248, 250, 253, 0.96), rgba(27, 36, 49, 0.96));
+  --bg-subtle: light-dark(#e9eef5, #2a3544);
+  --bg-hover: light-dark(rgba(30, 58, 92, 0.07), rgba(211, 228, 250, 0.08));
+  --bg-pressed: light-dark(rgba(30, 58, 92, 0.12), rgba(211, 228, 250, 0.13));
+  --bg-code: light-dark(#f2f5f9, #202a36);
+  --bg-shell: light-dark(#f8fafd, #1a2330);
+  --bg-shell-glass: light-dark(rgba(248, 250, 253, 0.78), rgba(26, 35, 48, 0.78));
+  --bg-sidebar: light-dark(#edf2f8, #1b2532);
+  --bg-panel: light-dark(#f9fbfe, #202a37);
+  --bg-panel-header: light-dark(#eaf0f7, #263445);
+  --bg-toolbar: light-dark(#f3f6fa, #222e3c);
+  --bg-document: light-dark(#ffffff, #212a36);
 
   --fg: light-dark(#1d1d1f, #f5f5f7);
   --fg-secondary: light-dark(#6e6e73, #a1a1a6);
   --fg-tertiary: light-dark(#86868b, #8e8e93);
-  --fg-on-accent: light-dark(#ffffff, #ffffff);
+  --fg-on-accent: light-dark(#ffffff, #10243d);
 
-  --separator: light-dark(rgba(0, 0, 0, 0.08), rgba(255, 255, 255, 0.1));
-  --separator-strong: light-dark(rgba(0, 0, 0, 0.16), rgba(255, 255, 255, 0.2));
+  --separator: light-dark(rgba(40, 58, 82, 0.12), rgba(204, 221, 242, 0.12));
+  --separator-strong: light-dark(rgba(40, 58, 82, 0.2), rgba(204, 221, 242, 0.2));
 
-  /* 单一强调色（Apple 系统蓝），其余颜色只用于语义状态 */
-  --accent: light-dark(#0071e3, #0a84ff);
-  --accent-hover: light-dark(#0077ed, #409cff);
-  --accent-soft: light-dark(rgba(0, 113, 227, 0.1), rgba(10, 132, 255, 0.16));
-  --accent-ring: light-dark(rgba(0, 113, 227, 0.35), rgba(10, 132, 255, 0.45));
+  /* Restrained workspace accent; other colors are reserved for semantic states. */
+  --accent: light-dark(#1769c2, #68aaff);
+  --accent-hover: light-dark(#0f5caf, #85b9ff);
+  --accent-soft: light-dark(rgba(23, 105, 194, 0.12), rgba(104, 170, 255, 0.17));
+  --accent-ring: light-dark(rgba(23, 105, 194, 0.34), rgba(104, 170, 255, 0.44));
 
   --danger: light-dark(#d70015, #ff453a);
   --danger-soft: light-dark(rgba(215, 0, 21, 0.08), rgba(255, 69, 58, 0.14));
@@ -57,8 +64,9 @@
 
   /* 阴影与明暗相关，但 light-dark() 只接受颜色，
      所以阴影保留在文件末尾的按主题覆盖块里 */
-  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.04), 0 0 0 0.5px rgba(0, 0, 0, 0.05);
-  --shadow-2: 0 6px 20px rgba(0, 0, 0, 0.08), 0 0 0 0.5px rgba(0, 0, 0, 0.06);
+  --shadow-1: 0 1px 2px rgba(22, 39, 62, 0.08), 0 0 0 1px rgba(40, 58, 82, 0.04);
+  --shadow-2: 0 10px 28px rgba(22, 39, 62, 0.12), 0 0 0 1px rgba(40, 58, 82, 0.06);
+  --shadow-panel: 0 7px 22px rgba(27, 46, 70, 0.09), 0 0 0 1px rgba(40, 58, 82, 0.07);
   --shadow-inset: inset 0 0.5px 0 rgba(255, 255, 255, 0.6);
 
   /* 字体：优先系统 UI 字体，中文回落到苹方 / 微软雅黑 */
@@ -2380,3 +2388,401 @@ body {
 .search-count { position: absolute; right: 20px; bottom: 6px; z-index: 5; padding: 2px 8px; background: var(--bg-solid); border: 1px solid var(--separator); border-radius: 4px; }
 .app-header { flex-wrap: wrap; height: auto; min-height: var(--toolbar-h); }
 .doc-toolbar { flex-wrap: wrap; height: auto; min-height: var(--docbar-h); }
+
+/* ============ Workspace surface hierarchy and state feedback ============ */
+
+.app-header {
+  min-height: var(--toolbar-h);
+  padding-inline: var(--space-4);
+  background: var(--bg-shell-glass);
+  border-bottom-color: var(--separator-strong);
+  box-shadow: 0 2px 10px rgba(28, 48, 72, 0.035);
+  backdrop-filter: saturate(160%) blur(12px);
+}
+
+.app-body {
+  background: var(--bg-app);
+}
+
+.sidebar {
+  padding: var(--space-3) var(--space-2) var(--space-4);
+  background: var(--bg-sidebar);
+  border-right-color: var(--separator-strong);
+  backdrop-filter: none;
+}
+
+.tree-toolbar {
+  margin: var(--space-1) var(--space-1) var(--space-2);
+  padding: var(--space-2);
+  background: color-mix(in srgb, var(--bg-sidebar) 76%, var(--bg-solid));
+  border: 1px solid var(--separator);
+  border-radius: var(--radius-md);
+}
+
+.workspace-group {
+  margin-inline: var(--space-1);
+  padding-bottom: var(--space-1);
+}
+
+.workspace-group-head {
+  margin-block: var(--space-1);
+}
+
+.workspace-group-toggle {
+  min-height: 28px;
+  padding-inline: var(--space-2);
+  color: var(--fg-tertiary);
+  font-size: var(--text-xs);
+  letter-spacing: 0.035em;
+  text-transform: uppercase;
+}
+
+.tree-item {
+  height: 30px;
+  transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out);
+}
+
+.tree-item.is-current {
+  box-shadow: inset 2px 0 var(--accent);
+}
+
+.tree-item:focus-visible,
+.outline-item:focus-visible {
+  position: relative;
+  z-index: 1;
+}
+
+.outline-pane {
+  border-top-color: var(--separator-strong);
+}
+
+.documents-layout {
+  gap: var(--space-3);
+  padding: var(--space-3);
+  background: var(--bg-app);
+}
+
+.document-panel {
+  background: var(--bg-panel);
+  border: 1px solid var(--separator-strong);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-panel);
+  transition: border-color var(--dur) var(--ease-out), box-shadow var(--dur) var(--ease-out),
+    background-color var(--dur) var(--ease-out);
+}
+
+.document-panel--focused {
+  border-color: var(--accent-ring);
+  box-shadow: 0 0 0 2px var(--accent-soft), var(--shadow-panel);
+}
+
+.document-panel-header {
+  min-height: 44px;
+  gap: var(--space-1);
+  padding: 3px var(--space-2);
+  background: var(--bg-panel-header);
+  border-bottom: 1px solid var(--separator-strong);
+  animation: panel-chrome-in 180ms var(--ease-out);
+}
+
+@keyframes panel-chrome-in {
+  from { opacity: 0.72; transform: translateY(-3px); }
+  to { opacity: 1; transform: none; }
+}
+
+.document-tabs {
+  gap: 2px;
+  min-height: 36px;
+  padding-inline: 2px;
+  background: transparent;
+  border: 0;
+}
+
+.document-tab-wrap {
+  height: 100%;
+  max-width: 240px;
+  border: 0;
+  border-radius: var(--radius-md);
+  transition: transform var(--dur-fast) var(--ease-out), opacity var(--dur-fast) var(--ease-out);
+}
+
+.document-tab {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  gap: 0;
+  padding: 0 3px;
+  color: var(--fg-secondary);
+  transition: color var(--dur-fast) var(--ease-out);
+}
+
+.document-tab-visual {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  height: 28px;
+  padding: 0 11px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out),
+    transform var(--dur-fast) var(--ease-out);
+}
+
+.document-tab-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.document-tab.is-active {
+  color: var(--fg);
+  background: transparent;
+  box-shadow: none;
+}
+
+.document-tab.is-active .document-tab-visual {
+  color: var(--accent);
+  background: var(--bg-solid);
+  border-color: var(--separator);
+  box-shadow: inset 2px 0 var(--accent), var(--shadow-1);
+  font-weight: 600;
+}
+
+.document-tab:hover:not(.is-active) .document-tab-visual {
+  color: var(--fg);
+  background: var(--bg-hover);
+}
+
+.document-tab:active:not(.is-dragging) .document-tab-visual {
+  transform: scale(0.98);
+}
+
+.document-tab-wrap--drop-before::before,
+.document-tab-wrap--drop-after::before {
+  z-index: 3;
+  top: 3px;
+  bottom: 3px;
+  border-radius: var(--radius-full);
+  box-shadow: 0 0 0 2px var(--bg-panel-header);
+  pointer-events: none;
+}
+
+.document-tab-wrap--drop-before::before { left: -2px; }
+.document-tab-wrap--drop-after::before { right: -2px; }
+
+.document-tab-close {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin: 0 5px 0 1px;
+  border-radius: var(--radius-full);
+  transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out),
+    transform var(--dur-fast) var(--ease-out);
+}
+
+.document-tab-close:hover {
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+
+.document-tab-close:active {
+  transform: scale(0.9);
+}
+
+.document-panel-actions {
+  gap: var(--space-1);
+  padding-inline: var(--space-1);
+  border-left-color: var(--separator);
+}
+
+.document-panel-action {
+  min-height: 28px;
+  padding-inline: var(--space-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  transition: color var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);
+}
+
+.document-panel-action:hover:not(:disabled) {
+  background: var(--bg-solid);
+  border-color: var(--separator);
+}
+
+.document-panel-action:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.document,
+.documents-layout {
+  min-width: 0;
+}
+
+.document {
+  background: transparent;
+}
+
+.doc-toolbar,
+.editor-toolbar {
+  background: var(--bg-toolbar);
+  border-bottom-color: var(--separator);
+}
+
+.doc-toolbar {
+  min-height: var(--docbar-h);
+  padding-inline: var(--space-3);
+  backdrop-filter: none;
+}
+
+@media (max-width: 900px) {
+  .doc-toolbar > .btn-primary {
+    margin-left: auto;
+  }
+}
+
+.doc-body {
+  background: var(--bg-document);
+}
+
+.editor-area,
+.preview {
+  background: var(--bg-document);
+}
+
+.editor-toolbar {
+  gap: 4px;
+  padding: 4px var(--space-2);
+}
+
+.editor-toolbar .btn {
+  height: 27px;
+  padding-inline: var(--space-2);
+  border-radius: var(--radius-sm);
+}
+
+.editor-toolbar .btn:hover:not(:disabled) {
+  background: var(--bg-solid);
+}
+
+.statusbar {
+  background: var(--bg-shell-glass);
+  border-top-color: var(--separator-strong);
+  backdrop-filter: saturate(160%) blur(12px);
+}
+
+.btn,
+.segmented-item,
+.tree-action,
+.view-menu-item,
+.toolbar-menu-item,
+.document-panel-action,
+.document-tab-close,
+.outline-item {
+  transition-timing-function: var(--ease-out);
+}
+
+.tree-action,
+.view-menu-item {
+  transition: color var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out);
+}
+
+.tree-action:active,
+.view-menu-item:active {
+  color: var(--accent);
+  background: var(--bg-pressed);
+}
+
+.btn:active:not(:disabled),
+.segmented-item:active:not(:disabled),
+.tree-action:active,
+.view-menu-item:active,
+.toolbar-menu-item:active {
+  filter: brightness(0.97);
+}
+
+.btn:focus-visible,
+.segmented-item:focus-visible,
+.document-tab:focus-visible,
+.document-tab-close:focus-visible,
+.document-panel-action:focus-visible,
+.tree-action:focus-visible,
+.view-menu-item:focus-visible,
+.toolbar-menu-item:focus-visible {
+  outline-color: var(--accent);
+  outline-offset: 2px;
+}
+
+.view-menu,
+.toolbar-menu,
+.settings-popover {
+  border-color: var(--separator-strong);
+  box-shadow: var(--shadow-2);
+}
+
+:root.theme-dark {
+  --shadow-panel: 0 10px 28px rgba(0, 0, 0, 0.24), 0 0 0 1px rgba(211, 228, 250, 0.06);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not(.theme-light) {
+    --shadow-panel: 0 10px 28px rgba(0, 0, 0, 0.24), 0 0 0 1px rgba(211, 228, 250, 0.06);
+  }
+}
+
+@media (max-width: 900px) {
+  .documents-layout {
+    gap: var(--space-2);
+    padding: var(--space-2);
+  }
+
+  .sidebar {
+    padding-inline: 6px;
+  }
+
+  .document-panel-header {
+    padding-inline: 5px;
+  }
+
+  .doc-toolbar {
+    gap: var(--space-2);
+    padding-inline: var(--space-2);
+  }
+
+  .editor-toolbar {
+    flex-wrap: wrap;
+    row-gap: 3px;
+  }
+
+  .editor-toolbar > .toolbar-menu-anchor,
+  .editor-toolbar > .btn {
+    flex: none;
+  }
+
+  .editor-toolbar-hint {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .document-panel-header,
+  .view-menu,
+  .toolbar-menu,
+  .settings-popover,
+  .banner,
+  .confirm-backdrop {
+    animation: none !important;
+  }
+
+  .document-tab-visual,
+  .document-tab-close,
+  .document-panel-action,
+  .btn,
+  .segmented-item {
+    transform: none !important;
+  }
+}

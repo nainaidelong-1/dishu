@@ -243,6 +243,25 @@ describe("App", () => {
     await waitFor(() => expect((screen.getByTestId("editor") as HTMLTextAreaElement).value).toContain("README 草稿"));
   });
 
+  it("活动标签把完整按钮与内部视觉 pill 分开并保留脏标记", async () => {
+    render(<App />);
+
+    fireEvent.click(screen.getByTestId("open-workspace"));
+    await waitFor(() => expect(screen.getByTestId("tree-item-README.md")).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId("tree-item-README.md"));
+
+    const tab = await screen.findByRole("tab", { name: /README\.md/ });
+    expect(tab).toHaveAttribute("aria-selected", "true");
+    const visual = tab.querySelector(".document-tab-visual");
+    expect(visual).not.toBeNull();
+    expect(visual).toHaveTextContent("README.md");
+    expect(tab.parentElement).toContainElement(screen.getByRole("button", { name: "关闭 README.md" }));
+
+    fireEvent.change(screen.getByTestId("editor"), { target: { value: "# 草稿" } });
+    expect(visual).toContainElement(screen.getByLabelText("未保存"));
+    expect(tab).toHaveAttribute("aria-selected", "true");
+  });
+
   it("分屏时文件树在空的第二面板打开文档，方向会保存", async () => {
     render(<App />);
 

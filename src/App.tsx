@@ -1287,8 +1287,10 @@ function App() {
                   }}
                   onPointerDown={(event) => beginDocumentTabPointerDrag(event, reference, paneId)}
                 >
-                  <span>{basenameOf(reference.path)}</span>
-                  {tabDirty ? <span className="document-tab-dirty" aria-label="未保存">●</span> : null}
+                  <span className="document-tab-visual">
+                    <span className="document-tab-label">{basenameOf(reference.path)}</span>
+                    {tabDirty ? <span className="document-tab-dirty" aria-label="未保存">●</span> : null}
+                  </span>
                 </button>
                 <button
                   type="button"

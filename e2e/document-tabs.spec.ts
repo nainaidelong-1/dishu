@@ -21,6 +21,45 @@ test.beforeEach(async ({ page }) => {
   await expect(page.getByTestId("editor")).toBeVisible();
 });
 
+test("selected tab pill keeps the full button target and wrapper drop markers", async ({ page }) => {
+  const tab = page.getByRole("tab", { name: /README\.md/ });
+  await expect(tab).toHaveAttribute("aria-selected", "true");
+  await expect(tab).not.toHaveAttribute("draggable", "true");
+
+  const tabBox = await tab.boundingBox();
+  const pill = tab.locator(".document-tab-visual");
+  const pillBox = await pill.boundingBox();
+  expect(tabBox).not.toBeNull();
+  expect(pillBox).not.toBeNull();
+  expect(tabBox!.height).toBeGreaterThan(pillBox!.height);
+  await expect(pill).toContainText("README.md");
+
+  const editor = page.getByTestId("editor").locator(".cm-content");
+  await editor.click();
+  await page.keyboard.press("Control+a");
+  await page.keyboard.insertText("# README draft\n");
+  await expect(pill.getByLabel("未保存")).toBeVisible();
+
+  const wrapper = tab.locator("xpath=..");
+  const cue = await wrapper.evaluate((element) => {
+    element.classList.add("document-tab-wrap--drop-before");
+    const style = getComputedStyle(element, "::before");
+    return {
+      content: style.content,
+      width: style.width,
+      background: style.backgroundColor,
+      zIndex: style.zIndex,
+      pointerEvents: style.pointerEvents,
+    };
+  });
+  expect(cue.content).not.toBe("none");
+  expect(cue.width).toBe("2px");
+  expect(cue.background).not.toBe("rgba(0, 0, 0, 0)");
+  expect(cue.zIndex).toBe("3");
+  expect(cue.pointerEvents).toBe("none");
+  await wrapper.evaluate((element) => element.classList.remove("document-tab-wrap--drop-before"));
+});
+
 test("switching tabs retains each unsaved buffer and duplicate opens reuse the tab", async ({ page }) => {
   const editor = page.getByTestId("editor").locator(".cm-content");
   await editor.click();

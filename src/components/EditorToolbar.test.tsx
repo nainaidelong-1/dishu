@@ -40,6 +40,21 @@ describe("EditorToolbar", () => {
     expect(screen.queryByTestId("heading-3")).toBeNull();
   });
 
+  it("下拉触发器公开展开状态，当前行格式保留 radio 语义", () => {
+    setup(2);
+    const trigger = screen.getByTestId("format-menu");
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+
+    fireEvent.click(trigger);
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("menuitemradio", { name: "标题 2" })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByRole("menuitemradio", { name: "标题 1" })).toHaveAttribute("aria-checked", "false");
+
+    fireEvent.click(trigger);
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("menu", { name: "标题格式" })).toBeNull();
+  });
+
   it("可以还原为正文（level 0）", () => {
     const { onCommand } = setup(3);
     fireEvent.click(screen.getByTestId("format-menu"));
