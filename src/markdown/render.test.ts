@@ -244,6 +244,7 @@ describe("数学公式（R-37）", () => {
 
     expect(html).toContain("katex");
     expect(html).toContain("<math");
+    expect(html).toContain('title="双击编辑此公式"');
     // 原始写法不应作为文本露出
     expect(html).not.toContain("$E = mc^2$");
   });

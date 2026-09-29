@@ -10,6 +10,7 @@
  */
 
 import { act, fireEvent, render, screen } from "@testing-library/react";
+import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { PreviewPane } from "./PreviewPane";
@@ -222,6 +223,54 @@ describe("PreviewPane · 预览内源码编辑", () => {
       expect(onChange).toHaveBeenCalledWith(testCase.expected);
       unmount();
     }
+  });
+
+  it("双击行内或块级公式时只展开对应 LaTeX 源码", () => {
+    const markdown = String.raw`前文 \(P_{\mathrm{flex}}(t)\) 后文
+
+\[
+P_{\mathrm{flex}}(t) = P_{\mathrm{IDC}}(t) - P_{\mathrm{ST}}(t)
+\]`;
+    const onChange = vi.fn();
+    function ControlledPreview() {
+      const [value, setValue] = useState(markdown);
+      return <PreviewPane markdown={value} debounceMs={0} onChange={(next) => {
+        onChange(next);
+        setValue(next);
+      }} />;
+    }
+    const { container } = render(<ControlledPreview />);
+    const formulas = Array.from(container.querySelectorAll<HTMLElement>(
+      '.katex[data-source-kind="token"], .katex-display[data-source-kind="token"]',
+    ));
+    expect(formulas).toHaveLength(2);
+
+    const inlineSource = String.raw`\(P_{\mathrm{flex}}(t)\)`;
+    fireEvent.doubleClick(formulas[0] as HTMLElement);
+    let sourceEditor = screen.getByTestId("preview-source-editor");
+    expect(sourceEditor).toHaveValue(inlineSource);
+    fireEvent.change(sourceEditor, { target: { value: String.raw`\(P_{\mathrm{flex}}(t+1)\)` } });
+    fireEvent.keyDown(sourceEditor, { key: "Enter", ctrlKey: true });
+    expect(onChange).toHaveBeenCalledWith(markdown.replace(inlineSource, String.raw`\(P_{\mathrm{flex}}(t+1)\)`));
+
+    onChange.mockClear();
+    const displaySource = String.raw`\[
+P_{\mathrm{flex}}(t) = P_{\mathrm{IDC}}(t) - P_{\mathrm{ST}}(t)
+\]`;
+    const updatedMarkdown = markdown.replace(inlineSource, String.raw`\(P_{\mathrm{flex}}(t+1)\)`);
+    const updatedDisplay = container.querySelector<HTMLElement>(
+      '.katex-display[data-source-kind="token"]',
+    );
+    expect(updatedDisplay).not.toBeNull();
+    fireEvent.doubleClick(updatedDisplay as HTMLElement);
+    sourceEditor = screen.getByTestId("preview-source-editor");
+    expect(sourceEditor).toHaveValue(displaySource);
+    const replacementDisplay = String.raw`\[
+P_{\mathrm{flex}}(t) = P_{\mathrm{GLB}}(t) - P_{\mathrm{ST}}(t)
+\]`;
+    fireEvent.change(sourceEditor, { target: { value: replacementDisplay } });
+    fireEvent.keyDown(sourceEditor, { key: "Enter", ctrlKey: true });
+    expect(onChange).toHaveBeenCalledWith(updatedMarkdown.replace(displaySource, replacementDisplay));
   });
 
   it("离开源码编辑框时提交，按 Esc 时取消", () => {

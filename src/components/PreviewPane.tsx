@@ -29,7 +29,7 @@ import { useRenderedMarkdown } from "../markdown/useRenderedMarkdown";
 import { useDebouncedValue } from "../markdown/useDebouncedValue";
 import { sourceRangeForPreviewSelection, syncPreviewToSource, type SourceRange } from "../markdown/sourceRanges";
 
-type EditableBlockKind = "paragraph" | "heading" | "list" | "quote" | "table-cell" | "code";
+type EditableBlockKind = "paragraph" | "heading" | "list" | "quote" | "table-cell" | "code" | "formula";
 
 /** 停止输入多久之后重算预览（R-21）。取值偏小：既避免逐字重算，又不让人觉得预览在迟滞。 */
 export const PREVIEW_DEBOUNCE_MS = 120;
@@ -172,19 +172,28 @@ export function PreviewPane({
   const beginEdit = useCallback((event: MouseEvent<HTMLDivElement>): void => {
     const rawTarget = event.target;
     const target = rawTarget instanceof Element ? rawTarget : rawTarget instanceof Node ? rawTarget.parentElement : null;
-    const block = target?.closest<HTMLElement>('[data-editable="true"]') ?? null;
+    // KaTeX roots already carry the exact source range, but are spans rather than
+    // Markdown blocks. Prefer the formula token so double-click edits only that TeX.
+    const formula = target?.closest<HTMLElement>(
+      '.katex[data-source-kind="token"], .katex-display[data-source-kind="token"]',
+    ) ?? null;
+    const block = formula ?? target?.closest<HTMLElement>('[data-editable="true"]') ?? null;
     if (!block || !containerRef.current?.contains(block)) return;
     if (settled !== markdown) {
       onNotice?.("预览正在更新，请稍候再编辑");
       return;
     }
-    const kind = block.getAttribute("data-edit-kind") as EditableBlockKind | null;
+    const kind = formula ? "formula" : block.getAttribute("data-edit-kind") as EditableBlockKind | null;
     if (!kind) return;
 
     // Most targets expose their complete source block so syntax such as `#`, `>` and
     // list markers can be edited too. A table cell is the smallest mapped source unit.
-    let from = Number(block.getAttribute("data-block-start") ?? block.getAttribute("data-edit-start"));
-    let to = Number(block.getAttribute("data-block-end") ?? block.getAttribute("data-edit-end"));
+    let from = Number(formula
+      ? block.getAttribute("data-source-start")
+      : block.getAttribute("data-block-start") ?? block.getAttribute("data-edit-start"));
+    let to = Number(formula
+      ? block.getAttribute("data-source-end")
+      : block.getAttribute("data-block-end") ?? block.getAttribute("data-edit-end"));
     if (kind === "table-cell") {
       const rawCell = settled.slice(from, to);
       let start = 0;

@@ -115,6 +115,7 @@ const schema = {
       "dataSourceEnd",
       "dataSourceMap",
       "dataSourceKind",
+      "title",
     ],
     // 页内跳转依赖标题 id（R-19）
     h1: [...(defaultSchema.attributes?.h1 ?? []), "id", "dataBlockStart", "dataBlockEnd", "dataEditStart", "dataEditEnd", "dataEditKind", "dataEditable", "title"],
@@ -951,6 +952,7 @@ function rehypeSourceMetadata() {
           properties.dataSourceStart = mathRange.from;
           properties.dataSourceEnd = mathRange.to;
           properties.dataSourceKind = "token";
+          properties.title = "双击编辑此公式";
         }
       }
 

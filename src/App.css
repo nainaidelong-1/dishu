@@ -1413,6 +1413,18 @@ body {
   cursor: text;
 }
 
+.markdown-body .katex[data-source-kind="token"],
+.markdown-body .katex-display[data-source-kind="token"] {
+  cursor: text;
+  border-radius: 2px;
+}
+
+.markdown-body .katex[data-source-kind="token"]:hover,
+.markdown-body .katex-display[data-source-kind="token"]:hover {
+  outline: 1px dashed color-mix(in srgb, var(--accent) 42%, transparent);
+  outline-offset: 2px;
+}
+
 .markdown-body [data-editable="true"]:hover {
   outline: 1px dashed color-mix(in srgb, var(--accent) 42%, transparent);
   outline-offset: 2px;

@@ -85,6 +85,68 @@ test("KaTeX 的样式与字体确实生效（不是散架的 HTML）", async ({ 
   expect(box!.width).toBeGreaterThan(20);
 });
 
+test("同一变量的上标和下标之间留有可见间距", async ({ page }) => {
+  await replaceEditorText(
+    page,
+    String.raw`行内：$\lambda_{\mathrm{LMP}}^{\mathrm{ZJ}}(t)$
+
+$$
+\lambda_{\mathrm{LMP}}^{\mathrm{ZJ}}(t) = \Delta\lambda_{\mathrm{LMP}}^{\mathrm{ZJ}}(t)
+$$`,
+  );
+
+  const inlineFormula = page.getByTestId("preview").locator('.katex[data-source-kind="token"]').first();
+  const sizes = await inlineFormula.evaluate((root) => {
+    const formulaSize = Number.parseFloat(getComputedStyle(root).fontSize);
+    const scriptSizes = Array.from(root.querySelectorAll<HTMLElement>(".msupsub .sizing.reset-size6.size3"))
+      .map((element) => Number.parseFloat(getComputedStyle(element).fontSize));
+    return { formulaSize, scriptSizes };
+  });
+  expect(sizes.scriptSizes.length, "上下标都应有 KaTeX 脚标缩放样式").toBeGreaterThanOrEqual(2);
+  for (const size of sizes.scriptSizes) {
+    expect(size, "脚标字号应按 KaTeX 的 70% 缩小，避免上下标挤压").toBeLessThan(sizes.formulaSize * 0.75);
+  }
+});
+
+test("预览中双击行内和块级公式可编辑对应 LaTeX 源码", async ({ page }) => {
+  const source = String.raw`行内公式 \(P_{\mathrm{flex}}(t)\)。
+
+\[
+P_{\mathrm{flex}}(t) = P_{\mathrm{IDC}}(t) - P_{\mathrm{ST}}(t)
+\]`;
+  const content = page.getByTestId("editor").locator(".cm-content");
+  await content.click();
+  await page.keyboard.press("ControlOrMeta+a");
+  await content.evaluate((element, text) => {
+    const clipboard = new DataTransfer();
+    clipboard.setData("text/plain", text);
+    element.dispatchEvent(new ClipboardEvent("paste", { clipboardData: clipboard, bubbles: true, cancelable: true }));
+  }, source);
+
+  const preview = page.getByTestId("preview");
+  const inlineFormula = preview.locator('.katex[data-source-kind="token"]');
+  await expect(inlineFormula).toBeVisible();
+  // Click a visible glyph: the root's line box can include blank vertical space.
+  await inlineFormula.locator(".katex-html .mord").first().dblclick();
+  const inlineEditor = page.getByTestId("preview-source-editor");
+  await expect(inlineEditor).toHaveValue(String.raw`\(P_{\mathrm{flex}}(t)\)`);
+  await inlineEditor.fill(String.raw`\(P_{\mathrm{flex}}(t+1)\)`);
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await expect(preview.locator("annotation").first()).toHaveText(String.raw`P_{\mathrm{flex}}(t+1)`);
+
+  const displayFormula = preview.locator('.katex-display[data-source-kind="token"]');
+  await displayFormula.locator(".katex-html .mord").first().dblclick();
+  const displayEditor = page.getByTestId("preview-source-editor");
+  await expect(displayEditor).toHaveValue(String.raw`\[
+P_{\mathrm{flex}}(t) = P_{\mathrm{IDC}}(t) - P_{\mathrm{ST}}(t)
+\]`);
+  await displayEditor.fill(String.raw`\[
+P_{\mathrm{flex}}(t) = P_{\mathrm{GLB}}(t) - P_{\mathrm{ST}}(t)
+\]`);
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await expect(preview.locator("annotation").nth(1)).toHaveText(String.raw`P_{\mathrm{flex}}(t) = P_{\mathrm{GLB}}(t) - P_{\mathrm{ST}}(t)`);
+});
+
 test("错误公式降级成红色片段，不打掉整篇预览（R-37）", async ({ page }) => {
   await replaceEditorText(page, "前文\n\n$\\frac{1}{$\n\n后文");
 
