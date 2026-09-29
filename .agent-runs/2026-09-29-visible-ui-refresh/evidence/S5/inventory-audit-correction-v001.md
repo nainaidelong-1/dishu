@@ -1,0 +1,7 @@
+# Record Inventory Correction v001
+
+A final validation after the record-bundle candidate commit `208faa38a2fb09855beaeac5575378cd9ce91b2d` found two problems in the generated inventory snapshots: their displayed relative paths were cut off because an absolute file path was trimmed by the length of a relative directory string; inventory v002 also included its own prior contents and therefore recorded a stale self-hash. The original v001/v002 files are retained as historical review inputs. They are not authoritative for path/hash verification.
+
+This correction adds inventory v003, generated from the resolved absolute run directory with correct run-relative paths. Inventory v003 excludes itself and mutable or not-yet-created records (`events.jsonl`, state snapshots, `final-log-v001.md`, and the addendum review report) to avoid self-reference and changes made by this correction review. It lists hashes for the stable retained evidence and documents. The correction note itself is included.
+
+The S5 consolidation review passed against inventory v001 before the path defect was detected. A separate independent addendum review will verify inventory v003, the empty cleanup records, the historical inventory disclosures, and the candidate amendment. The record-bundle candidate will be amended before the ID-log commit; its actual final commit ID will be obtained from Git afterward. No product source or test result changed, and no files were removed, moved, compressed, or compacted.
