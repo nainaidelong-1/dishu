@@ -38,14 +38,14 @@ async function openReport(page: Page) {
   await page.goto("/");
   await page.getByTestId("open-workspace").click();
   await page.getByTestId("tree-item-README.md").click();
-  await page.getByTestId("view-source").click();
+  await page.getByTestId("view-mode-select").selectOption("source");
   await page.getByTestId("editor").locator(".cm-content").click();
   await page.keyboard.press("Control+a");
   await page.keyboard.insertText(report);
   await page.getByTestId("tree-item-docs").click();
   await page.getByTestId("tree-item-docs/guide.md").click();
   await page.getByRole("tab", { name: /README\.md/ }).click();
-  await page.getByTestId("view-preview").click();
+  await page.getByTestId("view-mode-select").selectOption("preview");
   await expect(page.getByRole("heading", { name: "电力与算力协同阅读报告" })).toBeVisible();
   await expect(page.locator(".katex")).toBeVisible();
 }
@@ -96,30 +96,28 @@ test("search palette supports keyboard selection, helpful empty states and focus
   await expect(page.getByRole("tab", { name: /guide\.md/ })).toHaveAttribute("aria-selected", "true");
 });
 
-test("view indicator follows each view without moving or enlarging the toolbar", async ({ page }) => {
+test("view dropdown follows each view without moving or enlarging the toolbar", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await openReport(page);
   const selector = page.locator(".doc-view-switch");
   const boxes: number[] = [];
-  for (const [index, mode] of ["source", "split", "preview"].entries()) {
-    await page.getByTestId(`view-${mode}`).click();
+  for (const mode of ["source", "split", "preview"]) {
+    await page.getByTestId("view-mode-select").selectOption(mode);
     await expect(selector).toHaveAttribute("data-view", mode);
-    await expect.poll(() => selector.evaluate((element) => {
-      const pill = getComputedStyle(element, "::before");
-      return Math.round(new DOMMatrixReadOnly(pill.transform).m41 / Number.parseFloat(pill.width));
-    })).toBe(index);
+    expect((await selector.boundingBox())!.width).toBeLessThanOrEqual(110);
     boxes.push((await page.getByTestId("document-toolbar").boundingBox())!.height);
-    await expect(page.getByTestId(`view-${mode}`)).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByTestId("view-mode-select")).toHaveValue(mode);
   }
   expect(Math.max(...boxes)).toBeLessThanOrEqual(44);
   expect(Math.max(...boxes) - Math.min(...boxes)).toBeLessThanOrEqual(1);
-  expect(await selector.evaluate(element => getComputedStyle(element, "::before").transitionDuration)).not.toBe("0s");
+  expect(await selector.locator(".view-current-icon").evaluate(element => getComputedStyle(element).transitionDuration)).not.toBe("0s");
 });
 
-test("reduced motion removes the new indicator and palette animations", async ({ page }) => {
+test("reduced motion removes dropdown icon movement and palette animations", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await openReport(page);
-  expect(await page.locator(".doc-view-switch").evaluate(element => getComputedStyle(element, "::before").transitionDuration)).toBe("0s");
+  expect(await page.locator(".doc-view-switch").evaluate(element => getComputedStyle(element).transitionDuration)).toBe("0s");
+  expect(await page.locator(".view-current-icon").evaluate(element => getComputedStyle(element).transitionDuration)).toBe("0s");
   await page.getByTestId("command-trigger").click();
   expect(await page.locator(".quick-open").evaluate(element => getComputedStyle(element).animationName)).toBe("none");
   expect(await page.locator(".quick-backdrop").evaluate(element => getComputedStyle(element).animationName)).toBe("none");
@@ -135,11 +133,11 @@ test("split panes retain their own controls and show a useful empty panel", asyn
   await expect(secondary.locator('.empty-glyph [data-icon="document"]')).toBeVisible();
   await page.getByTestId("tree-item-docs/advanced").click();
   await page.getByTestId("tree-item-docs/advanced/tips.md").click();
-  await secondary.getByTestId("view-preview").click();
+  await secondary.getByTestId("view-mode-select").selectOption("preview");
   await expect(secondary.getByRole("tab", { name: /tips\.md/ })).toHaveAttribute("aria-selected", "true");
   for (const pane of [page.getByTestId("document-panel-primary"), secondary]) {
     const bounds = (await pane.boundingBox())!;
-    for (const id of ["format-bold", "view-source", "view-split", "view-preview", "save"]) {
+    for (const id of ["format-bold", "view-mode-select", "save"]) {
       const control = (await pane.getByTestId(id).boundingBox())!;
       expect(control.x).toBeGreaterThanOrEqual(bounds.x);
       expect(control.x + control.width).toBeLessThanOrEqual(bounds.x + bounds.width);

@@ -32,7 +32,7 @@ function file(path: string, text = "# 标题\n\n正文\n"): OpenFileState {
 
 /**
  * 视图模式受控于调用方（与 App 一致），测试里用一个持态壳来模拟：
- * 点击 view-* 按钮后壳更新 mode，再断言渲染结果。
+ * 选择视图下拉后壳更新 mode，再断言渲染结果。
  */
 function EditorPaneHarness(
   props: Omit<EditorPaneProps, "mode" | "onModeChange"> & { initialMode?: ViewMode },
@@ -111,13 +111,36 @@ describe("EditorPane · 视图模式", () => {
   it.each(["preview", "source", "split"] as const)("%s 模式将格式和文档操作合并，不再重复显示文件名", (mode) => {
     renderPane({ initialMode: mode });
     const toolbar = screen.getByTestId("document-toolbar");
-    for (const id of ["format-bold", "format-italic", "format-underline", "text-style-menu", "encoding-chip", "view-preview", "save"]) {
+    for (const id of ["format-bold", "format-italic", "format-underline", "text-style-menu", "encoding-chip", "view-mode-select", "save"]) {
       expect(screen.getByTestId(id).closest(".doc-toolbar")).toBe(toolbar);
     }
     expect(screen.getByTestId("editor-toolbar")).toHaveClass("editor-toolbar--embedded");
     expect(screen.queryByTestId("current-path")).toBeNull();
     expect(toolbar.querySelector(".doc-path")).toBeNull();
     expect(screen.getByTestId("doc-body").previousElementSibling).toBe(toolbar);
+  });
+
+  it("视图采用单个原生下拉，切换时当前模式与图标一致", () => {
+    const { view } = renderPane();
+    const selector = screen.getByRole("combobox", { name: "视图模式" });
+    expect(selector).toHaveValue("split");
+    expect(selector.querySelectorAll("option")).toHaveLength(3);
+    expect(screen.queryByRole("button", { name: "源码" })).toBeNull();
+    expect(view.container.querySelector(".view-chevron")).toHaveAttribute("aria-hidden", "true");
+    for (const [mode, icon] of [["source", "code"], ["preview", "preview"], ["split", "split"]]) {
+      fireEvent.change(selector, { target: { value: mode } });
+      expect(selector).toHaveValue(mode);
+      expect(view.container.querySelector(".view-current-icon")).toHaveAttribute("data-icon", icon);
+    }
+  });
+
+  it("视图下拉拒绝对非 Markdown 文件切换到预览", () => {
+    renderPane({ file: file("notes.txt", "纯文本") });
+    const selector = screen.getByRole("combobox", { name: "视图模式" });
+    expect(selector).toHaveValue("source");
+    fireEvent.change(selector, { target: { value: "preview" } });
+    expect(screen.queryByTestId("preview")).toBeNull();
+    expect(screen.queryByRole("button", { name: "切换分屏方向" })).toBeNull();
   });
 
   it("打开 Markdown 文件时默认是分屏：源码与渲染结果同时在", () => {
@@ -129,7 +152,7 @@ describe("EditorPane · 视图模式", () => {
 
   it("切到预览时隐藏但保留源码编辑器历史", () => {
     renderPane();
-    fireEvent.click(screen.getByTestId("view-preview"));
+    fireEvent.change(screen.getByTestId("view-mode-select"), { target: { value: "preview" } });
 
     expect(screen.getByTestId("editor").closest(".editor-slot")).toHaveAttribute("hidden");
     expect(screen.getByTestId("preview")).toBeInTheDocument();
@@ -138,14 +161,14 @@ describe("EditorPane · 视图模式", () => {
 
   it("切到源码时隐藏预览", () => {
     renderPane();
-    fireEvent.click(screen.getByTestId("view-source"));
+    fireEvent.change(screen.getByTestId("view-mode-select"), { target: { value: "source" } });
 
     expect(screen.getByTestId("editor")).toBeInTheDocument();
     expect(screen.queryByTestId("preview")).toBeNull();
     expect(screen.getByTestId("doc-body")).toHaveAttribute("data-mode", "source");
   });
 
-  it("非 Markdown 文件只给源码视图，分屏与预览按钮不可用", () => {
+  it("非 Markdown 文件只给源码视图，分屏与预览选项不可用", () => {
     renderPane({ file: file("notes.txt", "纯文本") });
 
     expect(screen.getByTestId("editor")).toBeInTheDocument();

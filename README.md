@@ -5,7 +5,7 @@
 
 - 技术栈：**Tauri 2 + React + TypeScript + Vite + CodeMirror 6**（源码编辑）+
   **remark / rehype + rehype-sanitize**（Markdown 渲染，全部本地打包，无 CDN）
-- 需求基线：**[`docs/requirements.md`](docs/requirements.md)**（当前 v0.16）
+- 需求基线：**[`docs/requirements.md`](docs/requirements.md)**（当前 v0.17）
 - P0 功能清单、快捷键及检查步骤：[`docs/p0-acceptance.md`](docs/p0-acceptance.md)
 - 决策轨迹与实现记录：**[`docs/spec.md`](docs/spec.md)**（活文档，与代码改动同步更新）
 - 当前状态：**P0 主链路 + Markdown 渲染预览 + 视觉系统 + CodeMirror 6 编辑器已就位**
@@ -89,7 +89,7 @@ npm run tauri build -- --features custom-protocol  # 打包发布版安装包
 文档格式按钮与编码、视图切换、保存共用一条工具栏；文件名和未保存标记显示在上方标签页中。
 宽窗口仅占一行，窄面板自动换行，保留更多空间显示正文。
 
-编码、视图切换与保存区采用紧凑浅色下拉和主题色滑块；「保存 / 已保存」状态可见且按钮宽度稳定。底部「换行：LF / CRLF」显示聚焦文档的换行格式，悬停可查看中文解释；保存保留原格式，空面板不残留上一份文档信息。验收见 [`docs/document-controls-acceptance.md`](docs/document-controls-acceptance.md)。
+编码与视图切换均采用紧凑原生下拉；视图入口显示当前模式、图标与箭头，可选择源码、分屏或预览，支持键盘与 Ctrl+\\ 快捷键。「保存 / 已保存」状态可见且按钮宽度稳定。底部「换行：LF / CRLF」显示聚焦文档的换行格式，悬停可查看中文解释；保存保留原格式，空面板不残留上一份文档信息。验收见 [`docs/document-controls-acceptance.md`](docs/document-controls-acceptance.md)。
 
 复制代码按钮会就地显示复制中、已复制或失败重试；标题栏与代码正文使用连续圆角。预览不再显示常驻双击编辑提示，双击编辑功能继续保留。最新验收见 [`docs/code-block-surfaces-acceptance.md`](docs/code-block-surfaces-acceptance.md)。
 
@@ -123,13 +123,13 @@ npm run verify      # typecheck + 前端单元测试 + Rust 测试，交付前�
 | 类型 | 工具 | 用例数 | 结果 |
 |---|---|---|---|
 | 类型检查 | tsc | — | 通过 |
-| 前端单元测试 | Vitest + jsdom + Testing Library | **571**（43 个文件，含真 CodeMirror） | 全绿 |
+| 前端单元测试 | Vitest + jsdom + Testing Library | **573**（43 个文件，含真 CodeMirror） | 全绿 |
 | Rust 单元测试 | cargo test（lib + bin） | **68**（66 lib + 2 bin） | 全绿；有既有命名警告 |
 | Rust 集成测试 | cargo test --test real_fs | **9** | 全绿 |
-| 端到端 | Playwright（本机 Edge，无头） | **151** | 通过 |
-| 前端构建 | npm run build（tsc + vite build） | 主 JS 1,932.70 KB（gzip 615.61 KB） | 通过；Vite 提示主 chunk 超过 500 KB |
-| 生产资源验收 | Playwright release 配置 | **72** | 全部通过，含构建后的 Worker、公式、多文档恢复、复制反馈、页面外观、代码块轮廓、右键菜单、鼠标反馈及新版文档控制区 |
-| Windows 原生发布检查 | 辅助功能树 + 发布脚本 | — | 上一版原生启动、菜单与复制检查通过；新版 EXE 的根目录替换及新增 CRLF 检查等待正常关闭当前实例，见文档控制区验收 |
+| 端到端 | Playwright（本机 Edge，无头） | **153** | 通过 |
+| 前端构建 | npm run build（tsc + vite build） | 主 JS 1,932.88 KB（gzip 615.67 KB） | 通过；Vite 提示主 chunk 超过 500 KB |
+| 生产资源验收 | Playwright release 配置 | **74** | 全部通过，含构建后的 Worker、公式、多文档恢复、复制反馈、页面外观、代码块轮廓、右键菜单、鼠标反馈及视图下拉的键盘和状态恢复 |
+| Windows 原生发布检查 | 辅助功能树 + 发布脚本 | — | 新版根目录 EXE 3.782 秒找到控件、10 秒后响应、重复启动 1 个实例；CRLF 显示、三种视图键盘选择、菜单视图同步、真实复制及窗口分离通过，见文档控制区验收 |
 
 前端测试中，有 **14 例是文档一致性检查**（`src/docs.test.ts`）：它会验证文档自称的版本号与变更记录对应、
 需求编号无缺号、`spec.md` 的决策编号连续、**第 7 节的缺口披露未被删除**，以及 README 列出了测试命令。

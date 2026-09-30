@@ -37,13 +37,13 @@ async function openReport(page: Page) {
   await page.goto("/");
   await page.getByTestId("open-workspace").click();
   await page.getByTestId("tree-item-README.md").click();
-  await page.getByTestId("view-source").click();
+  await page.getByTestId("view-mode-select").selectOption("source");
   await page.getByTestId("editor").locator(".cm-content").click();
   await page.keyboard.press("Control+a"); await page.keyboard.insertText(report);
   await page.getByTestId("tree-item-docs").click();
   await page.getByTestId("tree-item-docs/guide.md").click();
   await page.getByRole("tab", { name: /README\.md/ }).click();
-  await page.getByTestId("view-preview").click();
+  await page.getByTestId("view-mode-select").selectOption("preview");
   await expect(page.locator(".katex")).toBeVisible();
 }
 async function shot(page: Page, name: string) {
@@ -136,9 +136,9 @@ test("live reduced motion stops the hover light and movement while static focus 
   await expect(settings).not.toHaveAttribute("data-motion-hover", "true");
   expect(await settings.evaluate(element => getComputedStyle(element).transform)).toBe("none");
   expect(await settings.locator(".ui-icon").evaluate(element => getComputedStyle(element).transform)).toBe("none");
-  await page.getByTestId("view-preview").hover();
-  expect(await page.getByTestId("view-preview").locator(".ui-icon").evaluate(element => getComputedStyle(element).transform)).toBe("none");
-  expect(await page.getByTestId("view-preview").locator(".ui-icon").evaluate(element => getComputedStyle(element).transitionDuration)).toBe("0s");
+  await page.getByTestId("view-mode-select").hover();
+  expect(await page.locator(".view-current-icon").evaluate(element => getComputedStyle(element).transform)).toBe("none");
+  expect(await page.locator(".view-current-icon").evaluate(element => getComputedStyle(element).transitionDuration)).toBe("0s");
   await settings.click(); const card = page.getByTestId("theme-dark"); await card.hover();
   expect(await card.evaluate(element => getComputedStyle(element).transform)).toBe("none");
   expect(await page.getByTestId("settings-popover").evaluate(element => getComputedStyle(element).animationName)).toBe("none");
@@ -185,20 +185,19 @@ function controlContrast(foreground: string, background: string): number {
 }
 
 for (const theme of ["white", "light", "dark"] as const) {
-  test(`${theme} document controls use a filled moving view indicator with readable text`, async ({ page }) => {
+  test(`${theme} document controls use a compact view dropdown with readable text`, async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 1000 });
     await page.addInitScript(theme => localStorage.setItem("mdreader.settings.v1", JSON.stringify({ theme })), theme);
     await openReport(page);
     const selector = page.locator(".doc-view-switch");
-    for (const [index, mode] of ["source", "split", "preview"].entries()) {
-      await page.getByTestId(`view-${mode}`).click();
-      await expect.poll(() => selector.evaluate(element => {
-        const indicator = getComputedStyle(element, "::before");
-        return Math.round(new DOMMatrixReadOnly(indicator.transform).m41 / parseFloat(indicator.width));
-      })).toBe(index);
+    for (const mode of ["source", "split", "preview"]) {
+      await page.getByTestId("view-mode-select").selectOption(mode);
+      await expect(selector).toHaveAttribute("data-view", mode);
+      await expect(page.getByTestId("view-mode-select")).toHaveValue(mode);
+      expect((await selector.boundingBox())!.width).toBeLessThanOrEqual(110);
       await expect.poll(async () => {
-        const foreground = await page.getByTestId(`view-${mode}`).evaluate(element => getComputedStyle(element).color);
-        const background = await selector.evaluate(element => getComputedStyle(element, "::before").backgroundColor);
+        const foreground = await page.getByTestId("view-mode-select").evaluate(element => getComputedStyle(element).color);
+        const background = await selector.evaluate(element => getComputedStyle(element).backgroundColor);
         return controlContrast(foreground, background);
       }).toBeGreaterThanOrEqual(4.5);
       expect((await page.getByTestId("document-toolbar").boundingBox())!.height).toBeLessThanOrEqual(44);
@@ -225,6 +224,47 @@ test("line-ending metadata follows the focused pane and disappears for empty pan
   await expect(page.getByTestId("status-eol")).toHaveCount(0);
 });
 
+test("view dropdown supports keyboard selection and stays in sync with the view shortcut", async ({ page }) => {
+  await openReport(page);
+  const selector = page.getByTestId("view-mode-select");
+  await selector.focus(); await selector.press("Home");
+  await expect(selector).toHaveValue("source");
+  await expect(page.getByTestId("editor")).toBeVisible();
+  await expect(page.getByTestId("preview")).toHaveCount(0);
+  await selector.press("End");
+  await expect(selector).toHaveValue("preview");
+  await expect(page.getByTestId("preview")).toBeVisible();
+  await expect(page.getByTestId("editor")).toBeHidden();
+  await page.keyboard.press("Control+Backslash");
+  await expect(selector).toHaveValue("source");
+  await page.keyboard.press("Control+Backslash");
+  await expect(selector).toHaveValue("split");
+  await expect(page.getByTestId("editor")).toBeVisible();
+  await expect(page.getByTestId("preview")).toBeVisible();
+  await expect(page.getByTestId("save")).toBeEnabled();
+  await expect(page.getByTestId("editor").locator(".cm-content")).toContainText("电力与算力协同阅读报告");
+});
+
+test("each pane retains its own view dropdown value and restores it after restarting", async ({ page }) => {
+  await page.goto("/"); await page.getByTestId("open-workspace").click();
+  await page.getByTestId("tree-item-README.md").click();
+  const primary = page.getByTestId("document-panel-primary");
+  await primary.getByTestId("view-mode-select").selectOption("preview");
+  await primary.getByTestId("split-documents").click();
+  await page.getByTestId("tree-item-docs").click();
+  await page.getByTestId("tree-item-docs/guide.md").click();
+  const secondary = page.getByTestId("document-panel-secondary");
+  await secondary.getByTestId("view-mode-select").selectOption("source");
+  await expect(primary.getByTestId("view-mode-select")).toHaveValue("preview");
+  await expect(secondary.getByTestId("view-mode-select")).toHaveValue("source");
+  await page.reload();
+  await page.getByTestId("open-workspace").click();
+  await expect(primary.getByTestId("view-mode-select")).toHaveValue("preview");
+  await expect(secondary.getByTestId("view-mode-select")).toHaveValue("source");
+  await expect(primary.getByTestId("preview")).toBeVisible();
+  await expect(secondary.getByTestId("preview")).toHaveCount(0);
+});
+
 test("encoding remains a native keyboard selector and saving preserves the chosen encoding", async ({ page }) => {
   await page.goto("/"); await page.getByTestId("open-workspace").click();
   await page.getByTestId("tree-item-README.md").click();
@@ -243,7 +283,7 @@ test("encoding remains a native keyboard selector and saving preserves the chose
 
 test("save action shows modified and saved states without shifting adjacent controls", async ({ page }) => {
   await page.goto("/"); await page.getByTestId("open-workspace").click();
-  await page.getByTestId("tree-item-README.md").click(); await page.getByTestId("view-source").click();
+  await page.getByTestId("tree-item-README.md").click(); await page.getByTestId("view-mode-select").selectOption("source");
   const save = page.getByTestId("save");
   await expect(save).toHaveText("已保存"); await expect(save).toHaveAttribute("data-save-state", "saved");
   const width = (await save.boundingBox())!.width;

@@ -122,7 +122,7 @@ test("字号、文字颜色、高亮和下划线同步写入源码与预览", as
 
 test("预览中选中文字后可通过紧凑工具栏修改样式", async ({ page }) => {
   await replaceEditorText(page, "预览里的文字");
-  await page.getByTestId("view-preview").click();
+  await page.getByTestId("view-mode-select").selectOption("preview");
 
   const previewText = page.getByTestId("preview").locator(".md-source-text").filter({ hasText: "预览里的文字" });
   await expect(previewText).toHaveText("预览里的文字");

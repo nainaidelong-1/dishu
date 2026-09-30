@@ -68,11 +68,23 @@ try {
         $panel = $walker.GetParent($panel)
     }
     if (-not $panel) { throw '找不到检查文档所属的面板。' }
-    $eolStatus = Wait-NamedControl $root '换行：CRLF'
+    # WebView2 exposes adjacent React text nodes as separate accessible text.
+    $eolLabel = Wait-NamedControl $root '换行：'
+    $eolGroup = $walker.GetParent($eolLabel)
+    $eolStatus = Wait-NamedControl $eolGroup 'CRLF'
     if ($eolStatus.Current.IsOffscreen) { throw '换行格式状态不可见。' }
     Wait-NamedControl $panel '文件编码' | Out-Null
     Wait-NamedControl $panel '已保存' | Out-Null
-    Invoke-Control (Wait-NamedControl $panel '预览')
+    foreach ($viewCheck in @(@{ Key = '{HOME}'; Value = '源码' }, @{ Key = '{DOWN}'; Value = '分屏' }, @{ Key = '{END}'; Value = '预览' })) {
+        $viewSelector = Wait-NamedControl $panel '视图模式'
+        $viewSelector.SetFocus()
+        Start-Sleep -Milliseconds 150
+        [Windows.Forms.SendKeys]::SendWait($viewCheck.Key)
+        $viewValue = $viewSelector.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern)
+        $viewTimer = [Diagnostics.Stopwatch]::StartNew()
+        while ($viewValue.Current.Value -ne $viewCheck.Value -and $viewTimer.ElapsedMilliseconds -lt 3000) { Start-Sleep -Milliseconds 100 }
+        if ($viewValue.Current.Value -ne $viewCheck.Value) { throw "视图下拉未切换到 $($viewCheck.Value)。" }
+    }
     $preview = Wait-NamedControl $panel '渲染预览'
     $button = Wait-NamedControl $preview '复制代码'
     Invoke-Control $button
@@ -103,6 +115,8 @@ try {
         NativeClipboardMatches = $true
         CrLfStatusVisible = $true
         EncodingAndSavedControlsPresent = $true
+        ViewDropdownSelectedViaKeyboard = $true
+        NativeViewsVerified = @('源码', '分屏', '预览')
         LocalCopiedConfirmation = $true
         PermanentPreviewTipAbsent = $true
         AdaptiveAndCustomWidthPresent = $true

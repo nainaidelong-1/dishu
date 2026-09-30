@@ -3,7 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 async function openDocument(page: Page): Promise<void> {
   await page.getByTestId("open-workspace").click();
   await page.getByTestId("tree-item-README.md").click();
-  await page.getByTestId("view-preview").click();
+  await page.getByTestId("view-mode-select").selectOption("preview");
   await expect(page.locator(".markdown-body h1")).toHaveText("示例工作区");
 }
 
@@ -130,7 +130,7 @@ test("theme presets change the entire workspace and persist with page sizing", a
 
 test("small windows keep settings reachable and split previews fit at 200% zoom", async ({ page }) => {
   await page.setViewportSize({ width: 600, height: 600 });
-  await page.getByTestId("view-split").click();
+  await page.getByTestId("view-mode-select").selectOption("split");
   await page.getByTestId("open-settings").click();
   await page.getByTestId("reading-width-auto").click();
   await page.getByTestId("reading-zoom").focus();

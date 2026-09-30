@@ -16,7 +16,7 @@ import type { OpenFileState } from "../workspace/useWorkspace";
 import { PreviewPane, type HeadingInfo } from "./PreviewPane";
 import { SourceEditor, type SourceEditorHandle } from "./SourceEditor";
 import { EditorToolbar } from "./EditorToolbar";
-import { Icon, type IconName } from "./Icon";
+import { Icon } from "./Icon";
 import { headingLevelOfLine, type EditorCommand } from "../editor/commands";
 import { SplitHandle, splitColumns } from "./SplitHandle";
 import type { EditorState } from "@codemirror/state";
@@ -214,6 +214,7 @@ export function EditorPane({
 
   const notUtf8 = !["utf-8", "utf-8-bom"].includes(file.encoding.toLowerCase());
   const markdown = isMarkdownPath(file.path);
+  const effectiveMode = markdown ? mode : "source";
   const documentMenuItems = (): ContextMenuItem[] => {
     const history = editorRef.current?.getHistoryStatus() ?? { canUndo: false, canRedo: false };
     return [
@@ -279,32 +280,31 @@ export function EditorPane({
             </span>
           </span>
 
-          {/* 视图切换：用分段控件而不是三个按钮，视觉上是一个整体的"开关" */}
-          {mode === "split" ? <button className="btn" onClick={onVerticalSplitChange} aria-label="切换分屏方向">{verticalSplit ? "左右分屏" : "上下分屏"}</button> : null}
-          <div className="segmented doc-view-switch" role="group" aria-label="视图模式" data-view={mode}>
-            {(
-              [
-                ["source", "源码"],
-                ["split", "分屏"],
-                ["preview", "预览"],
-              ] as const
-            ).map(([value, label]) => (
-              <button
-                key={value}
-                type="button"
-                className={`segmented-item${mode === value ? " is-active" : ""}`}
-                aria-pressed={mode === value}
-                onClick={() => onModeChange(value)}
-                disabled={!markdown && value !== "source"}
-                title={!markdown && value !== "source" ? "只有 Markdown 文件有渲染预览" : undefined}
-                data-testid={`view-${value}`}
-                data-motion-surface
-              >
-                <Icon name={({ source: "code", split: "split", preview: "preview" } as Record<ViewMode, IconName>)[value]} size={14} />
-                <span>{label}</span>
-              </button>
-            ))}
-          </div>
+          {/* 当前视图与箭头组成紧凑下拉；原生 select 保留键盘与辅助功能操作。 */}
+          {effectiveMode === "split" ? <button className="btn" onClick={onVerticalSplitChange} aria-label="切换分屏方向">{verticalSplit ? "左右分屏" : "上下分屏"}</button> : null}
+          <span className="doc-view-switch" data-view={effectiveMode} data-motion-surface
+            title={markdown ? "切换文档视图（Ctrl+\\）" : "只有 Markdown 文件支持分屏和渲染预览"}>
+            <Icon name={effectiveMode === "source" ? "code" : effectiveMode === "split" ? "split" : "preview"} size={14} className="view-current-icon" />
+            <select className="view-mode-select" aria-label="视图模式" data-testid="view-mode-select"
+              value={effectiveMode} onChange={(event) => {
+                const next = event.target.value as ViewMode;
+                if (next === "source" || (markdown && (next === "split" || next === "preview"))) onModeChange(next);
+              }}>
+              {(
+                [
+                  ["source", "源码"],
+                  ["split", "分屏"],
+                  ["preview", "预览"],
+                ] as const
+              ).map(([value, label]) => (
+                <option key={value} value={value} disabled={!markdown && value !== "source"}
+                  data-testid={`view-${value}`}>
+                  {label}
+                </option>
+              ))}
+            </select>
+            <Icon name="chevron" size={12} className="view-chevron" />
+          </span>
 
           <button
             type="button"

@@ -172,7 +172,7 @@ test("the empty split panel receives the next file and restores its layout after
 
   const secondary = page.getByTestId("document-panel-secondary");
   await expect(secondary.getByRole("tab", { name: /guide\.md/ })).toBeVisible();
-  await secondary.getByTestId("view-source").click();
+  await secondary.getByTestId("view-mode-select").selectOption("source");
   await page.getByTestId("toggle-document-layout").click();
   await expect(page.getByTestId("documents-layout")).toHaveClass(/documents-layout--vertical/);
 

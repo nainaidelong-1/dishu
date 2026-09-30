@@ -49,21 +49,21 @@ test("源码与预览并排，且源码保留 Markdown 原文", async ({ page })
 });
 
 test("视图切换：预览隐藏源码，源码隐藏预览", async ({ page }) => {
-  await page.getByTestId("view-preview").click();
+  await page.getByTestId("view-mode-select").selectOption("preview");
   await expect(page.getByTestId("editor")).toBeHidden();
   await expect(page.getByTestId("preview")).toBeVisible();
 
-  await page.getByTestId("view-source").click();
+  await page.getByTestId("view-mode-select").selectOption("source");
   await expect(page.getByTestId("editor")).toBeVisible();
   await expect(page.getByTestId("preview")).toHaveCount(0);
 });
 
 test("编辑后预览跟着更新（防抖之后）", async ({ page }) => {
-  await page.getByTestId("view-preview").click();
-  await page.getByTestId("view-source").click();
+  await page.getByTestId("view-mode-select").selectOption("preview");
+  await page.getByTestId("view-mode-select").selectOption("source");
 
   await replaceEditorText(page, "## 新标题\n\n- 列表项");
-  await page.getByTestId("view-preview").click();
+  await page.getByTestId("view-mode-select").selectOption("preview");
 
   const preview = page.getByTestId("preview");
   await expect(preview.locator("h2")).toHaveText("新标题");
@@ -71,10 +71,10 @@ test("编辑后预览跟着更新（防抖之后）", async ({ page }) => {
 });
 
 test("代码块有语言类名，且语言标记本身不显示在正文里", async ({ page }) => {
-  await page.getByTestId("view-preview").click();
-  await page.getByTestId("view-source").click();
+  await page.getByTestId("view-mode-select").selectOption("preview");
+  await page.getByTestId("view-mode-select").selectOption("source");
   await replaceEditorText(page, "```ts\nconst a: number = 1;\n```\n");
-  await page.getByTestId("view-preview").click();
+  await page.getByTestId("view-mode-select").selectOption("preview");
 
   const code = page.getByTestId("preview").locator("pre code");
   await expect(code).toHaveClass(/language-ts/);
@@ -82,10 +82,10 @@ test("代码块有语言类名，且语言标记本身不显示在正文里", as
 });
 
 test("表格横向可滚动，且表头吸顶（R-17）", async ({ page }) => {
-  await page.getByTestId("view-preview").click();
-  await page.getByTestId("view-source").click();
+  await page.getByTestId("view-mode-select").selectOption("preview");
+  await page.getByTestId("view-mode-select").selectOption("source");
   await replaceEditorText(page, "| 列一 | 列二 | 列三 |\n|---|---|---|\n| a | b | c |\n");
-  await page.getByTestId("view-preview").click();
+  await page.getByTestId("view-mode-select").selectOption("preview");
 
   const wrapper = page.getByTestId("preview").locator(".table-scroll");
   await expect(wrapper).toBeVisible();
@@ -100,10 +100,10 @@ test("远程图片不发起请求，替换为占位（隐私要求）", async ({
   const requested: string[] = [];
   page.on("request", (request) => requested.push(request.url()));
 
-  await page.getByTestId("view-preview").click();
-  await page.getByTestId("view-source").click();
+  await page.getByTestId("view-mode-select").selectOption("preview");
+  await page.getByTestId("view-mode-select").selectOption("source");
   await replaceEditorText(page, "![远程图](https://example.com/tracker.png)\n");
-  await page.getByTestId("view-preview").click();
+  await page.getByTestId("view-mode-select").selectOption("preview");
 
   await expect(page.getByTestId("preview").locator(".md-blocked-image")).toBeVisible();
   expect(requested.some((url) => url.includes("example.com"))).toBe(false);
@@ -147,10 +147,10 @@ test("设计系统：关键结构具备预期样式，而不是一页裸 HTML", 
   expect(fontSize, "预览正文应当是可读的正文尺寸").toBeGreaterThanOrEqual(15);
 
   // The code toolbar owns the top corners; the body owns the bottom corners.
-  await page.getByTestId("view-preview").click();
-  await page.getByTestId("view-source").click();
+  await page.getByTestId("view-mode-select").selectOption("preview");
+  await page.getByTestId("view-mode-select").selectOption("source");
   await replaceEditorText(page, "```ts\nconst a = 1;\n```\n");
-  await page.getByTestId("view-preview").click();
+  await page.getByTestId("view-mode-select").selectOption("preview");
 
   const pre = page.getByTestId("preview").locator("pre");
   const style = await pre.evaluate((el) => {
@@ -193,7 +193,7 @@ test("切到固定模式后，正文宽度不随窗口变化（R-27）", async (
 
   // 必须在纯预览模式下比较：分屏时窄窗口里预览区本身只有 ~300px，
   // 固定宽度的语义是"上限固定"，而不是"无视容器"
-  await page.getByTestId("view-preview").click();
+  await page.getByTestId("view-mode-select").selectOption("preview");
 
   const body = page.locator(".markdown-body");
   const widthAt = async (viewportWidth: number): Promise<number> => {
@@ -256,7 +256,7 @@ test("预览内双击标题展开 Markdown 源码并更新渲染结果", async (
   await sourceEditor.fill("## 新标题");
   await page.keyboard.press("ControlOrMeta+Enter");
   await expect(page.getByTestId("preview").locator("h2")).toHaveText("新标题");
-  await page.getByTestId("view-source").click();
+  await page.getByTestId("view-mode-select").selectOption("source");
   await expectEditorContains(page, "## 新标题");
   await expect(page.getByTestId("dirty-dot")).toBeVisible();
 });
@@ -296,7 +296,7 @@ test("预览内双击列表、引用、表格单元格和代码块时展开对�
 
 test("预览编辑的撤销和重做跨视图及文档标签保留", async ({ page }) => {
   await replaceEditorText(page, "# 原标题\n\n正文\n");
-  await page.getByTestId("view-preview").click();
+  await page.getByTestId("view-mode-select").selectOption("preview");
   await expect(page.getByTestId("preview").locator("h1")).toHaveText("原标题");
   await page.getByTestId("preview").locator("h1").dblclick();
   const sourceEditor = page.getByTestId("preview-source-editor");
@@ -304,9 +304,9 @@ test("预览编辑的撤销和重做跨视图及文档标签保留", async ({ pa
   await page.keyboard.press("ControlOrMeta+Enter");
   await expect(page.getByTestId("preview").locator("h2")).toHaveText("新标题");
 
-  await page.getByTestId("view-source").click();
+  await page.getByTestId("view-mode-select").selectOption("source");
   await expectEditorContains(page, "## 新标题");
-  await page.getByTestId("view-preview").click();
+  await page.getByTestId("view-mode-select").selectOption("preview");
   await page.getByTestId("tree-item-docs").click();
   await page.getByTestId("tree-item-docs/guide.md").click();
   await expect(page.getByRole("tab")).toHaveCount(2);
@@ -321,7 +321,7 @@ test("预览编辑的撤销和重做跨视图及文档标签保留", async ({ pa
 });
 
 test("关闭并重新打开文档后撤销历史清空", async ({ page }) => {
-  await page.getByTestId("view-preview").click();
+  await page.getByTestId("view-mode-select").selectOption("preview");
   await page.getByTestId("preview").locator("h1").dblclick();
   const sourceEditor = page.getByTestId("preview-source-editor");
   await sourceEditor.fill("# 已保存标题");
@@ -331,7 +331,7 @@ test("关闭并重新打开文档后撤销历史清空", async ({ page }) => {
 
   await page.getByRole("button", { name: "关闭 README.md" }).click();
   await page.getByTestId("tree-item-README.md").click();
-  await page.getByTestId("view-preview").click();
+  await page.getByTestId("view-mode-select").selectOption("preview");
   await expect(page.getByTestId("preview").locator("h1")).toHaveText("已保存标题");
   await page.getByTestId("preview").focus();
   await page.keyboard.press("Control+z");

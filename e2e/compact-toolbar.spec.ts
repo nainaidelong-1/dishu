@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 const actionIds = [
   "format-bold", "format-italic", "format-underline", "format-link", "text-style-menu",
-  "encoding-chip", "view-source", "view-split", "view-preview", "save",
+  "encoding-chip", "view-mode-select", "save",
 ];
 
 async function openDocument(page: Page): Promise<void> {
@@ -16,7 +16,7 @@ test("wide windows combine formatting and document actions into one row in every
   await page.setViewportSize({ width: 1920, height: 1000 });
   await openDocument(page);
   for (const mode of ["source", "split", "preview"]) {
-    await page.getByTestId(`view-${mode}`).click();
+    await page.getByTestId("view-mode-select").selectOption(mode);
     const toolbar = (await page.getByTestId("document-toolbar").boundingBox())!;
     expect(toolbar.height, `${mode} toolbar should use a single compact row`).toBeLessThanOrEqual(44);
     const centers: number[] = [];
@@ -71,7 +71,7 @@ test("narrow windows wrap actions without overflow and keep formatting popovers 
 test("small preview panels preserve reachable controls and document space", async ({ page }) => {
   await page.setViewportSize({ width: 600, height: 600 });
   await openDocument(page);
-  await page.getByTestId("view-preview").click();
+  await page.getByTestId("view-mode-select").selectOption("preview");
   const panel = (await page.getByTestId("document-panel-primary").boundingBox())!;
   for (const id of actionIds) {
     const action = page.getByTestId(id);

@@ -11,11 +11,11 @@ async function openCode(page: Page) {
   await page.goto("/");
   await page.getByTestId("open-workspace").click();
   await page.getByTestId("tree-item-README.md").click();
-  await page.getByTestId("view-source").click();
+  await page.getByTestId("view-mode-select").selectOption("source");
   await page.getByTestId("editor").locator(".cm-content").click();
   await page.keyboard.press("Control+a");
   await page.keyboard.insertText(markdown);
-  await page.getByTestId("view-preview").click();
+  await page.getByTestId("view-mode-select").selectOption("preview");
   await expect(page.locator(".code-copy-button")).toHaveCount(2);
 }
 

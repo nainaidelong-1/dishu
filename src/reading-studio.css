@@ -175,28 +175,21 @@
 .doc-toolbar .doc-save-button[data-save-state="saved"] { color: var(--success); background: color-mix(in srgb, var(--success) 8%, var(--bg-solid)); border-color: transparent; box-shadow: none; }
 .doc-toolbar .doc-save-button[data-save-state="conflict"] { color: var(--warn-fg); background: var(--warn-bg); border-color: transparent; box-shadow: none; }
 .doc-toolbar .doc-view-switch {
-  position: relative; display: grid; grid-template-columns: repeat(3, minmax(64px, 1fr)); isolation: isolate; gap: 0;
-  padding: 2px; background: var(--bg-subtle); border: 1px solid var(--separator); border-radius: 10px;
+  position: relative; display: inline-flex; flex: none; height: 30px; color: var(--fg-on-accent);
+  background: var(--accent); border: 1px solid transparent; border-radius: 9px;
+  --motion-glow: rgb(255 255 255 / 18%); transition: box-shadow 180ms;
 }
-.doc-view-switch::before {
-  content: ""; position: absolute; z-index: 0; inset: 2px auto 2px 2px;
-  width: calc((100% - 4px) / 3); background: var(--accent); border-radius: 7px;
-  box-shadow: 0 2px 7px var(--accent-ring);
-  transform: translateX(0); transition: transform 280ms var(--ease-spatial);
+.doc-view-switch:hover, .doc-view-switch:focus-within { box-shadow: 0 0 0 3px var(--accent-soft); }
+.doc-view-switch:focus-within { outline: 2px solid var(--accent); outline-offset: 3px; }
+.doc-view-switch .view-mode-select {
+  appearance: none; width: 106px; height: 28px; padding: 0 27px 0 29px; border: 0; outline: none;
+  color: inherit; background: transparent; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer;
 }
-.doc-view-switch[data-view="split"]::before { transform: translateX(100%); }
-.doc-view-switch[data-view="preview"]::before { transform: translateX(200%); }
-.doc-toolbar .doc-view-switch .segmented-item {
-  position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 26px;
-  padding-inline: 8px; border-radius: 7px; background: transparent; border: 0; box-shadow: none; transform: none; font-size: 12px;
-  transition: color 140ms, background 140ms;
-}
-.doc-toolbar .doc-view-switch .segmented-item.is-active { --motion-glow: rgb(255 255 255 / 18%); color: var(--fg-on-accent); background: transparent; box-shadow: none; }
-.doc-toolbar .doc-view-switch .segmented-item:hover:not(.is-active):not(:disabled) { color: var(--accent); background: var(--accent-soft); }
-.doc-view-switch .ui-icon { transition: transform 220ms var(--ease-spatial); }
-.doc-view-switch .segmented-item:not(:disabled):hover .ui-icon { transform: translateY(-1px); }
-.doc-view-switch .segmented-item:not(:disabled):active .ui-icon { transform: scale(.9); }
-.doc-view-switch .segmented-item:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.view-mode-select option { color: var(--fg); background: var(--bg-solid); }
+.doc-view-switch .view-current-icon { position: absolute; top: 7px; left: 9px; pointer-events: none; transition: transform 220ms var(--ease-spatial); }
+.doc-view-switch .view-chevron { position: absolute; top: 8px; right: 9px; transform: rotate(90deg); pointer-events: none; }
+.doc-view-switch:hover .view-current-icon { transform: translateY(-1px); }
+.doc-view-switch:active .view-current-icon { transform: scale(.9); }
 .statusbar { color: var(--fg-secondary); background: var(--bg-header); border-top-color: var(--separator); }
 .status-item { display: inline-flex; align-items: center; gap: 5px; }
 .status-eol { padding-inline-start: 9px; border-inline-start: 1px solid var(--separator-strong); cursor: help; }
@@ -401,9 +394,8 @@
   .quick-backdrop, .quick-open, .settings-popover, .context-menu, .document-panel-header,
   .document-tab-visual::before { animation: none !important; }
   :where(.btn, .btn .ui-icon, .tree-item, .tree-glyph, .tree-action, .tree-action .ui-icon, .outline-item, .workspace-chevron, .workspace-group-actions, .library-symbol, .document-tab-visual, .document-tab-icon, .document-tab-close, .document-panel-action, .document-panel-action .ui-icon, .quick-results button, .theme-choice, .theme-choice-label .ui-icon, .context-menu-item, .context-menu-icon .ui-icon, .empty-page, .empty-glyph, .empty-code-badge, .markdown-body > [data-editable]) { transition: none !important; }
-  .doc-view-switch::before { transition: none !important; }
-  .doc-view-switch .segmented-item, .doc-view-switch .ui-icon, .encoding-chip { transition: none !important; }
-  .doc-view-switch .segmented-item .ui-icon { transform: none !important; }
+  .doc-view-switch, .doc-view-switch .view-current-icon, .encoding-chip { transition: none !important; }
+  .doc-view-switch .view-current-icon { transform: none !important; }
   .btn:not(:disabled), .btn:not(:disabled) .ui-icon, .tree-item, .tree-glyph, .tree-action,
   .tree-action .ui-icon, .outline-item, .library-symbol, .document-tab-visual,
   .document-tab-icon, .document-tab-close, .document-panel-action, .document-panel-action .ui-icon,

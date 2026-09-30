@@ -130,10 +130,20 @@ try {
     $walker = [Windows.Automation.TreeWalker]::ControlViewWalker
     while ($panel -and $panel.Current.Name -notin @('主文档面板', '第二文档面板')) { $panel = $walker.GetParent($panel) }
     if (-not $panel) { throw '找不到验收文档面板。' }
-    Invoke-Control (Wait-Control $panel '预览')
+    $viewSelector = Wait-Control $panel '视图模式'
+    $viewSelector.SetFocus()
+    Start-Sleep -Milliseconds 150
+    [Windows.Forms.SendKeys]::SendWait('{END}')
+    $viewValue = $viewSelector.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern)
+    $viewTimer = [Diagnostics.Stopwatch]::StartNew()
+    while ($viewValue.Current.Value -ne '预览' -and $viewTimer.ElapsedMilliseconds -lt 3000) { Start-Sleep -Milliseconds 100 }
+    if ($viewValue.Current.Value -ne '预览') { throw '视图下拉未切换到预览。' }
     $menu = Open-ContextMenu $root (Wait-Control $panel '渲染预览') '预览快捷菜单'
     Wait-Control $menu '编辑此区块' | Out-Null
     Invoke-Control (Wait-Control $menu '切换到源码')
+    $viewTimer.Restart()
+    while ($viewValue.Current.Value -ne '源码' -and $viewTimer.ElapsedMilliseconds -lt 3000) { Start-Sleep -Milliseconds 100 }
+    if ($viewValue.Current.Value -ne '源码') { throw '右键切换源码后视图下拉未同步。' }
 
     $beforeHandles = @(Application-Windows | ForEach-Object { $_.Current.NativeWindowHandle })
     $menu = Open-ContextMenu $root $tab '标签快捷菜单'

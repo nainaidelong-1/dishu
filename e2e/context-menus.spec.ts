@@ -15,7 +15,7 @@ async function openWorkspace(page: Page) {
   await expect(page.getByTestId("editor")).toBeVisible();
 }
 async function setText(page: Page, markdown: string) {
-  await page.getByTestId("view-source").click();
+  await page.getByTestId("view-mode-select").selectOption("source");
   await page.getByTestId("editor").locator(".cm-content").click();
   await page.keyboard.press("Control+a");
   await page.keyboard.insertText(markdown);
@@ -199,7 +199,7 @@ test("preview context edit uses the clicked paragraph and formula's exact source
   await openWorkspace(page);
   const markdown = "# 菜单编辑\n\n要修改的段落\n\n\\(P_{\\mathrm{flex}}(t)\\)\n";
   await setText(page, markdown);
-  await page.getByTestId("view-preview").click();
+  await page.getByTestId("view-mode-select").selectOption("preview");
   await page.getByTestId("preview").getByText("要修改的段落", { exact: true }).click({ button: "right" });
   await menuAction(page, "编辑此区块");
   const editor = page.getByTestId("preview-source-editor");
@@ -221,7 +221,7 @@ test("context copies real code and paths with confirmation and no extra labels",
   await openWorkspace(page);
   const code = "  保留缩进\n\nconst value = 1;\n";
   await setText(page, "```text\n" + code + "```\n");
-  await page.getByTestId("view-preview").click();
+  await page.getByTestId("view-mode-select").selectOption("preview");
   await page.locator("pre code").click({ button: "right" });
   await menuAction(page, "复制代码");
   expect((await page.evaluate(() => navigator.clipboard.readText())).replace(/\r\n/g, "\n")).toBe(code);
@@ -250,7 +250,7 @@ for (const theme of ["white", "light", "dark"]) {
     await page.setViewportSize({ width: 740, height: 560 });
     await page.addInitScript(theme => localStorage.setItem("mdreader.settings.v1", JSON.stringify({ theme })), theme);
     await openWorkspace(page);
-    await page.getByTestId("view-preview").click();
+    await page.getByTestId("view-mode-select").selectOption("preview");
     const box = (await page.getByTestId("preview").boundingBox())!;
     await page.mouse.click(box.x + box.width - 15, box.y + box.height - 15, { button: "right" });
     const menu = page.getByRole("menu", { name: "预览快捷菜单" });

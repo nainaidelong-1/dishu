@@ -229,7 +229,7 @@ describe("App", () => {
     fireEvent.click(screen.getByTestId("tree-item-README.md"));
     await waitFor(() => expect(screen.getByTestId("preview")).toBeInTheDocument());
 
-    fireEvent.click(screen.getByTestId("view-preview"));
+    fireEvent.change(screen.getByTestId("view-mode-select"), { target: { value: "preview" } });
     expect(screen.getByTestId("editor").closest(".editor-slot")).toHaveAttribute("hidden");
     expect(screen.getByTestId("preview")).toBeInTheDocument();
   });

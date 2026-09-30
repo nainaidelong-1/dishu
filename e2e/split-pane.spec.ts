@@ -85,12 +85,12 @@ test("拖动比例在刷新后仍然保持（R-36）", async ({ page }) => {
 });
 
 test("源码/预览单栏模式下没有分隔条（R-36）", async ({ page }) => {
-  await page.getByTestId("view-source").click();
+  await page.getByTestId("view-mode-select").selectOption("source");
   await expect(page.getByTestId("split-handle")).toHaveCount(0);
 
-  await page.getByTestId("view-preview").click();
+  await page.getByTestId("view-mode-select").selectOption("preview");
   await expect(page.getByTestId("split-handle")).toHaveCount(0);
 
-  await page.getByTestId("view-split").click();
+  await page.getByTestId("view-mode-select").selectOption("split");
   await expect(page.getByTestId("split-handle")).toBeVisible();
 });
