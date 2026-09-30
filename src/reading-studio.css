@@ -224,3 +224,60 @@
   .workspace-chevron, .doc-view-switch::before, .command-trigger, .quick-results button, .code-copy-button { transition: none !important; }
   .code-controls .code-copy-button:active:not(:disabled) { transform: none; }
 }
+/* Context actions share the reading studio's surfaces and never take layout space. */
+.context-menu {
+  position: fixed;
+  z-index: 3000;
+  width: 244px;
+  max-width: calc(100vw - 16px);
+  max-height: calc(100dvh - 16px);
+  overflow-y: auto;
+  padding: 6px;
+  border: 1px solid var(--separator);
+  border-radius: 14px;
+  background: var(--bg-solid);
+  color: var(--fg);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .10), 0 20px 56px rgba(0, 0, 0, .14);
+  font: 13px/1.4 var(--font-ui);
+  animation: context-menu-enter 120ms ease-out;
+}
+.context-menu-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 7px 10px 9px;
+  color: var(--fg-secondary);
+  font-size: 11px;
+}
+.context-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 33px;
+  padding: 6px 9px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background 100ms ease, color 100ms ease;
+}
+.context-menu-icon { display: inline-flex; width: 16px; flex: 0 0 16px; color: var(--fg-secondary); }
+.context-menu-item kbd { margin-left: auto; padding-left: 12px; font: 11px var(--font-ui); color: var(--fg-secondary); }
+.context-menu-item:not(:disabled):hover,
+.context-menu-item:not(:disabled):focus-visible { background: var(--accent-soft); outline: none; color: var(--accent); }
+.context-menu-item:not(:disabled):hover .context-menu-icon,
+.context-menu-item:not(:disabled):focus-visible .context-menu-icon { color: inherit; }
+.context-menu-item--danger { color: var(--danger); }
+.context-menu-item--danger:not(:disabled):hover,
+.context-menu-item--danger:not(:disabled):focus-visible { background: var(--danger-soft); color: var(--danger); }
+.context-menu-item:disabled { opacity: .42; cursor: default; }
+.context-menu-separator { height: 1px; margin: 5px 8px; background: var(--separator); }
+@keyframes context-menu-enter { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: translateY(0); } }
+@media (prefers-reduced-motion: reduce) {
+  .context-menu { animation: none; }
+  .context-menu-item { transition: none; }
+}

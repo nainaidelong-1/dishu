@@ -29,6 +29,8 @@ import { useRenderedMarkdown } from "../markdown/useRenderedMarkdown";
 import { useDebouncedValue } from "../markdown/useDebouncedValue";
 import { sourceRangeForPreviewSelection, syncPreviewToSource, type SourceRange } from "../markdown/sourceRanges";
 import { CodeCopyButton } from "./CodeCopyButton";
+import { isContextMenuKey, useContextMenu, type ContextMenuItem, type ContextMenuTrigger } from "./ContextMenu";
+import { copyText } from "../runtime/clipboard";
 
 type EditableBlockKind = "paragraph" | "heading" | "list" | "quote" | "table-cell" | "code" | "formula";
 
@@ -43,6 +45,7 @@ export interface HeadingInfo {
 }
 
 export interface PreviewPaneProps {
+  contextMenuItems?: () => ContextMenuItem[];
   markdown: string;
   /** Current CodeMirror selection (R-40), measured in UTF-16 source offsets. */
   sourceRange?: SourceRange;
@@ -72,6 +75,7 @@ export interface PreviewPaneProps {
 }
 
 export function PreviewPane({
+  contextMenuItems,
   markdown,
   sourceRange,
   onSourceSelection,
@@ -86,6 +90,7 @@ export function PreviewPane({
   onUndo,
   onRedo,
 }: PreviewPaneProps) {
+  const openContextMenu = useContextMenu();
   // 防抖在这里而不是在调用方：调用方用 `key={文件路径}` 复用本组件，
   // 于是切换文件会重新挂载、立刻显示新文件内容（防抖 hook 的首帧不延迟），
   // 而"边打字边重算"被节流。两者各自的期望行为都满足。
@@ -176,8 +181,7 @@ export function PreviewPane({
     focusPreview();
   }, [containerRef]);
 
-  const beginEdit = useCallback((event: MouseEvent<HTMLDivElement>): void => {
-    const rawTarget = event.target;
+  const beginEditTarget = useCallback((rawTarget: EventTarget | null): void => {
     const target = rawTarget instanceof Element ? rawTarget : rawTarget instanceof Node ? rawTarget.parentElement : null;
     // KaTeX roots already carry the exact source range, but are spans rather than
     // Markdown blocks. Prefer the formula token so double-click edits only that TeX.
@@ -245,6 +249,38 @@ export function PreviewPane({
     editRef.current = session;
     setEditingSession(session);
   }, [containerRef, finishEdit, markdown, onNotice, settled]);
+  const beginEdit = useCallback((event: MouseEvent<HTMLDivElement>) => beginEditTarget(event.target), [beginEditTarget]);
+
+  const showContextMenu = (event: ContextMenuTrigger): void => {
+    const container = containerRef.current;
+    const target = event.target instanceof Element ? event.target : null;
+    if (!container || target?.closest("textarea, input, button")) return;
+    const selection = window.getSelection();
+    const selected = selection?.anchorNode && selection.focusNode
+      && container.contains(selection.anchorNode) && container.contains(selection.focusNode) ? selection.toString() : "";
+    const editable = target?.closest('[data-editable="true"], .katex[data-source-kind="token"], .katex-display[data-source-kind="token"]');
+    const code = target?.closest("pre")?.querySelector("code")?.textContent;
+    const href = target?.closest("a")?.getAttribute("href");
+    const sharedItems = contextMenuItems?.() ?? [];
+    const items: ContextMenuItem[] = [
+      { id: "edit-block", label: "编辑此区块", icon: "edit", disabled: !editable || settled !== markdown || !(onSourceEdit || onChange), onSelect: () => beginEditTarget(target) },
+      ...(code !== undefined && code !== null ? [{ id: "copy-code", label: "复制代码", icon: "code" as const, onSelect: () => { void copyText(code, onNotice, "代码已复制"); } }] : []),
+      ...(href ? [{ id: "copy-link", label: "复制链接地址", icon: "link" as const, onSelect: () => { void copyText(href, onNotice, "链接地址已复制"); } }] : []),
+      { id: "copy-selection", label: "复制选中文字", icon: "copy", shortcut: "Ctrl+C", disabled: !selected, onSelect: () => { void copyText(selected, onNotice, "选中文字已复制"); } },
+      { id: "select-all", label: "全选正文", shortcut: "Ctrl+A", onSelect: () => {
+        const article = container.querySelector("article");
+        if (!article) return;
+        const range = document.createRange();
+        range.selectNodeContents(article);
+        const nextSelection = window.getSelection();
+        nextSelection?.removeAllRanges();
+        nextSelection?.addRange(range);
+        reportPreviewSelection();
+      } },
+      ...(sharedItems.length ? [{ separator: true } as const, ...sharedItems] : []),
+    ];
+    openContextMenu?.(event, "预览快捷菜单", items);
+  };
 
   const handleEditChange = useCallback((event: ChangeEvent<HTMLTextAreaElement>): void => {
     const session = editRef.current;
@@ -441,7 +477,8 @@ export function PreviewPane({
       onMouseUp={reportPreviewSelection}
       onKeyUp={reportPreviewSelection}
       onDoubleClick={beginEdit}
-      onKeyDown={handlePreviewKeyDown}
+      onContextMenu={showContextMenu}
+      onKeyDown={(event) => { if (isContextMenuKey(event)) showContextMenu(event); else handlePreviewKeyDown(event); }}
     >
       {renderError ? <p role="alert">{renderError}</p> : null}
       {settled !== markdown ? <span role="status">预览更新中…</span> : null}

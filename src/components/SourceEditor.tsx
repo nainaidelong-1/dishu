@@ -23,7 +23,7 @@ import {
   closeBrackets,
   closeBracketsKeymap,
 } from "@codemirror/autocomplete";
-import { defaultKeymap, history, historyField, historyKeymap, indentWithTab, isolateHistory, redo, undo } from "@codemirror/commands";
+import { defaultKeymap, history, historyField, historyKeymap, indentWithTab, isolateHistory, redo, redoDepth, undo, undoDepth } from "@codemirror/commands";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { HighlightStyle, indentUnit, syntaxHighlighting } from "@codemirror/language";
 import { getSearchQuery, searchPanelOpen, search, searchKeymap } from "@codemirror/search";
@@ -77,6 +77,9 @@ export const commandBindings: Array<[string, EditorCommand]> = [
  * `runCommand` 返回 false 表示"这个位置不适合执行"，由调用方决定怎么提示。
  */
 export interface SourceEditorHandle {
+  getSelectionText(): string;
+  getHistoryStatus(): { canUndo: boolean; canRedo: boolean };
+  selectAll(): void;
   runCommand(command: EditorCommand): boolean;
   selectRange(range: SourceRange): void;
   replaceRange(range: SourceRange, insert: string): boolean;
@@ -262,6 +265,18 @@ export const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(fu
   useImperativeHandle(
     ref,
     () => ({
+      getSelectionText: () => {
+        const view = viewRef.current;
+        return view ? view.state.selection.ranges.map(range => view.state.sliceDoc(range.from, range.to)).join("\n") : "";
+      },
+      getHistoryStatus: () => ({ canUndo: viewRef.current ? undoDepth(viewRef.current.state) > 0 : false,
+        canRedo: viewRef.current ? redoDepth(viewRef.current.state) > 0 : false }),
+      selectAll: () => {
+        const view = viewRef.current;
+        if (!view) return;
+        view.dispatch({ selection: { anchor: 0, head: view.state.doc.length } });
+        view.focus();
+      },
       runCommand: (command: EditorCommand) => runCommandRef.current(command),
       selectRange: (range: SourceRange) => {
         const view = viewRef.current;

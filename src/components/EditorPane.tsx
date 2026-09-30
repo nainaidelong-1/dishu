@@ -23,6 +23,8 @@ import type { EditorState } from "@codemirror/state";
 import { TEXT_ENCODING_OPTIONS, type TextEncoding } from "../storage/types";
 import type { SourceRange } from "../markdown/sourceRanges";
 import { DEFAULT_DOCUMENT_VIEW, type DocumentViewState } from "../workspace/documentTabs";
+import { isContextMenuKey, useContextMenu, type ContextMenuItem, type ContextMenuTrigger } from "./ContextMenu";
+import { copyText } from "../runtime/clipboard";
 
 export type ViewMode = "source" | "split" | "preview";
 
@@ -106,6 +108,7 @@ export function EditorPane({
   splitRatio,
   onSplitRatioChange,
 }: EditorPaneProps) {
+  const openContextMenu = useContextMenu();
   const [diskText, setDiskText] = useState<string | null>(null);
   const compareRequest = useRef(0);
   useEffect(() => { compareRequest.current++; setDiskText(null); }, [file?.path, externallyChanged]);
@@ -196,6 +199,35 @@ export function EditorPane({
 
   const notUtf8 = !["utf-8", "utf-8-bom"].includes(file.encoding.toLowerCase());
   const markdown = isMarkdownPath(file.path);
+  const documentMenuItems = (): ContextMenuItem[] => {
+    const history = editorRef.current?.getHistoryStatus() ?? { canUndo: false, canRedo: false };
+    return [
+    { id: "undo", label: "撤销", shortcut: "Ctrl+Z", disabled: !history.canUndo, onSelect: handlePreviewUndo },
+    { id: "redo", label: "重做", shortcut: "Ctrl+Y", disabled: !history.canRedo, onSelect: handlePreviewRedo },
+    { separator: true },
+    { id: "source", label: "切换到源码", icon: "code", disabled: mode === "source", onSelect: () => onModeChange("source") },
+    { id: "preview", label: "切换到预览", icon: "preview", disabled: !markdown || mode === "preview", onSelect: () => onModeChange("preview") },
+    { id: "split", label: "源码与预览分屏", icon: "split", disabled: !markdown || mode === "split", onSelect: () => onModeChange("split") },
+    { separator: true },
+    { id: "save", label: "保存文档", icon: "save", shortcut: "Ctrl+S", disabled: busy || !isDirty, onSelect: onSave },
+    ];
+  };
+  const showSourceMenu = (event: ContextMenuTrigger): void => {
+    // Search inputs and preview's inline textarea retain their standard text menu.
+    const target = event.target instanceof Element ? event.target : null;
+    if (target?.closest("input, select, button")) return;
+    const selected = editorRef.current?.getSelectionText() ?? "";
+    openContextMenu?.(event, "源码快捷菜单", [
+      { id: "copy", label: "复制选中文字", icon: "copy", shortcut: "Ctrl+C", disabled: selected.length === 0,
+        onSelect: () => { void copyText(selected, onNotice, "选中文字已复制"); } },
+      { id: "select-all", label: "全选源码", shortcut: "Ctrl+A", onSelect: () => editorRef.current?.selectAll() },
+      { separator: true },
+      { id: "bold", label: "加粗", icon: "bold", shortcut: "Ctrl+B", onSelect: () => editorRef.current?.runCommand({ type: "wrap", marker: "**" }) },
+      { id: "italic", label: "斜体", icon: "italic", shortcut: "Ctrl+I", onSelect: () => editorRef.current?.runCommand({ type: "wrap", marker: "*" }) },
+      { separator: true },
+      ...documentMenuItems(),
+    ]);
+  };
 
   return (
     <section className="document" aria-label="文档区">
@@ -314,7 +346,8 @@ export function EditorPane({
         ref={bodyRef}
         style={mode === "split" && markdown ? verticalSplit ? { gridTemplateColumns: "minmax(0, 1fr)", gridTemplateRows: splitColumns(splitRatio) } : { gridTemplateColumns: splitColumns(splitRatio) } : undefined}
       >
-        <div className="editor-slot" hidden={mode === "preview"} aria-hidden={mode === "preview"}>
+        <div className="editor-slot" hidden={mode === "preview"} aria-hidden={mode === "preview"}
+          onContextMenu={showSourceMenu} onKeyDown={(event) => { if (isContextMenuKey(event)) showSourceMenu(event); }}>
           <SourceEditor
             tabSize={tabSize}
             ref={editorRef}
@@ -351,6 +384,7 @@ export function EditorPane({
             onSourceEdit={handlePreviewSourceEdit}
             onUndo={handlePreviewUndo}
             onRedo={handlePreviewRedo}
+            contextMenuItems={documentMenuItems}
             containerRef={previewRef}
             onHeadings={onHeadings}
             onNotice={onNotice}

@@ -42,6 +42,16 @@ function setup(overrides: Partial<Parameters<typeof FileTree>[0]> = {}) {
 }
 
 describe("FileTree · 浏览（R-03 / R-04）", () => {
+  it("routes mouse and keyboard context menus to the nested entry without opening it", () => {
+    const onContextMenu = vi.fn();
+    const handlers = setup({ onContextMenu });
+    const item = screen.getByTestId("tree-item-docs/guide.md");
+    fireEvent.contextMenu(item);
+    expect(onContextMenu.mock.calls[0][1]).toEqual(DOCS_ENTRIES[0]);
+    fireEvent.keyDown(item, { key: "F10", shiftKey: true });
+    expect(onContextMenu).toHaveBeenCalledTimes(2);
+    expect(handlers.onOpen).not.toHaveBeenCalled();
+  });
   it("点击文件打开、点击目录展开", () => {
     const { onOpen, onToggle } = setup();
 

@@ -39,6 +39,20 @@ function currentView(container: HTMLElement): EditorView {
 }
 
 describe("SourceEditor（真 CodeMirror）", () => {
+  it("exposes context menu selection and history status without replacing the document", () => {
+    const ref = createRef<import("./SourceEditor").SourceEditorHandle>();
+    const { container } = render(<SourceEditor ref={ref} value="原文内容" path="a.md" onChange={vi.fn()} onCaretChange={vi.fn()} />);
+    const view = currentView(container);
+    expect(ref.current?.getHistoryStatus()).toEqual({ canUndo: false, canRedo: false });
+    act(() => ref.current?.selectAll());
+    expect(ref.current?.getSelectionText()).toBe("原文内容");
+    act(() => ref.current?.replaceRange({ from: 0, to: 4 }, "修改内容"));
+    expect(ref.current?.getHistoryStatus()).toEqual({ canUndo: true, canRedo: false });
+    act(() => ref.current?.undo());
+    expect(view.state.doc.toString()).toBe("原文内容");
+    expect(ref.current?.getHistoryStatus()).toEqual({ canUndo: false, canRedo: true });
+    expect(currentView(container)).toBe(view);
+  });
   it("changes indentation without destroying the editor and shows live search counts", () => {
     const props = { value: "word word WORD", path: "a.md", onChange: vi.fn(), onCaretChange: vi.fn() };
     const { container, rerender } = render(<SourceEditor {...props} tabSize={2} />);

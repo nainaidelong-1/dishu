@@ -14,6 +14,7 @@ import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { PreviewPane } from "./PreviewPane";
+import { ContextMenuProvider } from "./ContextMenu";
 
 const { openUrlMock } = vi.hoisted(() => ({ openUrlMock: vi.fn() }));
 
@@ -34,6 +35,26 @@ afterEach(() => {
 });
 
 describe("PreviewPane · 渲染", () => {
+  it("context editing uses the formula source and keeps inline textarea's native menu", () => {
+    const onSourceEdit = vi.fn();
+    const markdown = "前文 \\(P_{\\mathrm{flex}}(t)\\) 后文";
+    const { container } = render(<ContextMenuProvider><PreviewPane markdown={markdown} debounceMs={0} onSourceEdit={onSourceEdit} /></ContextMenuProvider>);
+    fireEvent.contextMenu(container.querySelector(".katex")!);
+    fireEvent.click(screen.getByRole("menuitem", { name: "编辑此区块" }));
+    const editor = screen.getByTestId("preview-source-editor");
+    expect(editor).toHaveValue("\\(P_{\\mathrm{flex}}(t)\\)");
+    fireEvent.contextMenu(editor);
+    expect(screen.queryByRole("menu")).toBeNull();
+    fireEvent.keyDown(editor, { key: "Escape" });
+    expect(onSourceEdit).not.toHaveBeenCalled();
+  });
+  it("disables block editing outside document content and avoids copying an empty selection", () => {
+    render(<ContextMenuProvider><PreviewPane markdown="正文" debounceMs={0} onSourceEdit={vi.fn()} /></ContextMenuProvider>);
+    fireEvent.contextMenu(screen.getByTestId("preview"));
+    expect(screen.getByRole("menuitem", { name: "编辑此区块" })).toBeDisabled();
+    expect(screen.getByRole("menuitem", { name: "复制选中文字" })).toBeDisabled();
+    expect(screen.getByRole("menuitem", { name: "全选正文" })).toBeEnabled();
+  });
   it("在预览中选择半句话时把对应区间交给源码视图（R-40）", () => {
     const markdown = "前文 **半句话** 后文";
     const onSourceSelection = vi.fn();

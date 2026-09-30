@@ -60,6 +60,9 @@ export const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(
     useImperativeHandle(
       ref,
       () => ({
+        getSelectionText: () => value.slice(areaRef.current?.selectionStart ?? 0, areaRef.current?.selectionEnd ?? 0),
+        getHistoryStatus: () => ({ canUndo: false, canRedo: false }),
+        selectAll: () => { areaRef.current?.setSelectionRange(0, value.length); areaRef.current?.focus(); report(); },
         runCommand: (command: EditorCommand): boolean => {
           const element = areaRef.current;
           const anchor = element?.selectionStart ?? value.length;

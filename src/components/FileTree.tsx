@@ -16,6 +16,7 @@ import { validateEntryName } from "../storage/paths";
 import { Icon } from "./Icon";
 import type { DirEntry, RelPath } from "../storage/types";
 import type { TreeEntryKind } from "../workspace/useWorkspace";
+import { isContextMenuKey, type ContextMenuTrigger } from "./ContextMenu";
 
 /** 文件树里正在进行的一次编辑（R-06） */
 export type TreeEdit =
@@ -37,6 +38,7 @@ export interface FileTreeProps {
   onCreate?(parent: RelPath, name: string, kind: TreeEntryKind): void;
   onRename?(path: RelPath, newName: string): void;
   onRemove?(path: RelPath): void;
+  onContextMenu?(event: ContextMenuTrigger, entry: DirEntry): void;
 }
 
 /**
@@ -126,6 +128,7 @@ export function FileTree({
   onCreate,
   onRename,
   onRemove,
+  onContextMenu,
 }: FileTreeProps) {
   const entries = entriesFor(path);
   const creatingHere = edit?.kind === "create" && edit.parent === path;
@@ -182,6 +185,8 @@ export function FileTree({
                   aria-expanded={isDirectory ? expanded : undefined}
                   onClick={() => (isDirectory ? onToggle(entry.path) : onOpen(entry.path))}
                   data-testid={`tree-item-${entry.path}`}
+                  onContextMenu={(event) => onContextMenu?.(event, entry)}
+                  onKeyDown={(event) => { if (isContextMenuKey(event)) onContextMenu?.(event, entry); }}
                 >
                   <span className="tree-glyph" aria-hidden="true">
                     <Icon name={isDirectory ? (expanded ? "folder-open" : "folder") : "document"} size={15} />
@@ -240,6 +245,7 @@ export function FileTree({
                 onCreate={onCreate}
                 onRename={onRename}
                 onRemove={onRemove}
+                onContextMenu={onContextMenu}
               />
             ) : null}
           </li>

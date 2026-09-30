@@ -20,6 +20,9 @@ import { Outline, type HeadingInfo } from "./components/Outline";
 import { SettingsPopover } from "./components/SettingsPopover";
 import { StatusBar } from "./components/StatusBar";
 import { Icon } from "./components/Icon";
+import { ContextMenuProvider, isContextMenuKey, useContextMenu, type ContextMenuItem, type ContextMenuTrigger } from "./components/ContextMenu";
+import { copyText, fullDocumentPath } from "./runtime/clipboard";
+import type { DirEntry } from "./storage/types";
 import { createEnvironment } from "./storage/environment";
 import { basenameOf, dirnameOf, isUnderPath, isMarkdownPath, joinRelPath } from "./storage/paths";
 import { resolveAnchor } from "./markdown/render";
@@ -131,7 +134,8 @@ interface DocumentTabTransferResult {
   error?: string;
 }
 
-function App() {
+function ReaderApp() {
+  const openContextMenu = useContextMenu();
   const environment = useMemo(() => createEnvironment(), []);
   // 确认一律走应用内模态（R-06 / R-11）：不依赖原生对话框的行为，
   // 端到端能直接点按钮，且文案与样式跟随应用设计系统
@@ -1115,18 +1119,22 @@ function App() {
     };
   }, [environment.kind, workspace.notice]);
 
-  const closeTab = useCallback(async (reference: DocumentReference): Promise<void> => {
-    const dirtyReference = { workspaceRoot: reference.root, path: reference.path };
-    if (workspace.isDocumentDirty(reference.root, reference.path) && !(await confirmDiscard([dirtyReference]))) return;
-    const next = closeDocumentInLayout(documentLayoutRef.current, reference.id);
-    workspace.closeDocument(reference.root, reference.path);
+  const closeTabs = useCallback(async (references: DocumentReference[]): Promise<void> => {
+    if (references.length === 0) return;
+    if (!(await confirmDiscard(references.map(reference => ({ workspaceRoot: reference.root, path: reference.path }))))) return;
+    let next = documentLayoutRef.current;
+    for (const reference of references) {
+      next = closeDocumentInLayout(next, reference.id);
+      workspace.closeDocument(reference.root, reference.path);
+    }
     commitDocumentLayout(() => next);
     const selectedPane = next[next.focusedPane];
     const selected = selectedPane.tabs.find((tab) => tab.id === selectedPane.activeId)
       ?? next.primary.tabs.find((tab) => tab.id === next.primary.activeId)
       ?? next.secondary.tabs.find((tab) => tab.id === next.secondary.activeId);
     if (selected) workspace.activateDocument(selected.root, selected.path);
-  }, [commitDocumentLayout, confirmDiscard, workspace.activateDocument, workspace.closeDocument, workspace.isDocumentDirty]);
+  }, [commitDocumentLayout, confirmDiscard, workspace.activateDocument, workspace.closeDocument]);
+  const closeTab = useCallback((reference: DocumentReference) => closeTabs([reference]), [closeTabs]);
 
   const closeSplitPane = useCallback(async (): Promise<void> => {
     const current = documentLayoutRef.current;
@@ -1184,6 +1192,107 @@ function App() {
   const changeOuterSplitRatio = useCallback((ratio: number): void => {
     commitDocumentLayout((current) => ({ ...current, ratio }));
   }, [commitDocumentLayout]);
+
+  const splitTab = (reference: DocumentReference, paneId: DocumentPaneId, vertical = false): void => {
+    commitDocumentLayout(current => current.split
+      ? moveDocumentTab(current, reference.id, paneId === "primary" ? "secondary" : "primary", current[paneId === "primary" ? "secondary" : "primary"].tabs.length)
+      : splitDocumentWithTab(current, reference.id, vertical ? "bottom" : "right"));
+    workspace.activateDocument(reference.root, reference.path);
+  };
+  const showTabMenu = (event: ContextMenuTrigger, reference: DocumentReference, paneId: DocumentPaneId): void => {
+    const layout = documentLayoutRef.current;
+    const tabs = layout[paneId].tabs;
+    const right = tabs.slice(tabs.findIndex(tab => tab.id === reference.id) + 1);
+    const other = tabs.filter(tab => tab.id !== reference.id);
+    const items: ContextMenuItem[] = [
+      { id: "close", label: "关闭标签", icon: "close", onSelect: () => { void closeTab(reference); } },
+      { id: "close-others", label: "关闭其他标签", disabled: other.length === 0, onSelect: () => { void closeTabs(other); } },
+      { id: "close-right", label: "关闭右侧标签", disabled: right.length === 0, onSelect: () => { void closeTabs(right); } },
+      { id: "close-all", label: "关闭本面板所有标签", onSelect: () => { void closeTabs(tabs); } },
+      { separator: true },
+      ...(layout.split ? [{ id: "move-pane", label: "移到另一面板", icon: "split" as const,
+        disabled: paneId === "primary" && tabs.length === 1, onSelect: () => splitTab(reference, paneId) }]
+        : [{ id: "split-right", label: tabs.length === 1 ? "创建左右分屏" : "移到右侧分屏", icon: "split" as const, onSelect: () => splitTab(reference, paneId) },
+          { id: "split-bottom", label: tabs.length === 1 ? "创建上下分屏" : "移到下方分屏", icon: "split-vertical" as const, onSelect: () => splitTab(reference, paneId, true) }]),
+      ...(environment.kind === "tauri" ? [{ id: "detach", label: "移到新窗口", icon: "panels" as const, onSelect: () => {
+        void transferDocumentTabToWindow(reference, createDocumentWindowLabel(), undefined, true).then(moved => { if (moved) removeMovedDocument(reference); });
+      } }] : []),
+      { separator: true },
+      { id: "copy-path", label: "复制文件路径", icon: "copy", onSelect: () => { void copyText(fullDocumentPath(reference.root, reference.path), workspace.notice, "文件路径已复制"); } },
+    ];
+    openContextMenu?.(event, "标签快捷菜单", items, basenameOf(reference.path));
+  };
+  const createFromMenu = (root: string, parent: string, entryKind: "file" | "directory"): void => {
+    workspace.expandDirectory(parent, root);
+    if (workspace.isWorkspaceCollapsed(root)) workspace.toggleWorkspace(root);
+    setTreeEdit({ kind: "create", parent, entryKind, workspaceRoot: root });
+  };
+  const showTreeMenu = (event: ContextMenuTrigger, entry: DirEntry, root: string): void => {
+    const directory = entry.kind === "directory";
+    const items: ContextMenuItem[] = directory ? [
+      { id: "toggle", label: workspace.isExpanded(entry.path, root) ? "收起文件夹" : "展开文件夹", icon: "folder-open", onSelect: () => { void workspace.toggleDirectory(entry.path, root); } },
+      { id: "new-file", label: "新建文件", icon: "plus", disabled: workspace.busy, onSelect: () => createFromMenu(root, entry.path, "file") },
+      { id: "new-folder", label: "新建文件夹", icon: "new-folder", disabled: workspace.busy, onSelect: () => createFromMenu(root, entry.path, "directory") },
+    ] : [
+      { id: "open", label: "打开文件", icon: "document", onSelect: () => { void openDocument(entry.path, root); } },
+      { id: "open-split", label: "在另一面板打开", icon: "split", disabled: documentLayout.primary.tabs.length === 0, onSelect: () => {
+        const layout = documentLayoutRef.current;
+        const existing = documentReference(root, entry.path);
+        const paneId = paneForDocument(layout, existing.id);
+        if (paneId) { activateTab(existing.id, paneId); return; }
+        if (!layout.split) commitDocumentLayout(current => splitDocumentLayout(current));
+        void openDocument(entry.path, root, layout.split && layout.focusedPane === "secondary" ? "primary" : "secondary");
+      } },
+    ];
+    items.push({ separator: true },
+      { id: "copy-path", label: "复制完整路径", icon: "copy", onSelect: () => { void copyText(fullDocumentPath(root, entry.path), workspace.notice, "完整路径已复制"); } },
+      { id: "copy-relative", label: "复制相对路径", onSelect: () => { void copyText(entry.path, workspace.notice, "相对路径已复制"); } },
+      { separator: true },
+      { id: "rename", label: "重命名", icon: "edit", disabled: workspace.busy, onSelect: () => setTreeEdit({ kind: "rename", path: entry.path, currentName: entry.name, workspaceRoot: root }) },
+      { id: "trash", label: "移到回收站…", icon: "trash", danger: true, disabled: workspace.busy, onSelect: () => { void removeWorkspacePath(entry.path, root); } });
+    openContextMenu?.(event, "文件快捷菜单", items, entry.name);
+  };
+  const showWorkspaceMenu = (event: ContextMenuTrigger, root: string, name: string): void => {
+    openContextMenu?.(event, "文件夹快捷菜单", [
+      { id: "new-file", label: "新建文件", icon: "plus", disabled: workspace.busy, onSelect: () => createFromMenu(root, "", "file") },
+      { id: "new-folder", label: "新建文件夹", icon: "new-folder", disabled: workspace.busy, onSelect: () => createFromMenu(root, "", "directory") },
+      { separator: true },
+      { id: "copy-path", label: "复制文件夹路径", icon: "copy", onSelect: () => { void copyText(root, workspace.notice, "文件夹路径已复制"); } },
+      { id: "collapse", label: workspace.isWorkspaceCollapsed(root) ? "展开文件夹" : "收起文件夹", icon: "folder", onSelect: () => workspace.toggleWorkspace(root) },
+      { separator: true },
+      { id: "remove", label: "从程序中移除此文件夹", icon: "remove", onSelect: () => { void closeWorkspace(root); } },
+    ], name);
+  };
+  const showNavigationMenu = (event: ContextMenuTrigger): void => {
+    if (event.target instanceof Element && event.target.closest('input, select, textarea, [role="dialog"], [role="menu"]')) return;
+    openContextMenu?.(event, "导航快捷菜单", [
+      { id: "quick-open", label: "快速打开文件", icon: "search", shortcut: "Ctrl+P", disabled: workspace.workspaces.length === 0, onSelect: () => setQuickOpen(true) },
+      { id: "add-folder", label: "添加文件夹", icon: "new-folder", disabled: workspace.busy, onSelect: () => { void workspace.openWorkspace(); } },
+      { separator: true },
+      { id: "tree", label: settings.showTree ? "隐藏文件树" : "显示文件树", icon: "folder", onSelect: () => updateSettings({ showTree: !settings.showTree }) },
+      { id: "outline", label: settings.showOutline ? "隐藏大纲" : "显示大纲", icon: "outline", onSelect: () => updateSettings({ showOutline: !settings.showOutline }) },
+      { id: "filter", label: workspace.onlyMarkdown ? "显示所有文件" : "只显示 Markdown", icon: "document", disabled: workspace.workspaces.length === 0, onSelect: () => workspace.setOnlyMarkdown(!workspace.onlyMarkdown) },
+      { separator: true },
+      { id: "sort-name", label: "按名称排序", disabled: settings.treeSort === "name", onSelect: () => updateSettings({ treeSort: "name" }) },
+      { id: "sort-modified", label: "按修改时间排序", disabled: settings.treeSort === "modified", onSelect: () => updateSettings({ treeSort: "modified" }) },
+      { separator: true },
+      { id: "settings", label: "外观与页面设置", icon: "settings", onSelect: () => setSettingsOpen(true) },
+    ]);
+  };
+  const showPaneMenu = (event: ContextMenuTrigger, paneId: DocumentPaneId): void => {
+    const layout = documentLayoutRef.current;
+    openContextMenu?.(event, "面板快捷菜单", [
+      { id: "open", label: "在此面板快速打开", icon: "search", shortcut: "Ctrl+P", disabled: workspace.workspaces.length === 0,
+        onSelect: () => { focusDocumentPane(paneId); setQuickOpen(true); } },
+      { separator: true },
+      { id: "split", label: "创建文档分屏", icon: "split", disabled: layout.split || layout.primary.tabs.length === 0, onSelect: () => commitDocumentLayout(current => splitDocumentLayout(current)) },
+      ...(layout.split ? [{ id: "direction", label: layout.direction === "horizontal" ? "改为上下排列" : "改为左右排列", icon: "split-vertical" as const,
+        onSelect: () => commitDocumentLayout(current => ({ ...current, direction: current.direction === "horizontal" ? "vertical" : "horizontal" })) }] : []),
+      { separator: true },
+      { id: "close-all", label: "关闭本面板所有标签", icon: "close", disabled: layout[paneId].tabs.length === 0, onSelect: () => { void closeTabs(layout[paneId].tabs); } },
+      ...(paneId === "secondary" ? [{ id: "close-pane", label: "关闭此分屏面板", onSelect: () => { void closeSplitPane(); } }] : []),
+    ], paneId === "primary" ? "主文档面板" : "第二文档面板");
+  };
 
   useEffect(() => {
     const container = previewRef.current;
@@ -1250,7 +1359,8 @@ function App() {
           if (documentLayoutRef.current.focusedPane !== paneId) focusDocumentPane(paneId);
         }}
       >
-        <div className="document-panel-header">
+        <div className="document-panel-header" onContextMenu={(event) => showPaneMenu(event, paneId)}
+          onKeyDown={(event) => { if (isContextMenuKey(event)) showPaneMenu(event, paneId); }}>
         <div
           className="document-tabs"
           role="tablist"
@@ -1270,6 +1380,8 @@ function App() {
                 data-pane-id={paneId}
                 data-tab-index={index}
                 data-document-id={reference.id}
+                onContextMenu={(event) => showTabMenu(event, reference, paneId)}
+                onKeyDown={(event) => { if (isContextMenuKey(event)) showTabMenu(event, reference, paneId); }}
               >
                 <button
                   type="button"
@@ -1399,7 +1511,8 @@ function App() {
   return (
     <>
     <main className="app">
-      <header className="app-header">
+      <header className="app-header" onContextMenu={showNavigationMenu}
+        onKeyDown={(event) => { if (isContextMenuKey(event)) showNavigationMenu(event); }}>
         <span className="app-mark" aria-hidden="true"><Icon name="book" size={20} /></span>
         {/* 刻意不用 h1：标题大纲应当由文档内容独占，
             否则外壳标题会和文档的一级标题挤在同一层，屏幕阅读器与查询都会变混乱 */}
@@ -1493,7 +1606,8 @@ function App() {
         className={`app-body${workspace.workspaces.length > 0 ? " app-body--workspace" : ""}${focusMode || (!settings.showTree && !settings.showOutline) ? " app-body--focused" : ""}`}
         ref={appBodyRef}
       >
-        <aside className="sidebar" aria-label="工作区" ref={sidebarRef}>
+        <aside className="sidebar" aria-label="工作区" ref={sidebarRef} onContextMenu={showNavigationMenu}
+          onKeyDown={(event) => { if (isContextMenuKey(event)) showNavigationMenu(event); }}>
           {workspace.workspaces.length > 0 ? (
             <>
               <nav className="tree-pane" aria-label="文件树" hidden={!settings.showTree}>
@@ -1523,7 +1637,9 @@ function App() {
                   const groupEdit = treeEdit?.workspaceRoot === info.root ? treeEdit : null;
                   return (
                     <section className="workspace-group" key={info.root}>
-                      <div className="workspace-group-head" title={info.root}>
+                      <div className="workspace-group-head" title={info.root}
+                        onContextMenu={(event) => showWorkspaceMenu(event, info.root, info.name)}
+                        onKeyDown={(event) => { if (isContextMenuKey(event)) showWorkspaceMenu(event, info.root, info.name); }}>
                         <button
                           type="button"
                           className="workspace-group-toggle"
@@ -1588,6 +1704,7 @@ function App() {
                             void askConfirm({ title: "确认重命名", message: `将 ${path} 重命名为 ${newName}？`, confirmLabel: "重命名" }).then(confirmed => { if (confirmed) return renameWorkspacePath(path, newName, info.root); });
                           }}
                           onRemove={(path) => void removeWorkspacePath(path, info.root)}
+                          onContextMenu={(event, entry) => showTreeMenu(event, entry, info.root)}
                         />
                       ) : null}
                     </section>
@@ -1728,4 +1845,6 @@ function App() {
   );
 }
 
-export default App;
+export default function App() {
+  return <ContextMenuProvider><ReaderApp /></ContextMenuProvider>;
+}
