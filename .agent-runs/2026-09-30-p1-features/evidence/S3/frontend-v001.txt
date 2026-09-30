@@ -1,0 +1,17 @@
+
+> mdreader@0.1.0 test
+> vitest run --maxWorkers=4
+
+
+ RUN  v5.0.0 D:/桌面/md阅读器
+
+
+ Test Files  52 passed (52)
+      Tests  640 passed (640)
+   Start at  03:12:14
+   Duration  93.54s (environment 63%, setup 16%, import 10%, tests 9%, transform 2%)
+
+Environment  jsdom was created 52 times · 216.42s total, 63% of tracked time
+             create it once per worker with pool: 'vmThreads' (keeps per-file isolation) or isolate: false (shares it across files)
+             learn more: https://vitest.dev/guide/improving-performance#test-environments
+

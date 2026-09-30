@@ -1,0 +1,120 @@
+{
+  "schema_version": 1,
+  "run_id": "2026-09-30-p1-features",
+  "revision": 4,
+  "run_status": "PLAN_REVIEW",
+  "workspace": {
+    "path": ".agent-runs/2026-09-30-p1-features",
+    "policy": "repository-convention",
+    "repository_base": "827263b"
+  },
+  "goal": {
+    "summary": "依次实现跨文件全文搜索、离线 Mermaid、PDF/HTML 导出，保留现有功能并交付最外层 EXE。",
+    "input_ref": "inputs/goal-v001.md"
+  },
+  "model_policy": {
+    "default": {
+      "model": "gpt-6-luna",
+      "reasoning_effort": "max"
+    },
+    "planner_upgrade": {
+      "model": "gpt-6.1-sol",
+      "reasoning_effort": "medium",
+      "earliest_cycle": 4
+    },
+    "dispatches": [
+      {
+        "id": "planner-1",
+        "role": "Planner",
+        "cycle": 0,
+        "agent": "/root/p1_planner",
+        "requested_model": "gpt-6-luna",
+        "requested_reasoning_effort": "max",
+        "assignment_status": "ACCEPTED",
+        "assigned_model": "gpt-6-luna",
+        "assigned_reasoning_effort": "max",
+        "policy_match": "MATCH",
+        "tool_outcome": "spawn_agent returned canonical task name",
+        "runtime_reported_model": null,
+        "runtime_reported_reasoning_effort": null,
+        "runtime_observability": "UNAVAILABLE",
+        "continuation": {
+          "method": "followup_task",
+          "outcome": "accepted",
+          "reason": "Controller bounded initial research; same assignment and model, no corrective review"
+        }
+      },
+      {
+        "id": "plan-review-1",
+        "role": "Reviewer",
+        "cycle": 0,
+        "requested_model": "gpt-6-luna",
+        "requested_reasoning_effort": "max",
+        "assignment_status": "PENDING",
+        "runtime_reported_model": null,
+        "runtime_reported_reasoning_effort": null,
+        "runtime_observability": "UNAVAILABLE"
+      }
+    ],
+    "compliance_status": "ASSIGNMENT_COMPLIANT",
+    "runtime_observability": "UNAVAILABLE"
+  },
+  "feedback_cycles": {
+    "used": 0,
+    "base_limit": 8,
+    "limit": 8,
+    "authorized_extensions": []
+  },
+  "plan": {
+    "status": "IN_REVIEW",
+    "revision": 1,
+    "artifact_ref": "plans/plan-v001.md",
+    "review_records": [],
+    "source_commit": "0a6de96594c77ed0538f820ebd4ab6c8c39758bb"
+  },
+  "steps": [
+    {
+      "id": "S1",
+      "status": "BLOCKED",
+      "plan_revision": 1,
+      "attempts": [],
+      "review_records": []
+    },
+    {
+      "id": "S2",
+      "status": "BLOCKED",
+      "plan_revision": 1,
+      "attempts": [],
+      "review_records": []
+    },
+    {
+      "id": "S3",
+      "status": "BLOCKED",
+      "plan_revision": 1,
+      "attempts": [],
+      "review_records": []
+    },
+    {
+      "id": "S4",
+      "status": "BLOCKED",
+      "plan_revision": 1,
+      "attempts": [],
+      "review_records": []
+    }
+  ],
+  "final_reviews": {
+    "acceptance": {
+      "status": "PENDING"
+    },
+    "consolidation": {
+      "status": "PENDING"
+    },
+    "closure": {
+      "status": "PENDING"
+    }
+  },
+  "consolidation": {
+    "status": "NOT_STARTED"
+  },
+  "latest_event_sequence": 4
+}

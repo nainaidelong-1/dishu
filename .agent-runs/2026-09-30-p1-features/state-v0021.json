@@ -1,0 +1,371 @@
+{
+  "schema_version": 1,
+  "run_id": "2026-09-30-p1-features",
+  "revision": 21,
+  "run_status": "READY",
+  "workspace": {
+    "path": ".agent-runs/2026-09-30-p1-features",
+    "policy": "repository-convention",
+    "repository_base": "827263b"
+  },
+  "goal": {
+    "summary": "依次实现跨文件全文搜索、离线 Mermaid、PDF/HTML 导出，保留现有功能并交付最外层 EXE。",
+    "input_ref": "inputs/goal-v001.md"
+  },
+  "model_policy": {
+    "default": {
+      "model": "gpt-6-luna",
+      "reasoning_effort": "max"
+    },
+    "planner_upgrade": {
+      "model": "gpt-6.1-sol",
+      "reasoning_effort": "medium",
+      "earliest_cycle": 4
+    },
+    "dispatches": [
+      {
+        "id": "planner-1",
+        "role": "Planner",
+        "cycle": 0,
+        "agent": "/root/p1_planner",
+        "requested_model": "gpt-6-luna",
+        "requested_reasoning_effort": "max",
+        "assignment_status": "ACCEPTED",
+        "assigned_model": "gpt-6-luna",
+        "assigned_reasoning_effort": "max",
+        "policy_match": "MATCH",
+        "tool_outcome": "spawn_agent returned canonical task name",
+        "runtime_reported_model": null,
+        "runtime_reported_reasoning_effort": null,
+        "runtime_observability": "UNAVAILABLE",
+        "continuation": {
+          "method": "followup_task",
+          "outcome": "accepted",
+          "reason": "Controller bounded initial research; same assignment and model, no corrective review"
+        },
+        "delegation_method": "spawn_agent"
+      },
+      {
+        "id": "plan-review-1",
+        "role": "Reviewer",
+        "cycle": 0,
+        "requested_model": "gpt-6-luna",
+        "requested_reasoning_effort": "max",
+        "assignment_status": "ACCEPTED",
+        "runtime_reported_model": null,
+        "runtime_reported_reasoning_effort": null,
+        "runtime_observability": "UNAVAILABLE",
+        "agent": "/root/p1_plan_review",
+        "assigned_model": "gpt-6-luna",
+        "assigned_reasoning_effort": "max",
+        "policy_match": "MATCH",
+        "tool_outcome": "spawn_agent returned canonical task name",
+        "delegation_method": "spawn_agent"
+      },
+      {
+        "id": "planner-2",
+        "role": "Planner",
+        "cycle": 1,
+        "delegation_method": "spawn_agent",
+        "requested_model": "gpt-6-luna",
+        "requested_reasoning_effort": "max",
+        "assignment_status": "UNCONFIRMED",
+        "policy_match": "UNCONFIRMED",
+        "runtime_observability": "UNAVAILABLE",
+        "runtime_reported_model": null,
+        "runtime_reported_reasoning_effort": null,
+        "tool_outcome": "spawn_agent returned agent thread limit reached; resume /root/p1_planner also returned agent thread limit reached",
+        "status": "NOT_DISPATCHED_CAPACITY"
+      },
+      {
+        "id": "plan-review-2",
+        "role": "Reviewer",
+        "cycle": 1,
+        "agent": "/root/p1_plan_review",
+        "delegation_method": "followup_task",
+        "requested_model": "gpt-6-luna",
+        "requested_reasoning_effort": "max",
+        "assignment_status": "ACCEPTED",
+        "policy_match": "MATCH",
+        "runtime_observability": "UNAVAILABLE",
+        "runtime_reported_model": null,
+        "runtime_reported_reasoning_effort": null,
+        "assigned_model": "gpt-6-luna",
+        "assigned_reasoning_effort": "max",
+        "tool_outcome": "followup_task accepted for existing separately dispatched Reviewer"
+      },
+      {
+        "id": "plan-review-3",
+        "role": "Reviewer",
+        "cycle": 2,
+        "agent": "/root/p1_plan_review",
+        "delegation_method": "followup_task",
+        "requested_model": "gpt-6-luna",
+        "requested_reasoning_effort": "max",
+        "assignment_status": "ACCEPTED",
+        "policy_match": "MATCH",
+        "runtime_observability": "UNAVAILABLE",
+        "runtime_reported_model": null,
+        "runtime_reported_reasoning_effort": null,
+        "assigned_model": "gpt-6-luna",
+        "assigned_reasoning_effort": "max",
+        "tool_outcome": "followup_task accepted for existing separately dispatched Reviewer"
+      },
+      {
+        "id": "S1-review-1",
+        "role": "Reviewer",
+        "cycle": 2,
+        "agent": "/root/p1_plan_review",
+        "delegation_method": "followup_task",
+        "requested_model": "gpt-6-luna",
+        "requested_reasoning_effort": "max",
+        "assignment_status": "ACCEPTED",
+        "policy_match": "MATCH",
+        "runtime_reported_model": null,
+        "runtime_reported_reasoning_effort": null,
+        "runtime_observability": "UNAVAILABLE",
+        "assigned_model": "gpt-6-luna",
+        "assigned_reasoning_effort": "max",
+        "tool_outcome": "followup_task accepted for independent existing Reviewer"
+      },
+      {
+        "id": "S1-review-2",
+        "role": "Reviewer",
+        "cycle": 3,
+        "agent": "/root/p1_plan_review",
+        "delegation_method": "followup_task",
+        "requested_model": "gpt-6-luna",
+        "requested_reasoning_effort": "max",
+        "assignment_status": "ACCEPTED",
+        "policy_match": "MATCH",
+        "runtime_reported_model": null,
+        "runtime_reported_reasoning_effort": null,
+        "runtime_observability": "UNAVAILABLE",
+        "assigned_model": "gpt-6-luna",
+        "assigned_reasoning_effort": "max",
+        "tool_outcome": "followup_task accepted for independent existing Reviewer"
+      }
+    ],
+    "compliance_status": "ASSIGNMENT_COMPLIANT",
+    "runtime_observability": "UNAVAILABLE",
+    "explicit_overrides": [
+      {
+        "ref": "inputs/override-v001.md",
+        "scope": "Controller may plan and execute; reuse existing agents for independent review despite capacity; preserve tests, commits and no foreground checks"
+      }
+    ]
+  },
+  "feedback_cycles": {
+    "used": 3,
+    "base_limit": 8,
+    "limit": 8,
+    "authorized_extensions": []
+  },
+  "plan": {
+    "status": "APPROVED",
+    "revision": 3,
+    "artifact_ref": "plans/plan-v003.md",
+    "review_records": [
+      {
+        "status": "PLAN_GAP",
+        "record_ref": "reviews/review-plan-v001.md",
+        "input_revisions": [
+          "inputs/goal-v001.md",
+          "0a6de96:plans/plan-v001.md",
+          "state-v0005.json"
+        ]
+      },
+      {
+        "status": "PLAN_GAP",
+        "record_ref": "reviews/review-plan-v002.md",
+        "input_revisions": [
+          "1e2adc2:plans/plan-v002.md",
+          "inputs/override-v001.md",
+          "state-v0011.json"
+        ]
+      },
+      {
+        "status": "PASS",
+        "record_ref": "reviews/review-plan-v003.md",
+        "input_revisions": [
+          "8d4104e:plans/plan-v003.md",
+          "inputs/override-v001.md",
+          "state-v0014.json"
+        ]
+      }
+    ],
+    "source_commit": "8d4104eff9dfda3cbe01898cbb7a9d489ebab9fe",
+    "prior_art_research": {
+      "status": "COMPLETE",
+      "report_ref": "0a6de96:research-v001.md",
+      "source_refs": [
+        "https://mermaid.js.org/config/usage.html",
+        "https://github.com/MicrosoftDocs/edge-developer/blob/main/microsoft-edge/webview2/how-to/print.md"
+      ]
+    }
+  },
+  "steps": [
+    {
+      "id": "S1",
+      "status": "APPROVED",
+      "plan_revision": 3,
+      "attempts": [
+        {
+          "status": "STEP_DONE",
+          "actor": "Controller",
+          "artifact_refs": [
+            "evidence/S1/source-v002.patch"
+          ],
+          "evidence": [
+            "evidence/S1/verification-v001.md"
+          ]
+        },
+        {
+          "status": "STEP_DONE",
+          "cycle": 3,
+          "actor": "Controller",
+          "artifact_refs": [
+            "evidence/S1/source-v003.patch"
+          ],
+          "evidence": [
+            "evidence/S1/verification-v002.md",
+            "evidence/S1/typecheck-v002.txt",
+            "evidence/S1/frontend-v002.txt",
+            "evidence/S1/rust-v002.txt",
+            "evidence/S1/edge-v002.txt"
+          ]
+        }
+      ],
+      "review_records": [
+        {
+          "status": "EXECUTION_DEFECT",
+          "record_ref": "reviews/S1-review-v001.md",
+          "input_revisions": [
+            "14af379906ec6c1e05c6e67cd72f60a3e6350892",
+            "evidence/S1/verification-v001.md",
+            "8d4104e:plans/plan-v003.md"
+          ]
+        },
+        {
+          "status": "PASS",
+          "record_ref": "reviews/S1-review-v002.md",
+          "input_revisions": [
+            "11ad2d259d709dc7f5834d85a4b0f65dc909c433",
+            "evidence/S1/source-v003.patch",
+            "evidence/S1/verification-v002.md",
+            "state-v0020.json"
+          ]
+        }
+      ],
+      "order": 1,
+      "depends_on": [],
+      "artifact_refs": [
+        "evidence/S1/source-v003.patch"
+      ],
+      "evidence": [
+        "evidence/S1/verification-v002.md",
+        "evidence/S1/typecheck-v002.txt",
+        "evidence/S1/frontend-v002.txt",
+        "evidence/S1/rust-v002.txt",
+        "evidence/S1/edge-v002.txt"
+      ],
+      "source_revision": {
+        "base": "8d4104eff9dfda3cbe01898cbb7a9d489ebab9fe",
+        "head": null,
+        "tree": "11ad2d259d709dc7f5834d85a4b0f65dc909c433",
+        "diff_ref": "evidence/S1/source-v003.patch"
+      },
+      "executor": "Controller under inputs/override-v001.md"
+    },
+    {
+      "id": "S2",
+      "status": "READY",
+      "plan_revision": 3,
+      "attempts": [],
+      "review_records": [],
+      "order": 2,
+      "depends_on": [
+        "S1"
+      ],
+      "artifact_refs": [],
+      "evidence": [],
+      "source_revision": {
+        "base": null,
+        "head": null,
+        "diff_ref": null
+      }
+    },
+    {
+      "id": "S3",
+      "status": "BLOCKED",
+      "plan_revision": 3,
+      "attempts": [],
+      "review_records": [],
+      "order": 3,
+      "depends_on": [
+        "S2"
+      ],
+      "artifact_refs": [],
+      "evidence": [],
+      "source_revision": {
+        "base": null,
+        "head": null,
+        "diff_ref": null
+      }
+    },
+    {
+      "id": "S4",
+      "status": "BLOCKED",
+      "plan_revision": 3,
+      "attempts": [],
+      "review_records": [],
+      "order": 4,
+      "depends_on": [
+        "S3"
+      ],
+      "artifact_refs": [],
+      "evidence": [],
+      "source_revision": {
+        "base": null,
+        "head": null,
+        "diff_ref": null
+      }
+    }
+  ],
+  "final_reviews": {
+    "acceptance": {
+      "status": "PENDING"
+    },
+    "consolidation": {
+      "status": "PENDING"
+    },
+    "closure": {
+      "status": "PENDING"
+    }
+  },
+  "consolidation": {
+    "status": "NOT_STARTED"
+  },
+  "latest_event_sequence": 21,
+  "updated_at": "2026-09-30T16:46:02.417Z",
+  "authorization": {
+    "allowed_actions": [
+      "repository implementation",
+      "dependency pinning",
+      "headless tests",
+      "background Rust tests",
+      "per-step Git commits",
+      "root EXE replacement when unlocked"
+    ],
+    "verification_requested": true,
+    "external_actions_authorized": []
+  },
+  "user_input": {
+    "status": "CONFIRMED",
+    "question_round": 1,
+    "frontier": [],
+    "answer_ref": "inputs/override-v001.md",
+    "confirmation_ref": "inputs/override-v001.md"
+  },
+  "escalation": null
+}

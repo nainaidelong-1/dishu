@@ -1,0 +1,18 @@
+
+> mdreader@0.1.0 test:e2e
+> playwright test e2e/workspace-search.spec.ts --workers=2
+
+[WebServer] (node:16516) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+
+Running 3 tests using 2 workers
+
+(node:61900) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:56800) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ok 2 [edge] › e2e\workspace-search.spec.ts:28:1 › 搜索未展开目录中的正文并定位源码，不受只看Markdown的文件树过滤影响 (9.3s)
+  ok 1 [edge] › e2e\workspace-search.spec.ts:5:1 › 全文搜索草稿，连续跳转同文件不同结果，保留真实撤销历史 (14.3s)
+  ok 3 [edge] › e2e\workspace-search.spec.ts:39:1 › 从另一文档面板找到已有标签时重用该面板并保留其草稿 (7.5s)
+
+  3 passed (30.8s)

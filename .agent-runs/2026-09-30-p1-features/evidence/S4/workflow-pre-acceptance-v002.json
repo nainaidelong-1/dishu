@@ -1,0 +1,11 @@
+{
+  "snapshots": 38,
+  "events": 38,
+  "productSteps": 4,
+  "budgetUsed": 4,
+  "budgetLimit": 8,
+  "final": "ACCEPTANCE_REVIEW",
+  "completeMode": false,
+  "exeSha256": "d0af3b7053b17aea4c8ce7b90366f310e0324ed75c15fb5e51efed3277ef0bbb",
+  "result": "PASS"
+}

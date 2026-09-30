@@ -1,0 +1,1002 @@
+diff --git a/README.md b/README.md
+index 510ee54..0f18534 100644
+--- a/README.md
++++ b/README.md
+@@ -5,10 +5,11 @@
+ 
+ - 技术栈：**Tauri 2 + React + TypeScript + Vite + CodeMirror 6**（源码编辑）+
+   **remark / rehype + rehype-sanitize**（Markdown 渲染，全部本地打包，无 CDN）
+-- 需求基线：**[`docs/requirements.md`](docs/requirements.md)**（当前 v0.18）
++- 需求基线：**[`docs/requirements.md`](docs/requirements.md)**（当前 v0.19）
+ - P0 功能清单、快捷键及检查步骤：[`docs/p0-acceptance.md`](docs/p0-acceptance.md)
+ - 决策轨迹与实现记录：**[`docs/spec.md`](docs/spec.md)**（活文档，与代码改动同步更新）
+-- 当前状态：**P0 主链路 + Markdown 渲染预览 + 视觉系统 + CodeMirror 6 编辑器已就位**
++- 当前状态：**P0 + 全文搜索、离线 Mermaid、独立 HTML/Windows PDF 导出已实现**
++- P1 使用说明与限制：[`docs/p1-features.md`](docs/p1-features.md)；最终检查与 EXE 身份：[`docs/p1-release.md`](docs/p1-release.md)
+   - 打开工作区 → 文件树 → 打开文件 → 编辑 → 保存 → 冲突保护
+   - **源码 / 分屏 / 预览**三态视图，默认分屏；源码有语法高亮、行号、当前行高亮、
+     撤销重做、`Ctrl+F` 查找面板
+@@ -65,7 +66,7 @@ scripts\setup-tauri-toolchain.bat -Install
+ ## 快速开始
+ 
+ ```bash
+-npm install          # 安装前端依赖（约 27 个包）
++npm install          # 安装 package-lock 锁定的前端依赖
+ npm run tauri dev    # 开发模式：启动 Vite 开发服务器 + 打开应用窗口
+ ```
+ 
+@@ -119,31 +120,11 @@ pwsh -NoProfile -File scripts/test-native-verification.ps1  # 17 项原生验收
+ > `npm run test:rust` 与 `npm run verify` 需要 `cargo` 在 PATH 中
+ > （Rust 工具链位于 `C:\Users\86159\.cargo\bin`）。
+ 
+-**当前状态**（2026-09-30 实测）：
++**当前交付检查（2026-10-01）**：完整执行结果、测试数量、构建资源和根目录 EXE 的字节数/SHA-256 统一记录在 [P1 发布记录](docs/p1-release.md)。此前工作台的本机启动、复制、菜单与窗口检查保留在 [工作台验收](docs/workbench-ui-acceptance.md)，不能替代本轮原生导出实测。
+ 
+-| 类型 | 工具 | 用例数 | 结果 |
+-|---|---|---|---|
+-| 类型检查 | tsc | — | 通过 |
+-| 前端单元测试 | Vitest + jsdom + Testing Library | **585**（44 个文件，含真 CodeMirror） | 全绿 |
+-| Rust 单元测试 | cargo test（lib + bin） | **68**（66 lib + 2 bin） | 全绿；有既有命名警告 |
+-| Rust 集成测试 | cargo test --test real_fs | **9** | 全绿 |
+-| 端到端 | Playwright（本机 Edge，无头） | **167** | 全部通过，包含连续工作台、四种主题对比度、提示时序、键盘与触屏 |
+-| 前端构建 | npm run build（tsc + vite build） | 主 JS 1,937.39 KB（gzip 616.94 KB）；CSS 126.06 KB（gzip 25.83 KB） | 通过；Vite 提示主 chunk 超过 500 KB |
+-| 生产资源验收 | Playwright release 配置 | **88** | 全部通过，加载正式 dist 的 Worker、字体与样式，包含工作台布局、功能提示及既有编辑和渲染回归 |
+-| Windows 原生启动与复制 | 辅助功能树 + 发布脚本 | — | 最终根目录 EXE 2.686 秒找到控件、10 秒后响应、重复启动 1 个实例；真实复制、就地确认、CRLF 状态及三种视图键盘选择通过 |
+-| 原生验收脚本后台检查 | PowerShell 解析 + 模拟 UIA 控件 | **17** | 全部通过，退出码 0；未启动应用或发送桌面输入，覆盖离屏清理、精确名称、源窗口/用户标签保护和成功结果输出顺序 |
+-| Windows 原生菜单脚本 | 专用验收文件 + 原生菜单 | — | 上次菜单、路径复制、窗口分离等功能断言通过，随后清理失败导致整脚本退出失败；清理逻辑已修正并通过上述后台检查。按用户要求避免弹窗，修正后的前台整脚本尚未重跑；详见工作台验收 |
++回归默认使用无头 Edge、最多 4 个 Vitest 进程及 2 个浏览器进程；原生脚本后台检查不启动应用或发送桌面输入。原生保存/覆盖对话框和实际 WebView2 PDF 回调本轮未实机操作，修正后的前台菜单整脚本也未重跑。
+ 
+-最终根目录 `mdreader.exe` 为 6,573,056 字节（6.27 MiB），SHA-256 为
+-`2a52c55124189ff04079354894ac10e960f3c6a734387000e6176e38594a2fca`，与发布产物一致。
+-本轮实际截图、原生结果和检查范围见 [`docs/workbench-ui-acceptance.md`](docs/workbench-ui-acceptance.md)。
+-
+-后续自动回归默认使用无头 Edge。原生脚本会拉起应用、操作鼠标和切换窗口，须在允许占用前台的验收时段执行；
+-本轮收到「尽量不要弹窗影响正常工作」要求后，停止新增前台检查。
+-
+-前端测试中，有 **14 例是文档一致性检查**（`src/docs.test.ts`）：它会验证文档自称的版本号与变更记录对应、
+-需求编号无缺号、`spec.md` 的决策编号连续、**第 7 节的缺口披露未被删除**，以及 README 列出了测试命令。
+-换句话说，本文档与 `docs/` 下的两份文档不是"写完就算"，而是有测试盯着的。
++前端包含 **15 例文档一致性检查**（src/docs.test.ts）：版本/变更记录、R-01–R-47 编号、连续决策、当前缺口、导出授权与路线清单都会检查。历史缺口不会当成当前状态。
+ 
+ 单元测试对编辑器采用**两层策略**：`EditorPane` / `App` 层用同接口的替身（编辑器内核在 jsdom 起不来），
+ `SourceEditor.test.tsx` 则在 jsdom 里跑**真 CodeMirror**（stub 掉 ResizeObserver），
+@@ -165,23 +146,16 @@ CodeMirror 的行号槽与 Markdown 语法着色、`Ctrl+F` 搜索面板、R-42
+ 
+ 因此直接 `npm run dev` 在浏览器里打开也能操作，但**不会碰任何真实文件**。
+ 
+-> ⚠️ **外壳层已验证到哪一步**（2026-09-15）：
+-> 应用窗口**已首次启动并渲染成功**（页面加载、React 挂载、界面渲染、退出干净均有实测证据）。
+-> 但**本项目自己的 12 个 storage command 一次都没被真正调用过**——
+-> 启动阶段界面不发任何命令，原生对话框只验证了"弹出"与"取消"两个分支，
+-> **选中目录后的成功路径（`open_workspace` → `list_directory` → 文件树）尚未跑过**。
+-> 详见 [`docs/spec.md`](docs/spec.md) 第 7.1 / 7.2 节。
+->
+-> 另有一处环境坑值得知道：从 WorkBuddy 的命令沙箱内启动本应用会**黑屏**
+-> （Chromium 子进程沙箱在该沙箱内无法初始化）。需求方自己启动不受影响；根因见 spec 决策 D21。
++**原生检查边界**：D34 已在真实应用里跑通恢复工作区、文件树、打开/编辑/写盘、图片、公式、新建/改名/回收。目录选择器的确认分支尚未实机验证；本轮原生导出保存对话框与实际 WebView2 PDF 打印回调尚未实机验证。详见 [spec 第 7 节](docs/spec.md)。
++
++从受限命令行沙箱直接启动可能因 Chromium 子进程初始化失败而黑屏；历史根因见 D21。正常桌面启动的历史结果见工作台验收，本轮只做不弹窗的嵌入资源检查。
+ 
+ **几个刻意的取舍**
+ 
+ - **端到端不下载浏览器**：`playwright.config.ts` 使用 `channel: "msedge"`，直接调用本机已安装的
+   Edge（实测位于 `C:\Program Files (x86)\Microsoft\Edge\`），因此无需 `playwright install`，
+   不产生额外下载，也符合项目「离线可用」的取向。
+-- **测试不依赖原生层**：涉及文件读写的测试全部打在内存版 `StorageProvider` 上，
+-  所以不需要跑起 Tauri，也不碰真实磁盘。
++- **浏览器测试用内存存储**；Rust 集成测试及导出边界测试使用临时目录的真实文件系统，验证读写/路径/原子替换；均不启动前台应用。
+ - **真正的 Tauri 外壳级端到端**（窗口、原生对话框、托盘）需要 `tauri-driver` + 与 WebView2
+   版本匹配的驱动，属 P1 范围，当前配置尚未覆盖。这一项**没有**被伪装成已完成。
+ 
+@@ -204,7 +178,7 @@ e2e/*.spec.ts         # 端到端测试
+ ├── README.md              # 本文件
+ ├── .gitattributes         # 行尾策略：仓库内 LF；.bat/.ps1 强制 CRLF
+ ├── docs/
+-│   ├── requirements.md    # 需求基线（v0.6）
++│   ├── requirements.md    # 需求基线（v0.19）
+ │   └── spec.md            # 决策轨迹与实现记录（活文档，须随改动更新）
+ ├── scripts/
+ │   ├── setup-tauri-toolchain.ps1   # 工具链自检 / 安装（带 BOM 的 UTF-8，CRLF）
+@@ -263,12 +237,12 @@ e2e/*.spec.ts         # 端到端测试
+ ## 已完成 / 待办
+ 
+ **已完成**
+-- [x] 需求基线文档 `docs/requirements.md` v0.13；`docs/spec.md` 决策轨迹与实现记录
++- [x] 需求基线文档 `docs/requirements.md` v0.19；`docs/spec.md` 决策轨迹与实现记录
+ - [x] Rust 工具链安装并通过端到端验证（`cargo new` → `cargo build` → 运行产物输出）
+ - [x] Tauri 2 脚手架（React + TS + Vite）合并进仓库根
+ - [x] 前端构建通过（tsc 无类型错误 + vite build）
+ - [x] 自包含发布 EXE 构建（`npm run build:exe`，Tauri custom protocol 内嵌前端，并校验根目录副本）
+-- [x] **当前测试基线**：前端/Rust/真实文件系统/Edge 端到端测试全部通过；本轮确切数量见上表（2026-09-30）
++- [x] **当前测试基线**：前端/Rust/真实文件系统/Edge 端到端测试覆盖主链路；本轮实际结果见 P1 发布记录
+ - [x] **文档一致性检查**纳入测试（`src/docs.test.ts`），保证文档不脱节、缺口披露不被删
+ - [x] **StorageProvider 契约层（前端）**：接口、错误分类、路径边界、内存实现
+ - [x] **StorageProvider 实现（Rust）**：路径边界（含符号链接防护）、编码与行尾保持、
+@@ -278,7 +252,7 @@ e2e/*.spec.ts         # 端到端测试
+ - [x] **P0 主链路**：打开工作区 → 文件树（展开、只看 .md）→ 打开文件 → 编辑 → `Ctrl+S` 保存
+       → 冲突保护（加载磁盘版本 / 以我为准）；状态栏含路径、光标、字数、保存状态
+ - [x] **应用窗口首次启动并渲染成功**（2026-09-15）：页面对 dev server 的连接、React 挂载、界面渲染均已实测；
+-      详见 `docs/spec.md` 6.x 与 7.2
++      历史证据见 `docs/spec.md` 6.x，当前检查边界见第 7 节
+ - [x] **Markdown 渲染**：remark/rehype AST 管线 + `rehype-sanitize` 白名单净化（R-20）、
+       GFM（表格/任务列表/删除线/自动链接）、代码高亮（本地配色）、页内锚点、外链交给系统浏览器、
+       远程图片不加载、表格滚动容器（R-17）、预览防抖（R-21）
+@@ -301,8 +275,6 @@ e2e/*.spec.ts         # 端到端测试
+       引用/任务列表/链接/图片/分隔线）、加粗/斜体/链接按钮
+ - [x] **工作区图片**（R-18）：相对当前文档所在目录解析（`../` 也支持）、自定义协议取图、
+       加载失败显示占位（说清是哪张图）、点击放大（Esc / 点击关闭）
+-- [x] **工作区图片**（R-18）：相对当前文档所在目录解析（`../` 也支持）、自定义协议取图、
+-      加载失败显示占位（说清是哪张图）、点击放大（Esc / 点击关闭）
+ - [x] **真实文件系统验证**：应用由 explorer 在沙箱外拉起、CDP 接管驱动，在真实磁盘上跑通
+       打开工作区 → 文件树 → 打开 → 编辑 → Ctrl+S 写盘 → 图片（mdasset://）→ 公式 → 新建/重命名/删除；
+       过程中修掉两个真 bug（见下）
+@@ -314,27 +286,18 @@ e2e/*.spec.ts         # 端到端测试
+ - [x] **快捷键**（R-25）：`Ctrl+S` 保存、`Ctrl+F` 查找、`Ctrl+1…6`/`Ctrl+0` 标题、
+       `Ctrl+Alt+M/I/K/T/Q/L/H` 插入公式块/行内公式/代码块/表格/引用/任务列表/分隔线
+ 
+-**待办（P0）**
+-- [ ] **在真实文件系统上跑一次主链路**：点「打开工作区」**选中**一个真实目录，做
+-      "打开文件 → 编辑 → `Ctrl+S` → 外部确认"——那 12 个 storage command 至今未被调用过，详见 `docs/spec.md` 7.1
+-- [ ] 相对链接的跨文件锚点定位（R-19 一半）
+-- [ ] 围栏代码内嵌语言高亮（R-16，源码侧；语言标签与一键复制也未做）
+-- [ ] `Ctrl+P` 跳文件、视图切换快捷键（R-25 剩余）、大纲滚动联动高亮（R-23）
+-- [ ] 查找面板本地化（R-24 的界面部分）
+-- [ ] 长文档性能实测与虚拟化（R-21 另一半）
+-
+-> 完整缺口清单见 [`docs/spec.md`](docs/spec.md) 第 7 节。
+->
+-> 另：**视觉系统只做过几何与计算样式的自动断言，"好不好看"没有被验证过**——
+-> 需要实机看一眼。设计取向与变量清单见 `src/App.css` 顶部注释。
+-
+-> ⚠️ **两个刻意的取舍**（都写在 `docs/spec.md` 的 D30/D31）：
+-> 1. `$…$` 行内公式会把「价格 $5 与 $10」当成公式——与 Typora 行为一致，需要字面美元符号时用 `\$` 转义；
+-> 2. **确认框是应用内的，不是系统对话框**：原生 `ask()` 在本机实测会**在无人点击时返回 true**，
+-   删除因此可能被静默放行——破坏性操作的确认不能用它。改用应用内模态后行为可预测、也可端到端验证。
+-> 3. **粗体/斜体/链接没有快捷键**：`Ctrl+B`/`Ctrl+I` 在网页编辑区里被浏览器当作原生编辑命令拦下，
+->    `Ctrl+Alt+B` 又被 Windows 当成 AltGr 输入字符，实测都到不了编辑器——宁可少一个快捷键，
+->    也不给一个"按了没反应"的组合键。这三项走工具栏按钮。
++**本轮 P1 功能**
++
++- Ctrl+Shift+F 全文搜索，当前未保存内容优先；结果可定位，截断/跳过有提示。
++- mermaid 围栏离线预览；复制原始代码、双击编辑、错误回退均保留。
++- 工具栏“导出”选择独立 HTML 或 Windows PDF；包含草稿、本地图片、公式字体和完成的图表，不修改原文。
++- 浏览器开发模式支持下载 HTML，PDF 明确提示只在 Windows 桌面版可用。
++
++使用、资源上限、Tiny 图表限制及 PDF 超时行为见 [P1 功能说明](docs/p1-features.md)。
++
++**仍需推进**：书签/关闭后位置记忆、Git 界面、长图导出、文件关联、安装更新、跨平台；检查缺口包括原生选择器和打印实测、英文查找面板、源码代码围栏内嵌语言高亮、十万行/跨机器性能、完整 AA。详细路线见需求第 12 节。
++
++**既有取舍**：字面美元符号请写成反斜杠转义；删除/丢弃改动采用应用内确认，避免历史原生 ask() 布尔返回异常。Ctrl+B/I/K 已在 CodeMirror 命令层实现；早期不可达现象保留在 D31 历史记录。
+ 
+ > ⚠️ **沙箱环境提示（仅影响助手侧命令行）**：给依赖清单加新包后，Vite 会重新预打包，
+ > 其提交缓存时的清理动作会触发 WorkBuddy 的 safe-delete 批量删除保护，导致 `npm run dev`
+diff --git a/docs/p0-acceptance.md b/docs/p0-acceptance.md
+index 71caa19..44b38b7 100644
+--- a/docs/p0-acceptance.md
++++ b/docs/p0-acceptance.md
+@@ -2,9 +2,9 @@
+ 
+ 日期：2026-09-27。需求来源：`requirements.md` 第 5、6 节。历史实现记录保留在 `spec.md`；当前功能状态以此表为准。
+ 
+-2026-09-30 补充 R-43 右键快捷菜单与 R-44 动态界面改版；最新外观与鼠标反馈见 [动态界面](expressive-ui-acceptance.md)，菜单见 [右键菜单](context-menus-acceptance.md)。
++2026-10-01 当前完整回归及根目录 EXE 身份见 [P1 发布记录](p1-release.md)；新增检索/图表/导出用法见 [P1 功能](p1-features.md)。最新工作台外观见 [工作台验收](workbench-ui-acceptance.md)，前序动态反馈见 [动态界面](expressive-ui-acceptance.md)，菜单见 [右键菜单](context-menus-acceptance.md)。
+ 
+-2026-09-30 继续更新编码、视图切换和保存区；换行信息移到底部，空面板不再残留上一份文档状态。最新发布与验证见 [文档控制区验收](document-controls-acceptance.md)。
++2026-09-30 继续更新编码、视图切换和保存区；换行信息移到底部，空面板不再残留上一份文档状态。当时发布与验证见 [文档控制区验收](document-controls-acceptance.md)。
+ 
+ ## 功能范围
+ 
+@@ -52,19 +52,19 @@
+ npm run verify
+ npm run test:e2e -- --workers=2
+ npm run build:exe
+-npx playwright test --config playwright.release.config.ts --workers=1
+-powershell -NoProfile -ExecutionPolicy Bypass -File scripts/verify-release.ps1
++npx playwright test --config playwright.release.config.ts --workers=2
++pwsh -NoProfile -File scripts/test-native-verification.ps1
+ ```
+ 
+-发布检查脚本要求先正常关闭应用。它通过 Explorer 启动根目录 EXE，在 Windows UI Automation 中寻找真实的「快速打开」控件，等待 10 秒检查响应，再重复启动检查单实例；不修改已有文档。
++以上自动检查无头/后台进行，不弹原生窗口。verify-release.ps1 会启动应用并操作前台，只有明确允许占用桌面时运行；先保存并正常关闭用户应用，不强行结束进程。本轮未运行该前台脚本。
+ 
+ ## 验证边界
+ 
+ - 5000 行文档的 Edge 预览样本：完整 E2E 约 1.526 秒（2 个工作进程），生产资源检查约 1.468 秒（1 个工作进程）。这是本机样本，不是所有 Markdown 内容与设备的性能承诺。
+-- 发布包约 6.2 MiB，开发目录包含 node_modules、Rust target 和测试输出，不能用开发目录大小代表交付包；本次没有清理缓存。
++- 根目录 EXE 的当前字节数/哈希见 p1-release.md；历史约 6.2 MiB 不是当前测量。开发目录含 node_modules、Rust target 和测试输出，不能代表交付包；本次没有清理缓存。
+ - NFR-01 的所有硬件冷启动、2000 文件树滚动阈值，以及 NFR-06 的完整 WCAG AA 审计尚未全面认证；功能通过不等同于这些非功能指标已经全部达标。
+ - Windows 10、其他 WebView2 版本和多显示器组合仍需要相应机器上的兼容性验证。
+-- Worker 和公式字体均随 EXE 本地打包，保持离线使用；浏览器内存模式不替代原生文件系统测试。
++- Worker、Mermaid 和公式字体随 EXE 本地打包；浏览器内存模式不替代原生文件系统/打印检查。目录选择确认及原生导出对话框/实际 PDF 回调尚未实机验证。
+ 
+ ## 2026-09-27 自动测试结果（历史记录）
+ 
+diff --git a/docs/p1-features.md b/docs/p1-features.md
+index c4c4c72..751f81e 100644
+--- a/docs/p1-features.md
++++ b/docs/p1-features.md
+@@ -24,7 +24,7 @@ Tiny 版本不包含 mindmap、architecture、图表内部 KaTeX、ELK 布局及
+ 
+ 工具栏的“导出”可选择独立 HTML 或 PDF。导出取点击时当前文档的草稿，不要求先保存，不修改原文档、脏标记或撤销历史。HTML 内嵌本地图片、公式字体、样式和 Mermaid SVG；不依赖程序或工作区路径。中文使用本机字体，换机器后的字形可能不同。
+ 
+-桌面版由原生保存对话框选择目标；取消不写入，已有文件还需确认覆盖。后端保存路径，只给当前窗口签发格式限定、120 秒有效的一次性授权；前端写入与打印命令不接受目标路径。完成前重新核对文件及父目录身份，拒绝目标被替换或修改的情况。HTML 和 PDF 均先生成临时文件，成功后原子替换；错误时保留旧文件。校验与原子替换之间仍存在操作系统层面的竞争窗口，不能声称跨进程文件锁保证。
++桌面版由原生保存对话框选择目标；取消不写入，已有文件还需确认覆盖。后端保存路径，只给当前窗口签发格式限定、120 秒有效的一次性授权（grant）；前端写入与打印命令不接受目标路径。完成前重新核对文件及父目录身份，拒绝目标被替换或修改的情况。HTML 和 PDF 均先生成临时文件，成功后原子替换；错误时保留旧文件。校验与原子替换之间仍存在操作系统层面的竞争窗口，不能声称跨进程文件锁保证。
+ 
+ 文档上限 20 MiB、单图 8 MiB、图片总计 32 MiB、独立 HTML 64 MiB。缺失、不可读、超大、远程图片，以及带嵌入资源或脚本的 SVG 会明确拒绝导出；无效 Mermaid 需修正后导出。普通本地图与不依赖其他资源的 SVG 可用。公式字体使用离线 KaTeX WOFF2 内嵌。
+ 
+diff --git a/docs/p1-release.md b/docs/p1-release.md
+new file mode 100644
+index 0000000..b81f51b
+--- /dev/null
++++ b/docs/p1-release.md
+@@ -0,0 +1,39 @@
++# P1 发布检查（2026-10-01）
++
++功能范围：R-45 全文搜索 → R-46 离线 Mermaid → R-47 当前草稿 HTML/Windows PDF 导出。使用入口与大小限制见 [p1-features.md](p1-features.md)。
++
++## 实现与提交
++
++- S1：0045ea8，有界多根搜索、当前草稿优先、定位、取消与跳过/截断。
++- S2：06e51bd，本地 Tiny 12.0.0 按需图表、安全 SVG、原始围栏复制与编辑。
++- S3：5609f4b，独立快照、内嵌资源、原生目标 grant、原子写入和 Windows COM 打印。
++- S4：更新需求 v0.19 / spec v24、当前缺口和文档测试，完整检查并生成最外层 EXE。
++
++## 完整检查
++
++| 命令 | 实际结果 | 范围 |
++|---|---|---|
++| npm run verify | 类型检查通过；52 文件、641 前端测试；81 lib + 2 bin + 9 real_fs = 92 Rust 测试通过 | 含 15 项文档一致性；真实 CodeMirror 与临时目录 IO |
++| npm run test:e2e -- --workers=2 | 177 项通过，6.5 分钟 | 开发资源，完整无头 Edge 回归 |
++| npx playwright test --config playwright.release.config.ts --workers=2 | 98 项通过，2.7 分钟 | 本轮 dist、Worker、字体、图表、检索及导出 |
++| pwsh -NoProfile -File scripts/test-native-verification.ps1 | 17 项通过；ApplicationLaunched=false，DesktopInputSent=false | 脚本解析和模拟 UIA/清理逻辑 |
++| npm run build:exe | 通过；Rust release 3 分 01 秒 | custom-protocol 内嵌前端，复制与哈希检查 |
++| 根目录 EXE --verify-embedded-frontend | 退出码 0 | 初始化窗口前退出的专用配置检查，无 GUI |
++
++独立 HTML 检查实际下载当前未保存草稿，在新无头页面禁止所有网络请求，验证中文、KaTeX WOFF2、本地 PNG、Mermaid SVG；打印 CSS 隐藏程序界面，缺失资源明确拒绝，文档脏状态/源码保持。无头 Chromium 也生成 PDF 样本，但不是原生 WebView2 打印证明。
++
++使用 Edge 154.0.4258.37；本机安装目录含 WebView2 154.0.4258.48，本轮没有启动该运行库实测。前端主 JS 1,956.86 kB（gzip 622.24 kB）、CSS 127.85 kB（gzip 26.16 kB）；按需 Tiny 资源 2,898.96 kB，导出 snapshot 39.06 kB（gzip 12.02 kB）。Vite 的主 chunk 超过 500 kB 和既有 WebView 静态/动态导入提示仍存在，未将提示当成构建失败，也未隐藏。
++
++原始执行日志、冻结源补丁及独立审核记录保存在 .agent-runs/2026-09-30-p1-features/；最终文档更新后重新执行完整 verify。缓存保留。
++
++## EXE
++
++根目录 **mdreader.exe：7,336,960 字节（约 7.00 MiB）**。SHA-256：`d0af3b7053b17aea4c8ce7b90366f310e0324ed75c15fb5e51efed3277ef0bbb`，与 src-tauri/target/release/mdreader.exe 一致。
++
++copy-release-exe.mjs 在复制前运行专用参数检查发布模式，再核对两份文件。根目录副本另行检查退出码 0；该结果确认构建配置，不替代真实 GUI 显示/持续响应验证。没有更改或删除用户文件，也没有清理开发缓存。
++
++## 检查边界
++
++测试使用无头 Edge 和后台 Rust/PowerShell，不启动前台应用、不发送桌面输入。Rust 使用临时目录的真实文件系统；浏览器使用内存工作区。
++
++原生保存/覆盖对话框及实际 WebView2 PDF 回调本轮尚未实机验证；Windows COM 编译和 Chromium 的无头 PDF 不替代原生打印实测。PDF 超时仍需等待晚回调，运行库不回调需正常关窗再开。目录选择器确认、修正后的前台菜单整脚本、完整 WCAG AA、Windows 10/其他 WebView2 及跨机器性能仍有缺口，见 [spec 第 7 节](spec.md)。
+diff --git a/docs/requirements.md b/docs/requirements.md
+index 55f35b6..a535b19 100644
+--- a/docs/requirements.md
++++ b/docs/requirements.md
+@@ -2,10 +2,10 @@
+ 
+ | 项 | 内容 |
+ |---|---|
+-| 文档版本 | **v0.18** |
+-| 日期 | 2026-09-30 |
+-| 当前状态 | R-01/R-02/R-03/R-07/R-14 已实现；发布 EXE 内嵌前端并可离线启动 |
+-| 首版范围 | **仅 P0** |
++| 文档版本 | **v0.19** |
++| 日期 | 2026-10-01 |
++| 当前状态 | P0 功能已实现；R-45–R-47 已实现；检查范围见 p0-acceptance.md 与 p1-release.md |
++| 首版范围 | **P0**；本轮按用户授权追加 P1 的 R-45–R-47 |
+ | 关联约定 | 见仓库根目录 `AGENTS.md`（每次改动必须提交 commit 并更新测试） |
+ | 前序版本 | v0.3（框架定稿）← v0.2（框架待定）← v0.1（网页端方向），变更点见第 14 节 |
+ | **开工阻塞项** | **无**。Rust 工具链已于 2026-09-14 安装并端到端验证通过（见 4.1.1） |
+@@ -24,7 +24,7 @@
+ | 1 | 产品形态 | **本地程序**（本机安装运行的桌面应用） | 不受浏览器沙箱限制；须处理安装、分发、进程与窗口生命周期 |
+ | 2 | 读写范围 | **完整编辑**（读 + 写 + 文件增删改名） | 必须具备文件 CRUD、保存、脏数据保护、外部改动冲突检测 |
+ | 3 | 首要场景 | **项目文档**（浏览并编辑某个代码库/md 仓库的文档） | 以"文件夹即工作区"为基本模型；后续需跨文件搜索与 Git 状态 |
+-| 4 | 首版范围 | **只做 P0**（2026-09-16 修订：KaTeX 公式提前进 P0；2026-09-27 修订：多文档标签与分屏按 R-42 纳入 P0） | 严格控制范围，Mermaid/全文搜索仍后置 |
++| 4 | 首版范围 | **只做 P0**（2026-09-16 修订：KaTeX 公式提前进 P0；2026-09-27 修订：多文档标签与分屏按 R-42 纳入 P0） | 首版历史范围保留；2026-10-01 追加全文搜索、Mermaid、HTML/PDF 导出，按 R-45–R-47 实施 |
+ | 5 | 编辑器内核 | **CodeMirror 6** | 源码编辑路线；内核已定，不再评估 Vditor / Monaco 等替代 |
+ | 6 | 桌面框架 | **Tauri 2**（Electron 降为备案） | 原生层语言为 Rust，**须先安装 Rust 工具链**（4.1.1）；跨平台一致性需实测 |
+ 
+@@ -195,12 +195,12 @@
+ 
+ | 能力 | 本地程序里的做法 |
+ |---|---|
+-| 文件读写 | 直接走原生文件系统 API，无授权弹窗、无路径限制 |
++| 文件读写 | 原生文件系统 API；文档路径受工作区边界保护，导出另外需要原生保存/覆盖授权 |
+ | 重命名 / 移动 | 原生 rename 一步到位（v0.1 里要"读→建→删"） |
+ | 外部改动检测 | 原生文件监听事件（v0.1 只能轮询比对修改时间） |
+ | 图片显示 | 自定义协议直接引用本地文件（v0.1 需 createObjectURL 并手动回收） |
+ | 编码处理 | 原生侧可做编码探测（UTF-8 / GBK 兜底） |
+-| 跨文件全文搜索（P1） | 可调用系统级搜索工具，性能远超浏览器实现 |
++| 跨文件全文搜索（R-45） | 前端扫描当前草稿；Rust 有界枚举与流式读取磁盘文本，结果显示截断与跳过情况 |
+ | Git 状态（P1） | 可读取仓库元数据 |
+ 
+ ### 4.4 本地程序新增的约束（必须写进设计）
+@@ -210,7 +210,7 @@
+ | 仍然存在 WebView 上下文 | UI 跑在 webview 里，渲染不可信 Markdown 仍有注入风险 | R-20 的净化要求**继续保留**，不因形态变化而取消 |
+ | 安装与分发 | 需要安装包、卸载、版本升级路径 | P0 只要求能本地构建并运行；安装器与自动更新进 P2 |
+ | 进程生命周期 | 单实例、多窗口、托盘、关窗退出策略都要定义 | R-34 / R-35 已列为 P0 |
+-| 路径安全 | 不再受浏览器限制，反而更容易误操作任意路径 | 所有写操作限定在工作区内；删除/重命名必须二次确认；移入回收站而非硬删除 |
++| 路径安全 | 不再受浏览器限制，反而更容易误操作任意路径 | 文档写操作限定在工作区内；导出仅允许原生保存对话框选择的目标并签发单次授权；删除/重命名二次确认，删除走回收站 |
+ | 跨平台 webview 差异 | Tauri 在各平台使用不同 webview（WebView2 / WKWebView / WebKitGTK），行为不一致 | P0 只保证 Windows；架构上不依赖平台特有 API；跨平台实测进 P1 |
+ | 构建链复杂度 | 多一层 Rust 编译，首次构建慢 | 4.1.1 记录前置依赖；第 10 节要求把一键构建命令写进 README |
+ | 原生层与前端契约漂移 | Rust 侧接口改动容易忘同步前端类型 | 类型定义单一来源；契约变更必须连带更新测试（NFR-07） |
+@@ -219,7 +219,7 @@
+ 
+ ## 5. P0 功能需求
+ 
+-优先级只有一级：**列在这里的就必须做，没列的就不做。**
++5.1–5.6 是已确认的 P0；5.7 是本轮用户明确授权的 P1。其他工作仍按第 7、12 节管理。
+ 
+ ### 5.1 模块 A：应用与工作区
+ 
+@@ -297,19 +297,31 @@
+ 
+ ---
+ 
++### 5.7 本轮 P1：检索、图表与导出
++
++| ID | 需求 | 验收要点 |
++|---|---|---|
++| R-45 | 工作区全文搜索 | Ctrl+Shift+F；遍历全部已加载根目录，普通文本/源码/Markdown，当前未保存草稿优先；字面匹配及大小写开关；文件/行号/上下文；定位已有标签并选择源码，不重置历史；可取消；查询、目录条目、文件大小、总读取、结果数均有上限，显示跳过与截断 |
++| R-46 | 离线 Mermaid | mermaid 围栏按需加载本地 Tiny 12.0.0；流程图、时序图等可预览；保留源码复制、精准定位与双击编辑整个围栏；固定严格配置、无远程资源、生成 SVG 单独净化；错误显示源码与原因；记录 Tiny 类型及复杂度限制 |
++| R-47 | 当前文档 HTML/PDF 导出 | 取点击时草稿，原文及撤销历史不变；独立 UTF-8 HTML 内嵌本地图、KaTeX WOFF2、样式、完成渲染的 Mermaid；等待字体/图片；缺失或危险资源明确拒绝；Windows WebView2 后台 PDF 隐藏程序界面；原生保存对话框选目标及确认覆盖，签发单次授权；临时文件成功后原子替换，失败保留旧目标；超时/取消可见 |
++
++使用入口、大小限制和原生实测边界见 [p1-features.md](p1-features.md)；最终检查与 EXE 身份见 [p1-release.md](p1-release.md)。本轮计划 R48–R50 是状态保留、安全、测试/提交约束，不追加为产品需求编号。
++
++---
++
+ ## 6. P0 非功能需求
+ 
+ | ID | 类别 | 要求 |
+ |---|---|---|
+ | NFR-01 | 性能 | 冷启动到可交互 **< 1.5 s**（Windows 桌面端，Tauri 档位）；打开 5000 行文档 < 1 s；输入无可感卡顿；工作区 2000 个文件时文件树滚动流畅 |
+ | NFR-02 | 离线 | 全功能离线可用；不引用任何需要联网的 CDN 资源（字体、高亮、图标全部本地打包）；发布 EXE 内嵌前端，不依赖 `localhost:1420` |
+-| NFR-03 | 安全 | 渲染结果白名单净化；不执行文档内脚本；写操作严格限定在工作区内；删除走回收站 |
++| NFR-03 | 安全 | 渲染结果白名单净化；不执行文档内脚本；文档写操作严格限定在工作区内；导出仅允许原生保存对话框选择并确认的目标，以窗口/格式绑定的单次授权写入；删除走回收站 |
+ | NFR-04 | 隐私 | 无遥测、无上报；文件内容不离开本机 |
+ | NFR-05 | 平台 | **P0 只保证 Windows 10/11 桌面端**；架构上不引入阻碍 macOS / Linux 的设计，跨平台实测进 P1 |
+ | NFR-06 | 可用性 | 全部核心操作可键盘完成；焦点可见；对比度达 WCAG AA |
+ | NFR-07 | 工程约定 | 按 `AGENTS.md`：每次改动配套测试并全绿后方可交付；提交粒度与改动一一对应 |
+-| NFR-08 | 测试基线 | **已建立（2026-09-14）**：Vitest + jsdom 单元测试 54 例、Playwright 端到端冒烟 1 例，均通过。`StorageProvider` 的内存实现即打桩替身；「打开文件夹 → 编辑 → 保存」主链路的端到端用例待 UI 接上存储层后补 |
+-| NFR-09 | 可扩展 | 文件读写抽象为 `StorageProvider`；渲染管线保留 AST 中间层，便于 P1 插入公式与图表 |
++| NFR-08 | 测试基线 | 2026-09-14 初始基线为 54 单元 + 1 冒烟；目前覆盖浏览器内存主链路、真实 Rust 文件系统、渲染、安全、编辑历史、检索与导出。最新数量与执行证据见 p1-release.md，历史原生主链路见 spec D34 |
++| NFR-09 | 可扩展 | 文件读写抽象为 `StorageProvider`；渲染管线保留 AST 中间层，公式与图表已接入，后续扩展继续遵循安全边界 |
+ | NFR-10 | 资源占用 | Tauri 安装包约 10 MB 量级、常驻内存约 100 MB 内；以实测为准并记录到 README。**若启用 Electron 备案，本指标放宽为约 150 MB 量级 / 约 300 MB 内** |
+ 
+ ---
+@@ -320,16 +332,14 @@
+ 
+ | 功能 | 归属 |
+ |---|---|
+-| 跨文件全文搜索 | P1 |
+-| Mermaid 图表 | P1 |
+ | 文档书签、阅读位置记忆 | P1 |
+ | Git 状态标记与提交操作 | P1 |
+-| 导出 PDF / HTML / 长图 | P1 |
++| 长图导出 | P1（HTML/PDF 已按 R-47 实现） |
+ | 系统文件关联（双击 .md 用本程序打开） | P1（需配合安装器） |
+ | macOS / Linux 实测与打包 | P1 |
+ | 插件系统 | P2 |
+ | wiki 双链与关系图 | P2 |
+-| 多根工作区、多文档对比、演示模式 | P2 |
++| 高级文档 Diff、演示模式 | P2（多根工作区与双文档分屏已实现） |
+ | 安装器、自动更新、代码签名 | P2（P0 只需能本地构建运行） |
+ | 国际化 | P2 |
+ | 移动端、云同步、多人协作、Web 版 | 不做 |
+@@ -353,7 +363,7 @@
+ 
+ | 项目 | Star | 语言 | 说明 |
+ |---|---|---|---|
+-| [codemirror/dev](https://github.com/codemirror/dev) | 7.8k | TS | **已确定的内核**。CodeMirror 6 官方仓库；采用视口渲染，长文档性能天然达标（R-21 / NFR-01）；语言包与扩展体系成熟，`@codemirror/lang-markdown` 直接可用 |
++| [codemirror/dev](https://github.com/codemirror/dev) | 7.8k | TS | **已确定的内核**。CodeMirror 6 官方仓库；视口渲染有利于长文档，R-21/NFR-01 的整机指标仍需实测；语言包与扩展体系成熟 |
+ | [uiwjs/react-md-editor](https://github.com/uiwjs/react-md-editor) | 2.9k | TS | 极简分屏编辑器，代码量小，适合当分屏联动的参考实现 |
+ | [panphora/overtype](https://github.com/panphora/overtype) | 3.7k | JS | 反例参考："只是一个 textarea"。提醒别把编辑器做重 |
+ | [pd4d10/hashmd](https://github.com/pd4d10/hashmd) | 4.3k | TS | 自我定位"Hackable Markdown Editor and Viewer"，可扩展性设计可参考 |
+@@ -375,7 +385,7 @@
+ 
+ 1. **改为本地程序后，可借鉴对象的质量明显提升**：v0.1 时"纯网页 + FSA"是空位，没人做；改成本地程序后，
+    `marktext` 这类成熟项目可以直接当作架构与交互的参照，`markright` 更是 Tauri 路线的现成样板。
+-2. **CodeMirror 6 是零风险选择**：`@codemirror/lang-markdown` 开箱可用，视口渲染直接满足长文档性能要求；
++2. **CodeMirror 6 有适合本项目的基础能力**：`@codemirror/lang-markdown` 开箱可用，视口渲染是优化依据，不能替代性能实测；
+    且它与外壳完全解耦——本版虽已选定 Tauri 2，4.1 的 Electron 备案仍成立。
+ 3. **真正需要自己写的只剩两处**：`StorageProvider` 的 Rust 实现、以及文件树与编辑器的联动状态管理。
+    其余（编辑器、渲染管线、目录树 UI）都能找到成熟的参照。
+@@ -406,48 +416,22 @@
+ 
+ ## 10. P0 验收清单（Definition of Done）
+ 
+-全部勾选方可认为 P0 交付完成：
+-
+-**环境与构建**
+-- [x] **（2026-09-14 已完成）** Rust 工具链已安装：rustc 1.98.1 / cargo 1.98.1 / rustup 1.29.1，
+-      并已用 `cargo new` → `cargo build` → 运行产物 完成端到端验证
+-- [x] **（2026-09-14 已完成）** README 记录工具链实测版本、按序构建命令，并注明所用的是哪一套 Node
+-- [ ] 按 README 记录的命令可从零构建并**启动**程序（构建链路已验证通过：前端 `npm run build`、
+-      Rust 侧 `cargo build` 均成功；**但尚未实际启动过应用窗口**）
+-- [ ] 首次启动引导选择工作区，之后启动自动恢复上次工作区
+-- [x] 拖拽文件或文件夹到窗口即可打开（R-33）
+-- [x] 从命令行传入路径可直达打开；重复启动复用同一实例（R-34）
+-- [x] 窗口尺寸与位置在重启后恢复（R-35）
+-
+-**文件与编辑**
+-- [ ] 文件树正确显示 `.md` 文件，可折叠、排序、切换显示全部文件
+-- [ ] 点击文件可打开，`Ctrl+P` 可模糊查找并打开文件
+-- [ ] 能新建、重命名、删除文件与文件夹，且有二次确认，删除进回收站
+-- [ ] 编辑后 `Ctrl+S` 保存，用外部工具打开该文件确认内容已变更、无丢字
+-- [ ] 未保存时切换文件、关闭窗口均会被拦截提示
+-- [ ] 用外部程序修改同一文件后，程序能感知并给出冲突提示，而非静默覆盖
+-- [ ] 非 UTF-8 文件被正确探测并提示；CRLF 文件保存后行尾不变
+-
+-**渲染与安全**
+-- [ ] GFM 全部语法渲染正确（用覆盖全部语法的样张验证）
+-- [ ] 代码块高亮 + 复制可用；宽表格横向滚动；超长行不撑破布局
+-- [ ] 相对路径图片正确显示，点击可放大
+-- [ ] 页内锚点、工作区内相对 md 链接、外部链接三种跳转行为均正确
+-- [ ] 构造含脚本的恶意 md 样张，确认不执行任何脚本
+-
+-**导航与体验**
+-- [ ] 大纲可跳转，滚动时当前章节高亮
+-- [ ] `Ctrl+F` 查找有高亮、计数、上/下一个
+-- [ ] 亮/暗/跟随系统三种主题正常切换，跟随系统时响应系统主题变化
+-- [ ] 字号与阅读宽度可调并持久化；四个面板可收起
+-- [ ] 状态栏显示路径、行列号、字数、保存状态
+-- [ ] 断网状态下全功能可用
+-
+-**工程**
+-- [x] **（2026-09-14 已完成）** 测试基线建立：`npm run verify`（typecheck + 单元测试 54 例）与
+-      `npm run test:e2e`（Playwright + 本机 Edge）全部通过
+-- [ ] 「打开文件夹 → 编辑 → 保存」主链路的端到端用例（待 UI 接上存储层）
+-- [ ] 实测并记录安装包体积与常驻内存，写入 README（NFR-10）
++功能入口和逐项覆盖见 [p0-acceptance.md](p0-acceptance.md)。以下勾选只代表已记录的检查范围，非所有设备认证。
++
++- [x] Rust/Node/MSVC 工具链安装与真实编译运行；README 记录构建命令。
++- [x] 现有本机可构建内嵌前端 EXE；应用历史上已实际启动并渲染，单实例与窗口状态已有本机证据。
++- [x] 多根目录恢复、文件树、快速打开、排序、拖放及文档标签/分屏。
++- [x] 编辑/原子保存/编码行尾、CRUD 与回收确认、脏状态和冲突保护；D34 记录真实应用写盘主链路。
++- [x] GFM、公式、代码高亮/复制、表格、本地图片、链接锚点与恶意内容净化。
++- [x] 大纲跟随、查找替换、快捷键、主题/字号/行高/宽度/缩放、折叠与专注模式、状态反馈。
++- [x] 预览源码编辑、双向定位、跨视图/标签撤销；当前 P1 搜索、图表和导出有测试及独立审查。
++- [x] 测试基线与浏览器「打开 → 编辑 → 保存」主链路已接线；当前证据见 p1-release.md。
++- [ ] 在全新机器从零构建/正常启动；Windows 10 和不同 WebView2 版本的完整兼容性。
++- [ ] 目录选择器确认及实际原生导出对话框/WebView2 PDF 回调的实机检查。
++- [ ] 物理断网下完整原生操作一遍；当前已覆盖无外部请求、本地资源与内嵌前端。
++- [ ] 冷启动、总进程内存、2000 文件树、跨机器性能和完整 WCAG AA 审计；安装器体积尚无产物。
++
++本轮按用户要求无头/后台检查，不启动前台应用、不操作用户文档、不清理缓存。
+ 
+ ---
+ 
+@@ -456,8 +440,8 @@
+ | # | 风险 | 影响 | 对策 |
+ |---|---|---|---|
+ | 1 | ~~Rust 工具链未安装~~ —— **已于 v0.4 解除** | — | 已安装并通过端到端验证（见 4.1.1）。关注点转为脚手架阶段能否跑通 `tauri dev` |
+-| 2 | 保存过程被中断（崩溃/断电） | **数据丢失** | 写入采用"临时文件 + 原子替换"；未保存内容同时落一份临时草稿，重开后提示恢复 |
+-| 3 | 误删/误改工作区外的文件 | 数据丢失 | 写操作严格限定工作区内；删除走回收站；重命名与删除二次确认 |
++| 2 | 保存过程被中断（崩溃/断电） | **数据丢失** | 已保存文件采用临时文件 + 原子替换；未保存草稿仅在当前进程中保留，崩溃可能丢失，重开从磁盘读取；尚无草稿恢复 |
++| 3 | 误删/误改工作区外的文件 | 数据丢失 | 文档写操作限定工作区内，导出仅接受原生签发的目标 grant；删除走回收站；重命名与删除二次确认 |
+ | 4 | 渲染层注入（UI 在 WebView 中） | 安全问题 | R-20 白名单净化；图片仅从工作区读取，禁止远程自动加载 |
+ | 5 | 大仓库 / 长文档性能 | 卡顿、劝退 | 目录懒加载 + Rust 侧异步枚举；预览防抖；CodeMirror 视口渲染 |
+ | 6 | Tauri 跨平台 webview 行为差异 | 未来移植返工 | P0 只承诺 Windows；架构上不依赖平台特有 API；跨平台实测进 P1 |
+@@ -471,8 +455,8 @@
+ 
+ | 阶段 | 内容 |
+ |---|---|
+-| **P1** | 跨文件全文搜索、Mermaid、书签与位置记忆、Git 状态标记、导出 PDF/HTML、系统文件关联、macOS/Linux 实测与打包、更细的中文排版 |
+-| **P2** | 插件系统、wiki 双链与反向链接、多文档对比、演示模式、多根工作区、安装器与自动更新、国际化 |
++| **P1** | 书签与关闭后阅读位置记忆、Git 状态标记、长图导出、系统文件关联、macOS/Linux 实测与打包、更细的中文排版 |
++| **P2** | 插件系统、wiki 双链与反向链接、高级文档 Diff、演示模式、安装器与自动更新、代码签名、国际化 |
+ | **技术演进** | P0 的 `StorageProvider` 接口使得"换壳"（Tauri ↔ Electron）或"加一个 Web 版后端"都只需新增一个实现，UI 层不动 |
+ 
+ ---
+@@ -485,13 +469,19 @@
+ | # | 问题 | 需谁决定 | 备注 |
+ |---|---|---|---|
+ | 1 | 保存策略：仅手动 `Ctrl+S`，还是加"失焦自动保存"？ | 需求方 | 建议 P0 只做手动；自动保存涉及冲突处理，风险高 |
+-| 2 | 是否需要支持 `.markdown` / `.mdx` / `.txt` 等其他扩展名？ | 需求方 | 建议 P0 只认 `.md`，但把扩展名做成配置项 |
++| 2 | 是否需要支持 `.markdown` / `.mdx` / `.txt` 等其他扩展名？ | 需求方 | 已支持 `.md/.markdown/.mdown/.mkd` 及普通文本/源码打开；待决定扩展名配置与 MDX 语义 |
+ | 3 | 应用标识符是否采用 `com.mdreader.app`？ | 需求方 | 脚手架默认值为 `com.tauri-app.mdreader`，已改为前者。该值会烘进安装包且后期修改麻烦，发布前需确认 |
+ 
+ ---
+ 
+ ## 14. 变更记录
+ 
++### v0.19（2026-10-01）相对 v0.18
++
++- 新增 R-45 全文搜索、R-46 离线 Mermaid、R-47 独立 HTML/Windows PDF 导出。
++- NFR-03 明确原生目标授权的导出例外；原文档写入仍受工作区边界约束。
++- 修正过时缺口、验收与路线，保留原生导出实测、AA、跨机器性能及兼容性缺口。
++
+ ### v0.18（2026-09-30）相对 v0.17
+ 
+ | 变更 | 说明 |
+diff --git a/docs/spec.md b/docs/spec.md
+index 34f3fc4..ae662e6 100644
+--- a/docs/spec.md
++++ b/docs/spec.md
+@@ -3,7 +3,7 @@
+ | 项 | 内容 |
+ |---|---|
+ | 文档性质 | **活文档**：记录「决定过什么」与「已做成什么」 |
+-| 当前版本 | **spec v23**（2026-09-30） |
++| 当前版本 | **spec v24**（2026-10-01） |
+ | 与需求文档的关系 | [`requirements.md`](requirements.md) 定义**要做什么**（R-xx / NFR-xx 编号为唯一需求标识）；本文档记录**决策轨迹、实现位置、验证方式与缺口** |
+ | 更新时机 | **与代码改动同一个 commit 内更新**，不允许事后补 |
+ 
+@@ -1064,13 +1064,25 @@ LF 表示单个换行字符，CRLF 表示回车加换行；这与 UTF-8 等文
+ 
+ ---
+ 
++#### D47 · 有界检索、离线图表与原生授权导出（R-45–R-47）
++
++**触发**：需求方确认继续推进功能路线；本轮按全文搜索 → Mermaid → HTML/PDF 导出实施，并要求每次提交及后台检查。
++
++**决定**：搜索以当前草稿优先，磁盘枚举/读取均在原生层设上限，披露跳过与截断。Tiny 12.0.0 锁版、离线按需加载，预先拒绝资源和配置，再净化 SVG；完整围栏保留编辑与复制。导出捕获当前草稿，内嵌本地图/KaTeX 字体/图表并等待资源完成；原生层拥有保存及覆盖确认，前端只持有短期单次 grant，不接受输出路径。Windows PDF 使用主线程 WebView2 COM + 异步完成通知，临时文件成功后替换，超时等待晚回调清理。用户允许控制器直接实施并复用现有代理独立审查。
++
++**验证**：每步测试与独立审查后提交；最终全量结果见 [p1-release.md](p1-release.md)。本轮不操作原生导出对话框或实际打印回调，保留第 7 节边界；操作系统身份检查与替换间竞争窗口仍存在。
++
++---
++
+ ## 3. 实现清单（现状）
+ 
+-2026-09-30 按 D46 实现连续工作台、图标功能提示与快速打开层次；最新验证及对比截图见 [工作台改版验收](workbench-ui-acceptance.md)。
++2026-10-01 按 D47 增补全文搜索、Mermaid 与导出；当前完整验证及 EXE 身份见 [P1 发布记录](p1-release.md)。
++
++2026-09-30 按 D46 实现连续工作台、图标功能提示与快速打开层次；当时验收及对比截图见 [工作台改版验收](workbench-ui-acceptance.md)。
+ 
+-2026-09-30 按 D45 将视图控件改为原生下拉，使用单个当前模式入口；组件、浏览器及原生脚本同步更新。最新发布结果见 [文档控制区验收](document-controls-acceptance.md)。
++2026-09-30 按 D45 将视图控件改为原生下拉，使用单个当前模式入口；组件、浏览器及原生脚本同步更新。当时验收见 [文档控制区验收](document-controls-acceptance.md)。
+ 
+-2026-09-30 按 D44 补齐文档控制区改版：`EditorPane`、`StatusBar` 与 `reading-studio.css` 改进编码、视图和保存反馈；`App` 修正空面板的状态栏元数据。验证与截图见 [文档控制区验收](document-controls-acceptance.md)。
++2026-09-30 按 D44 补齐文档控制区改版：`EditorPane`、`StatusBar` 与 `reading-studio.css` 改进编码、视图和保存反馈；`App` 修正空面板的状态栏元数据。当时验收与截图见 [文档控制区验收](document-controls-acceptance.md)。
+ 
+ 2026-09-30 按 D43 新增 R-44：`reading-studio.css` 重做界面层次与动效；`runtime/surfaceMotion.ts` 负责指针跟随与清理；`App` 接入侧栏搜索与面板入口；`SettingsPopover` 和 `EditorPane` 重做设置及空状态。最新验证见 [动态界面验收](expressive-ui-acceptance.md)。
+ 
+@@ -1090,49 +1102,57 @@ LF 表示单个换行字符，CRLF 表示回车加换行；这与 UTF-8 等文
+ | `App.tsx` | 应用外壳：装配工作区和多文档面板；标签路由、方向切换、批量关闭确认、持久化布局 | `App.test.tsx`（当前测试覆盖标签、分屏与批量关闭） |
+ | `main.tsx` | React 挂载入口 | — |
+ | `storage/types.ts` | 契约定义：`StorageProvider` 接口、`DirEntry` / `FileContent` / `WriteOptions` / `FileChange` 等类型、6 类错误 | 类型检查 |
+-| `storage/paths.ts` | 路径规范化与工作区边界校验；扩展名判定 | `paths.test.ts`（15 例） |
+-| `storage/text.ts` | 行尾探测 / 统一 / 还原 / 行数 | `text.test.ts`（5 例） |
+-| `storage/memory.ts` | 内存实现，作**测试替身与开发桩**；`writeFile` 真正推进 mtime | `memory.test.ts`（33 例） |
++| `storage/paths.ts` | 路径规范化与工作区边界校验；扩展名判定 | `paths.test.ts` |
++| `storage/text.ts` | 行尾探测 / 统一 / 还原 / 行数 | `text.test.ts` |
++| `storage/memory.ts` | 内存实现，作**测试替身与开发桩**；`writeFile` 真正推进 mtime | `memory.test.ts` |
+ | `test/setup.ts` | 单元测试环境初始化（jest-dom + 手动 cleanup） | — |
+-| `docs.test.ts` | **文档一致性检查**：版本号与变更记录对应、需求编号无缺号、决策编号连续、缺口披露仍在 | 14 例 |
+-| `storage/tauri.ts` | **适配器**：command 包装 + 错误还原 + 监听器引用计数 | `tauri.test.ts`（18 例） |
+-| `storage/environment.ts` | 运行环境探测与装配（Tauri / 浏览器预览），含示例工作区 | `environment.test.ts`（5 例） |
++| `docs.test.ts` | **文档一致性检查**：版本、连续编号、当前缺口、P1 授权与路线 | 当前 15 例，最终执行结果见 p1-release.md |
++| `storage/tauri.ts` | **适配器**：command 包装 + 错误还原 + 监听器引用计数 | `tauri.test.ts` |
++| `storage/environment.ts` | 运行环境探测与装配（Tauri / 浏览器预览），含示例工作区 | `environment.test.ts` |
+ | `workspace/useWorkspace.ts` | 工作区与多文档状态机：独立草稿、编码、冲突、保存/批量保存和关闭保护 | `useWorkspace.test.ts` |
+ | `workspace/documentTabs.ts` | 文档标签布局、聚焦面板、拆分/关闭、状态持久化与路径重映射 | `documentTabs.test.ts` |
+ | `components/UnsavedDocumentsDialog.tsx` | 批量未保存文档确认：全部保存、全部丢弃或取消 | `App.test.tsx` |
+-| `workspace/caret.ts` | 光标行列与字数计算（纯函数） | `caret.test.ts`（9 例） |
+-| `components/FileTree.tsx` | 文件树（受控组件）：目录展开、只看 .md；R-06 的行内编辑（新建/重命名输入框）与行内操作按钮 | `FileTree.test.tsx`（12 例） |
+-| `components/EditorPane.tsx` | 文档区：三种视图模式（源码/分屏/预览，受控）、脏标记、编码/行尾提示、冲突处理入口、源码与预览选区同步（R-40） | `EditorPane.test.tsx`（11 例） |
++| `workspace/caret.ts` | 光标行列与字数计算（纯函数） | `caret.test.ts` |
++| `components/FileTree.tsx` | 文件树（受控组件）：目录展开、只看 .md；R-06 的行内编辑（新建/重命名输入框）与行内操作按钮 | `FileTree.test.tsx` |
++| `components/EditorPane.tsx` | 文档区：三种视图模式（源码/分屏/预览，受控）、脏标记、编码/行尾提示、冲突处理入口、源码与预览选区同步（R-40） | `EditorPane.test.tsx` |
+ | `components/SourceEditor.tsx` | **CodeMirror 6 封装**：markdown 高亮、行号、Tab 宽度、自动换行、历史、括号配对、内置搜索；受控/非受控接缝与双向选区（R-40） | `SourceEditor.test.tsx`（jsdom 跑真 CodeMirror，含撤销状态恢复） |
+-| `components/PreviewPane.tsx` | 渲染预览：挂载净化后的 HTML、链接分派（锚点/外链/相对/拒绝）、防抖（R-21）、大纲数据源（R-22）、双向源码定位（R-40）、预览内源码编辑与撤销快捷键（R-41） | `PreviewPane.test.tsx`（26 例） |
+-| `components/Outline.tsx` | 大纲：标题列表、层级缩进、点击滚动（R-22） | `Outline.test.tsx`（4 例） |
+-| `components/ResizeHandle.tsx` | 面板尺寸手柄（R-39）：竖/横两个方向、尺寸写进 CSS 变量（拖动不走 React）、上下限同时受配置与「另一侧留白」约束、双击复位、方向键可调 | `ResizeHandle.test.tsx`（14 例） |
+-| `components/SplitHandle.tsx` | 分屏分隔条（R-36）：拖动时直接改容器列定义（不走 React）、两侧最小宽度、双击复位、方向键可调 | `SplitHandle.test.tsx`（13 例） |
+-| `components/SettingsPopover.tsx` | 设置面板：主题三选、字号/阅读宽度滑杆（R-26/R-27） | `SettingsPopover.test.tsx`（7 例） |
++| `components/PreviewPane.tsx` | 渲染预览：挂载净化后的 HTML、链接分派（锚点/外链/相对/拒绝）、防抖（R-21）、大纲数据源（R-22）、双向源码定位（R-40）、预览内源码编辑与撤销快捷键（R-41） | `PreviewPane.test.tsx` |
++| `components/Outline.tsx` | 大纲：标题列表、层级缩进、点击滚动（R-22） | `Outline.test.tsx` |
++| `components/ResizeHandle.tsx` | 面板尺寸手柄（R-39）：竖/横两个方向、尺寸写进 CSS 变量（拖动不走 React）、上下限同时受配置与「另一侧留白」约束、双击复位、方向键可调 | `ResizeHandle.test.tsx` |
++| `components/SplitHandle.tsx` | 分屏分隔条（R-36）：拖动时直接改容器列定义（不走 React）、两侧最小宽度、双击复位、方向键可调 | `SplitHandle.test.tsx` |
++| `components/SettingsPopover.tsx` | 设置面板：系统/纯白/蓝白/暖纸/深色、字号/行高/宽度/缩放（R-26/R-27） | `SettingsPopover.test.tsx` |
+ | `components/StatusBar.tsx` | 状态栏：工作区、路径、光标、字数、保存状态 | 由 `App.test.tsx` 覆盖 |
+-| `editor/commands.ts` | **命令层（纯函数）**：标题格式、公式块/行内公式/表格/代码块/引用/任务列表/链接/图片/分隔线、包裹标记；输入 `EditorState` 输出事务规格，可无 DOM 单测 | `commands.test.ts`（21 例） |
+-| `components/EditorToolbar.tsx` | 文档区工具栏（R-38）：格式下拉（正文/H1–H6）、插入下拉、加粗/斜体/链接按钮、快捷键提示 | `EditorToolbar.test.tsx`（10 例） |
+-| `settings/settings.ts` | 设置类型、默认值、localStorage 读写与**逐字段校验**（R-02/R-26/R-27/R-36/R-39） | `settings.test.ts`（13 例） |
+-| `settings/useSettings.ts` | 设置状态 + 主题应用（light-dark()/color-scheme）+ 阅读排版变量 + 系统主题实时跟随 | `useSettings.test.ts`（7 例） |
+-| `test/FakeSourceEditor.tsx` | **编辑器替身**（同接口、行为对齐旧 textarea），供上层逻辑测试使用 | 被 `vi.mock` 引用 |
++| `editor/commands.ts` | **命令层（纯函数）**：标题格式、公式块/行内公式/表格/代码块/引用/任务列表/链接/图片/分隔线、包裹标记；输入 `EditorState` 输出事务规格，可无 DOM 单测 | `commands.test.ts` |
++| `components/EditorToolbar.tsx` | 文档区工具栏（R-38）：格式下拉（正文/H1–H6）、插入下拉、加粗/斜体/链接按钮、快捷键提示 | `EditorToolbar.test.tsx` |
++| `settings/settings.ts` | 设置类型、默认值、localStorage 读写与**逐字段校验**（R-02/R-26/R-27/R-36/R-39） | `settings.test.ts` |
++| `settings/useSettings.ts` | 设置状态 + 主题应用（light-dark()/color-scheme）+ 阅读排版变量 + 系统主题实时跟随 | `useSettings.test.ts` |
+ | `test/FakeSourceEditor.tsx` | **编辑器替身**（同接口、行为对齐旧 textarea），供上层逻辑测试使用 | 被 `vi.mock` 引用 |
+-| `markdown/render.ts` | **Markdown → 安全 HTML**：remark/rehype 管线、保守公式识别与源码映射、净化白名单扩展（含 MathML 与 data:/mdasset: 协议）、KaTeX style 收窄、编辑区间（R-40/R-41）、表格容器、远程图片拦截、工作区图片 URL 重写、锚点解析 | `render.test.ts`（56 例） |
+-| `markdown/sourceRanges.ts` | UTF-16 源码偏移与预览文本边界互转；同步选区、高亮精确文本或 token，并滚动到区块（R-40） | `sourceRanges.test.ts`（7 例） |
+-| `markdown/links.ts` | 链接分类与外部打开（R-19）；**绝不把相对路径当外链** | `links.test.ts`（14 例） |
+-| `markdown/useDebouncedValue.ts` | 防抖取值（R-21），首帧不延迟 | `useDebouncedValue.test.ts`（5 例） |
++| `markdown/render.ts` | **Markdown → 安全 HTML**：remark/rehype 管线、保守公式识别与源码映射、净化白名单扩展（含 MathML 与 data:/mdasset: 协议）、KaTeX style 收窄、编辑区间（R-40/R-41）、表格容器、远程图片拦截、工作区图片 URL 重写、锚点解析 | `render.test.ts` |
++| `markdown/sourceRanges.ts` | UTF-16 源码偏移与预览文本边界互转；同步选区、高亮精确文本或 token，并滚动到区块（R-40） | `sourceRanges.test.ts` |
++| `markdown/links.ts` | 链接分类与外部打开（R-19）；**绝不把相对路径当外链** | `links.test.ts` |
++| `markdown/useDebouncedValue.ts` | 防抖取值（R-21），首帧不延迟 | `useDebouncedValue.test.ts` |
+ | `App.css` | 视觉系统：设计变量（颜色/间距/字号/圆角/动效）、亮暗双主题、预览排版、代码高亮配色 | 由端到端几何与计算样式断言覆盖 |
+ 
+-### 3.2 后端（`src-tauri/src/`）
++### 3.1.1 本轮 P1 增补
++
++| 文件 | 职责 | 测试 |
++|---|---|---|
++| search/workspaceSearch.ts、components/WorkspaceSearch.tsx | 所有根目录有界检索、草稿优先、取消、UTF-16 命中及源码定位 | search 单测、WorkspaceSearch/App 单测、workspace-search E2E |
++| markdown/mermaid.ts | 本地延迟加载、固定 strict、资源/CSS 转义预检、安全 SVG、队列与取消 | mermaid 单测、mermaid 生产 E2E |
++| export/snapshot.ts、export/runtime.ts、export/exportDocument.ts、export/export.css | 独立草稿快照/字体/图片、原生授权、异步打印、打印隔离和清理 | export 单测、export 开发/生产 E2E |
++
++### 3.2 后端（src-tauri/src/）
+ 
+ | 文件 | 职责 | 测试 |
+ |---|---|---|
+-| `lib.rs` | 入口：注册 dialog / opener 插件、两个全局状态、12 个 command | 编译期 |
++| `lib.rs` | 入口：注册插件、工作区/窗口/导出状态及 command（以 generate_handler! 为准） | 编译期 |
+ | `storage/mod.rs` | 模块组织 + **契约测试**（字段名、枚举取值、错误 kind、事件名） | 3 例 |
+ | `storage/err.rs` | `StorageError { kind, path, message }`，kind 与前端错误类一一对应 | 契约测试覆盖 |
+ | `storage/paths.rs` | 路径规范化与边界校验；**沿最深已存在祖先 canonicalize**，防符号链接逃逸 | 9 例 |
+-| `storage/text.rs` | BOM / UTF-8 / UTF-16 / GBK 探测与解码；编码还原；不可表示字符时报错 | 11 例 |
+-| `storage/fsops.rs` | 列目录 / 读 / **原子写**（临时文件 + `sync_all` + `rename`）/ 新建 / 重命名 / **回收站删除** / 存在性 | 24 例 |
+-| `storage/commands.rs` | Tauri command 层、工作区与监听器状态、`notify` 监听并推送 `storage://change` | 编译期 + 集成待补 |
++| `storage/text.rs` | BOM / UTF-8 / UTF-16 / GBK 探测与解码；编码还原；不可表示字符时报错 | text 单元测试 |
++| `storage/fsops.rs` | 列目录 / 读 / **原子写**（临时文件 + `sync_all` + `rename`）/ 新建 / 重命名 / **回收站删除** / 存在性 | fsops 单元及 real_fs 集成测试 |
++| `storage/commands.rs` | 工作区/监听命令，搜索专用有界目录和文件读取 | 编译期、契约、临时目录集成 |
++| `export.rs` | 受限图片读取、原生保存/覆盖确认、窗口/格式/过期/单次 grant、身份复核、HTML 原子替换、Windows PDF COM 回调/超时锁 | export 原生单元测试；实际对话框/打印回调未实测 |
+ 
+ ### 3.3 工程与脚本
+ 
+@@ -1142,7 +1162,7 @@ LF 表示单个换行字符，CRLF 表示回车加换行；这与 UTF-8 等文
+ | `playwright.config.ts` | 端到端（本机 Edge，无头） |
+ | `.gitattributes` | 行尾策略 |
+ | `scripts/setup-tauri-toolchain.ps1` / `.bat` | 工具链自检与安装（默认只检查；`-Install` 才安装；`-Source` 换源） |
+-| `docs/requirements.md` | 需求基线（当前 v0.8） |
++| `docs/requirements.md` | 需求基线（当前 v0.19） |
+ 
+ ---
+ 
+@@ -1156,6 +1176,8 @@ LF 表示单个换行字符，CRLF 表示回车加换行；这与 UTF-8 等文
+ | `closeWorkspace()` | `close_workspace` | `root: string` | `void`（只注销加载状态并停止监听） |
+ | `listDirectory(path)` | `list_directory` | `root, path` | `DirEntry[]` |
+ | `readFile(path)` | `read_file` | `root, path` | `{ path, text, eol, encoding, mtimeMs }` |
++| `listDirectoryLimited(path, limit)` | `list_directory_limited` | `root, path, limit`（最多 1000） | `{ entries, truncated }` |
++| `readFileLimited(path, maxBytes)` | `read_file_limited` | `root, path, maxBytes` | 文本内容；原始字节超限则错误 |
+ | `writeFile(path, text, opts)` | `write_file` | `root, path, text, eol?, encoding?, expectedMtimeMs?` | `{ mtimeMs }` |
+ | `createFile(path, text?)` | `create_file` | `root, path, text?` | `void` |
+ | `createDirectory(path)` | `create_directory` | `root, path` | `void` |
+@@ -1164,6 +1186,8 @@ LF 表示单个换行字符，CRLF 表示回车加换行；这与 UTF-8 等文
+ | `exists(path)` | `exists` | `root, path` | `boolean` |
+ | `watch(path, cb)` | `watch_workspace` / `unwatch_workspace` | `root` | 变更以事件推送（见下） |
+ 
++导出命令独立于工作区写入：read_export_asset(root, path) 限制为工作区内单图 8 MiB；prepare_export_destination(format, suggestedName, root, sourcePath) 在原生层选择/确认目标并签发 grant；write_export_html(grant, html) / print_export_pdf(grant) 不接受输出路径。grant 绑定当前窗口、格式、120 秒有效期且只能消费一次。PDF 超时保持快照/窗口锁直到 export://pdf-settled 或正常关闭窗口，见 p1-features.md。
++
+ **枚举取值**
+ 
+ | 位置 | 取值 |
+@@ -1195,7 +1219,7 @@ LF 表示单个换行字符，CRLF 表示回车加换行；这与 UTF-8 等文
+ | R-02 记忆已加载工作区 | `settings.workspaceRoots`（localStorage）+ App 启动恢复全部根目录（仅 Tauri 形态） | **已就绪** |
+ | R-03 文件树展示 | 每个根目录独立 `FileTree` 分组 + 目录展开、只看 .md 开关 | **已就绪** |
+ | R-04 文件树导航 | 同上（点击打开、当前文件高亮） | **已就绪** |
+-| R-05 模糊查找文件 | 前端 `paths.ts` 的路径工具 | **部分**：仅基础设施，`Ctrl+P` UI 未做 |
++| R-05 模糊查找文件 | `components/QuickOpen.tsx` + workspace 索引，Ctrl+P 模糊过滤/键盘/鼠标 | **已就绪** |
+ | R-06 文件 CRUD | `useWorkspace.createEntry/renameEntry/removeEntry` + 文件树行内编辑（侧栏「＋ 文件 / ＋ 文件夹」、行内 ✎ / 🗑）；删除前确认并走系统回收站 | **已就绪** |
+ | R-07 工作区信息 | 多根目录侧栏分组 + “从程序中移除”入口（只注销加载状态并停止监听） | **已就绪** |
+ | R-08 源码编辑 | `components/SourceEditor.tsx`（**CodeMirror 6**）：markdown 语法高亮、行号、Tab 宽度 2、自动换行 | **已就绪**（围栏代码内嵌语言高亮未接，实测 language-data 急加载开销过大被回退，见 D27） |
+@@ -1203,37 +1227,40 @@ LF 表示单个换行字符，CRLF 表示回车加换行；这与 UTF-8 等文
+ | R-10 保存到磁盘 | `fsops::write_atomic`（临时文件 + `sync_all` + `rename`）+ 保存按钮与 `Ctrl+S` | **已就绪** |
+ | R-11 脏标记与离开保护 | `isDirty` + **换文件 / 关工作区 / 关窗口三处确认**（`confirmDiscard` + `useCloseGuard`） | **已就绪** |
+ | R-12 外部改动冲突检测 | `fsops` 的 `expected_mtime_ms` + `notify` 监听 + 冲突提示条（加载磁盘版本 / 以我为准） | **已就绪** |
+-| R-13 视图模式 | `EditorPane` 的分段控件：源码 / 分屏 / 预览三态；非 Markdown 自动锁到源码；受控于 App | **已就绪**（快捷键切换未做，属 R-25） |
++| R-13 视图模式 | `EditorPane` 原生下拉与 Ctrl+\；每文档模式、左右/上下分屏 | **已就绪** |
+ | R-14 编码与换行 | `text.rs`（BOM/UTF-8/UTF-16/GBK、行尾保持）+ 可切换 UTF-8/UTF-8 BOM/UTF-16 LE/BE/GBK 的编码标记、未保存状态与非 UTF-8 提示 | **已就绪** |
+-| R-16 代码块高亮 | `markdown/render.ts` 的 `rehype-highlight`（lowlight 本地打包，无 CDN）+ `App.css` 自备亮/暗配色 | **部分**：高亮与语言类名已就绪；**语言标签与一键复制未做** |
++| R-16 代码块高亮 | `markdown/render.ts` 本地高亮 + `PreviewPane` 语言标签/复制中/成功/失败 | **已就绪**；源码侧代码围栏语言包未接 |
+ | R-17 表格与宽内容 | `rehypeWrapTables` 插入滚动容器 + `th { position: sticky }`；`pre { overflow-x: auto }` | **已就绪** |
+ | R-18 图片渲染 | `assets.rs` 自定义协议 `mdasset://`（URL 携带已加载根目录，按工作区相对路径取图、边界校验、只放行图片扩展名）+ 渲染期 URL 重写 + 点击放大层 + 失败占位 | **已就绪**（多根目录路由已实现；SVG 以 `<img>` 加载，脚本不执行） |
+-| R-19 链接行为 | `markdown/links.ts` + `PreviewPane` + `useWorkspace.openRelativeLink`：`#锚点` 页内滚动、外链交给系统浏览器、**工作区内相对链接以当前目录为基准解析并打开**、越界/不存在/目录均有明确提示 | **部分**：**跨文件锚点定位未做**（guide.md#小节 打开后不滚动） |
++| R-19 链接行为 | `markdown/links.ts` + `PreviewPane/useWorkspace`，页内及跨文件锚点、相对文件、系统外链 | **已就绪** |
+ | R-20 内容安全（净化） | `markdown/render.ts`：`rehype-sanitize` 白名单为管线最后一步；`render.test.ts` 有 13 例注入用例；远程图片不加载 | **已就绪** |
+-| R-21 渲染性能 | `useDebouncedValue`（120 ms）+ `useMemo`；长文档虚拟化未做 | **部分**：防抖已就绪，未做虚拟化，超长文档未实测 |
+-| R-22 大纲 | `components/Outline.tsx`：从预览渲染后的真实 DOM 提取标题（id 天然一致）、层级缩进、点击滚动（源码视图下先切分屏）；**滚动联动高亮（R-23）未做** | **部分** |
+-| R-24 文档内查找 | CodeMirror 内置 `search()`：`Ctrl+F` 面板、命中高亮、上/下一个、大小写与正则开关、替换 | **部分**：功能可用且有端到端断言，面板为英文文案、样式未深度定制 |
+-| R-25 快捷键体系 | `Ctrl+S` 保存、`Ctrl+F` 查找、标题 Ctrl+1…6/Ctrl+0、插入类 Ctrl+Alt+字母（公式/代码块/表格/引用/任务列表/分隔线） | **部分**：切文件（Ctrl+P）与视图切换快捷键未做；粗体/斜体/链接因浏览器占用改为工具栏按钮 |
+-| R-26 主题 | 颜色全部 `light-dark()` 变量；**手动三选入口（跟随系统/亮/暗）+ 持久化**；跟随系统时实时响应 | **已就绪**（跟随系统与手动切换均可用） |
+-| R-27 排版可调 | 字号滑杆（14–20px）+ 阅读宽度**两种模式**（自适应 `min(100%, 120ch)` / 固定 48–88ch）+ 持久化；行高仍固定 | **部分**：字号与阅读宽度已就绪，行高可调未做 |
+-| R-28 中文排版 | 字体栈含苹方/微软雅黑；行高 1.75 | **部分**：中英文自动留白与标点挤压未做 |
+-| R-29 界面布局 | 侧栏 + 文档区两栏；视图三态 | **部分**：面板收起、专注模式、大纲面板未做 |
++| R-21 渲染性能 | 120ms 防抖 + render Worker（80000 字符/2000 行）+ 取消旧任务，保留旧预览 | **已就绪**；5000 行本机样本已测，十万行/跨机器指标未认证 |
++| R-22 大纲 | `Outline` DOM 标题、点击跳转与文末滚动联动 | **已就绪**（含 R-23） |
++| R-24 文档内查找 | CodeMirror 内置 `search()`：`Ctrl+F`、高亮/计数、前后匹配、大小写/正则与替换 | **已就绪**；面板文案仍英文，改进见 7.3 |
++| R-25 快捷键体系 | 保存/查找替换/Ctrl+P/Ctrl+\/前后文件/Ctrl+B/I/K/标题/插入 | **已就绪**，见 p0-acceptance.md |
++| R-26 主题 | `SettingsPopover/useSettings` 跟随系统/纯白/蓝白/暖纸/深色，持久化与系统变化 | **已就绪** |
++| R-27 排版可调 | 字号、行高、50%–200% 缩放、自适应/自定义宽度与持久化 | **已就绪** |
++| R-28 中文排版 | CJK 字体、CSS 中文拉丁间距/标点保留间距/行内代码边距 | **已就绪**；更细排版仍可扩展 |
++| R-29 界面布局 | 文件树/大纲独立折叠、视图三态、F8 专注 | **已就绪** |
+ | R-30 状态栏 | `components/StatusBar.tsx`：工作区、路径、光标行列、字数、保存状态 | **已就绪** |
+-| R-31 操作反馈 | 状态栏消息 + 错误提示条（可关闭）+ 预览里链接处理的即时反馈 | **部分**：尚无成功/失败的统一 toast |
+-| R-32 错误兜底 | 后端 6 类错误 + 适配器还原 + 可读 message；`read_file` 大文件上限 | **部分**：错误已能呈现，但编码异常、文件被外部删除等场景的引导未做 |
++| R-31 操作反馈 | 状态栏消息 + 可关闭错误条 + 复制/保存/链接的就地反馈 | **已就绪**；未统一为 toast |
++| R-32 错误兜底 | 后端错误类型、大文件上限、编码/权限/外部删除可读提示，保留草稿 | **已就绪** |
+ | R-33 拖拽打开 | `getCurrentWebview().onDragDropEvent()` + Rust 路径类型解析；文件打开于现有工作区或其父目录，文件夹作为工作区 | **已就绪**；拖放路由、文件打开、文件夹打开与脏状态保护有单测 |
+ | R-34 单实例 | `tauri-plugin-single-instance` + 原生待处理路径队列；Windows 在初始化 WebView 前限时转发重复启动，新实例聚焦主窗口并转交路径 | **已就绪**；argv 解析、路径顺序、队列清空、启动通知及转发协议有单测；发布版需按 6.y 做桌面启动检查 |
+ | R-35 窗口状态 | `tauri-plugin-window-state` 自动恢复并在退出时保存 `SIZE | POSITION` | **已就绪**；Rust 配置测试确认只保存尺寸与位置 |
+ | R-36 分栏比例可调 | `components/SplitHandle.tsx`：拖拽 / 双击复位 / 方向键、最小侧宽 240px、比例持久化（`settings.splitRatio`） | **已就绪** |
+ | R-37 数学公式 | `markdown/render.ts`：支持 `$…$` / `$$…$$`、`\(…\)` / `\[…\]` 及保守的无定界符变量/独立多行等式；`rehype-katex`（trust:false）、MathML 白名单、style 收窄、本地字体与源码定位 | **已就绪**；代码不参与推断，普通文本优先避免误判；`$…$` 对货币写法的既有行为不变 |
+-| R-38 插入模块与标题格式 | `editor/commands.ts`（纯函数命令层）+ `components/EditorToolbar.tsx`；标题 Ctrl+1…6/Ctrl+0，插入类 Ctrl+Alt+字母；粗体/斜体/链接为工具栏按钮 | **已就绪**（快捷键取舍见 D31） |
++| R-38 插入模块与标题格式 | `editor/commands.ts` + `EditorToolbar` 标题/模块、字体大小/颜色/高亮/下划线，Ctrl+B/I/K | **已就绪** |
+ | R-39 面板尺寸可调 | `components/ResizeHandle.tsx`（通用手柄：竖/横两种方向、写 CSS 变量不走 React）+ `settings.sidebarWidth/outlineHeight` | **已就绪** |
+ | R-40 双向定位 | `markdown/sourceRanges.ts` + `EditorPane` / `SourceEditor` / `PreviewPane`：源码与预览选区互转，支持文本叶、转义/实体、行内代码、代码块、图片与公式 token；高亮对应文本并滚动到所属区块 | **已就绪**（真实 Edge 验证半句话双向映射） |
+ | R-41 预览内源码编辑 | `PreviewPane` + `SourceEditor`：双击在原位置展开最小区块的 Markdown 源码；提交经 CodeMirror history 成为一个撤销步骤；Ctrl+Z/Y 跨视图、打开的标签保留 | **已就绪**；真实 Edge 覆盖标题/列表/引用/表格/代码以及跨视图、跨标签撤销重做 |
+ | R-42 多文档标签与分屏 | `workspace/documentTabs.ts` + `workspace/useWorkspace.ts` + `App.tsx` / `EditorPane.tsx`：面板独立标签、拖拽排序/移动/边缘分屏、每文档草稿/编码/光标/滚动状态、焦点面板路由、批量离开保护与启动恢复 | **已就绪**；单测覆盖布局转换，真实 Edge 覆盖排序重启、跨面板移动和拖拽分屏 |
+ | R-43 右键快捷菜单 | `ContextMenuProvider` + `App` / `EditorPane` / `PreviewPane`：导航与面板空白、标签、文件树和正文快捷操作；保留草稿、复制结果及回收确认 | **已就绪**；单元、Edge 和原生菜单/窗口验收见 `context-menus-acceptance.md` |
+-| R-44 界面与动态交互 | `surfaceMotion.ts` + `reading-studio.css` + `SettingsPopover` / `EditorPane`：导航与控件重做、跟随光晕、悬停与按压反馈、主题卡片、空面板入口 | **已就绪**；全量 Edge、生产资源与原生发布检查通过，实际范围见 `expressive-ui-acceptance.md` |
+-| NFR-03 写操作限定在工作区内 | `paths::resolve`（含符号链接防护，两侧实现） | **已就绪**并已测 |
++| R-44 界面与动态交互 | 连续工作台、功能提示、surfaceMotion/reading-studio 鼠标/触屏/减少动态 | **已就绪**；原生前台脚本限制见 workbench-ui-acceptance.md |
++| NFR-03 写操作限定在工作区内 | 文档路径 resolve；导出只允许原生签发窗口/格式限定 grant，身份复核与临时替换 | **已就绪**；保留 OS 竞争窗口限制 |
++| R-45 全文搜索 | search/workspaceSearch + WorkspaceSearch + storage 有界 API | **已就绪**；多根/草稿/定位/取消/截断测试 |
++| R-46 离线 Mermaid | markdown/mermaid + PreviewPane | **已就绪**；资源预检、SVG 净化、复制/双击和离线检查 |
++| R-47 HTML/PDF 导出 | export/* + App/EditorPane + export.rs | **已就绪**；保存选择与 WebView2 原生回调未实机检查 |
+ | NFR-08 测试基线 | 见第 6 节 | **已就绪** |
+ | NFR-09 可扩展（StorageProvider 抽象） | `src/storage/types.ts` + 三个实现（内存 / Tauri / 契约测试桩） | **已就绪** |
+ 
+@@ -1250,7 +1277,9 @@ npm run test:e2e   # 端到端（Playwright，本机 Edge，无头）
+ 
+ > `npm run verify` 需要 `cargo` 在 PATH 中（Rust 工具链位于 `C:\Users\86159\.cargo\bin`）。
+ 
+-**当前结果（2026-09-27 实测）**
++**历史结果（2026-09-27 实测）**
++
++当前完整检查、构建及根目录 EXE 身份统一见 [p1-release.md](p1-release.md)。以下保留当时的数字，不代表本轮原生导出已实测。
+ 
+ | 类型 | 工具 | 用例数 | 结果 |
+ |---|---|---|---|
+@@ -1315,127 +1344,62 @@ Rust 测试覆盖的重点（挑选说明，非全量）：
+ | 原生对话框 | 弹出正常；取消后状态栏显示「已取消选择工作区」（即 `plugin:dialog|open` 经真实 IPC 调用成功） |
+ 
+ **没有验证的**：本项目自己的 12 个 storage command（含 `open_workspace` 的成功路径）、
+-任何真实文件读写。原因与补法见 7.1。
++任何真实文件读写。这是该次启动检查的历史边界；后续 D34 已补存储主链路，当前缺口见 7.1。
+ 
+-### 6.y 发布版启动检查
++### 6.y 发布版检查
+ 
+-每次改动 Windows 启动或打包逻辑后，按以下顺序在交互式桌面验证根目录的 `mdreader.exe`：
++自动回归默认后台执行：npm run verify → 无头开发/生产 E2E → test-native-verification.ps1 → npm run build:exe。复制脚本运行 --verify-embedded-frontend 并核对根目录/发布 EXE SHA-256，不启动 GUI；并发上限避免打扰用户工作。
+ 
+-1. 正常关闭现有 mdreader 窗口，确认任务管理器里没有残留的 `mdreader.exe`；若存在无窗口进程，先记录其 PID 和启动时间，再结束该卡住进程。
+-2. 执行 `npm run build:exe`，确认打包脚本的内嵌前端检查和根目录 exe 的 SHA-256 对比通过。
+-3. 从资源管理器双击根目录 exe，确认窗口持续显示、页面内容可见，且有 WebView2 进程；命令行沙箱内的 `Start-Process` 不能代替这一检查。
+-4. 保持第一个窗口打开，再双击根目录 exe 三次。已有窗口应被唤起；每次等待几秒后，`mdreader.exe` 都应只有一个进程，不出现无窗口残留进程。
+-5. 运行 `npm run verify` 和 `npm run test:e2e -- --workers=2`；浏览器测试与 Rust 测试顺序运行，避免本机并发过高造成超时。
++只有用户明确允许占用前台的时段才运行原生 UI 检查：先保存并正常关闭 mdreader，再从资源管理器启动，检查显示/响应/重复启动和导出对话框/实际 PDF。发现残留只记录 PID/时间并调查，不强行结束用户进程。应用运行导致 EXE 无法覆盖时请求正常关闭，先完成其余构建与检查。
+ 
+ ---
+ 
+ ## 7. 未完成与已知缺口
+ 
+-文档控制区的三主题文字对比度、键盘选择、稳定几何和聚焦状态由真实 Edge 验证；本机 EXE 的 LF/CRLF 信息检查见 [文档控制区验收](document-controls-acceptance.md)。完整 AA 审计和跨机器指标仍按以下边界披露。
+-
+-R-44 的动态反馈已覆盖真实鼠标、触屏和实时减少动画偏好；截图和本机回归结果见 [动态界面验收](expressive-ui-acceptance.md)。完整 AA 审计与跨机器性能仍保留原验证边界，界面效果需需求方实机体验。
+-
+-R-43 菜单复用现有窗口分离流程；本轮不改变跨窗口传输协议。当前验证范围及原生发布检查结果见 [右键菜单验收](context-menus-acceptance.md)。
+-
+-### 7.0 当前补充（2026-09-27）
+-
+-2026-09-30：代码块衔接及预览选区修正覆盖多主题、125%/200% 缩放、窄窗口与嵌套代码，发布及原生检查记录见 [代码块轮廓验收](code-block-surfaces-acceptance.md)。跨机器指标仍按以下边界披露。
+-
+-2026-09-30：本轮的复制交互与宽度兼容在真实 Edge 验证，发布 EXE 的本机验证结果另见 [交互细节验收](interaction-details-acceptance.md)。以下跨机器指标仍未完成认证。
+-
+-本轮已补齐快速打开、排序、冲突对比、上下分屏、行高/缩进设置、快捷键、代码复制、折叠与专注模式、大纲跟随和后台渲染；新增 R-42 多文档标签/双面板并扩充 R-37 公式识别。当前剩余主要是非功能指标的跨机器认证（冷启动、总进程内存、完整 AA 审计及 Windows 10 验证），见 p0-acceptance.md。未将这些指标标成全部通过。
++### 7.0 当前范围（2026-10-01）
+ 
+-> 这一节是本文档最重要的部分。以下全部是**尚未成立**的事实，任何报告都不得把它说成已完成。
++P0 功能状态见 p0-acceptance.md；R-45–R-47 的用法/限制见 p1-features.md，当前测试与发布身份见 p1-release.md。历史日志中的“未实现”仅代表当时，不覆盖当前实现清单。
+ 
+-### 7.1 关键缺口：本项目自己的 storage command 从未在运行时被调用过
++### 7.1 原生检查边界
+ 
+-**已经解决的**：
++- D34 已在真实应用中通过恢复工作区、树、打开/编辑/Ctrl+S 写盘、本地图片、公式、新建/改名/回收主链路；不能再称存储命令未调用。Rust 测试亦使用临时目录真实文件系统。
++- **目录选择器的确认分支尚未实机验证**：历史只检查弹出/取消；通过启动恢复加载工作区不等于原生多目录选择确认已测。
++- 菜单脚本历史功能断言通过后在清理环节失败；后台模拟已覆盖修正，**修正后的前台整脚本尚未重跑**，详见 workbench-ui-acceptance.md。
++- **原生导出保存对话框与实际 WebView2 PDF 打印回调尚未实机验证**。无头测试验证独立 HTML、字体/图片/图表、打印隔离和 Chromium PDF；Rust 验证授权/IO/异步状态，Windows COM 编译通过。以上不能替代实际保存/覆盖确认和 WebView2 输出。
++- 本轮未开前台窗口或操作桌面。历史正常启动/单实例证据可追溯；嵌入前端检查只确认打包配置与资源，不能证明本轮 GUI 的显示和持续响应。
++- PDF 60 秒超时等待回调清理；运行库不回调时窗口锁需正常关窗后重开。身份复核与原子替换之间仍存在 OS 竞争窗口。
+ 
+-- 应用窗口已启动、界面已渲染（见 7.2），"WebView2 → vite → React → 界面"这一段已在运行时验证。
+-- **IPC 通道本身已跑通**：原生「选择文件夹」对话框经 `plugin:dialog|open` 调用成功弹出，
+-  取消后界面状态栏正确显示「已取消选择工作区」（实测见 7.2）。这条通道与我们的命令走同一套机制。
++### 7.2 非功能及兼容性
+ 
+-**仍然没解决的**：**`src/storage/tauri.ts` 里那 12 个命令，一次都没被真正调用过。**
+-即"界面 → 适配器 → `invoke('open_workspace')` → Rust → 真实文件系统"这条链路仍未跑过。
++- **跨机器性能**未认证：全部硬件冷启动 <1.5s、5000 行 <1s、2000 文件树阈值、十万行文档/监听压力、总进程内存。已有 Worker 与本机 5000 行样本不构成通用保证；预览尚无虚拟化，全文状态提取仍可能增加超长文档成本。
++- **完整 WCAG AA 审计**未完成；已有关键文字对比度、键盘、触屏、减少动态与几何检查。外观仍需需求方实机体验。
++- **Windows 10**、不同 WebView2、多显示器、macOS/Linux 尚需相应机器实测。Mermaid 12 依赖 ES2024，当前无头 Edge 与本机已安装新运行库版本不等于旧版 WebView 支持证明。
++- 中文系统字体跨机器字形可能不同；仅 KaTeX 字体内嵌导出。物理断网的完整原生工作流未重跑，自动检查覆盖无远程请求与本地资源。
++- 输出文件校验不能构成跨进程锁；Windows junction 临时目录逃逸/父目录替换已测，更多跨卷/挂载/压力组合仍未认证。
+ 
+-- 启动阶段界面不调用任何命令（`environment.ts` 只探测 `__TAURI_INTERNALS__` 是否存在），
+-  所以"窗口渲染成功"**不等于**"后端能被调用到"。
+-- `src/storage/tauri.test.ts`（18 例）验证的是适配器的**行为映射**，但 `invoke` 是**被 mock 掉的**；
+-  它证明的是"我们发出了正确的调用"，而不是"后端正确响应了这些调用"。
+-- 端到端测试跑在浏览器里，用的是**内存实现**，不是 Rust 后端。
++### 7.3 其他待办
+ 
+-补法很明确：窗口起来后点「打开工作区」，**选中**一个真实目录（不是取消），
+-然后"打开文件 → 编辑 → `Ctrl+S` → 用外部编辑器确认内容已变"。这一步需要真人操作原生对话框。
+-
+-### 7.2 应用窗口已于 2026-09-15 首次启动并渲染成功
+-
+-这条缺口**已关闭**（此前从项目开始一直挂着）。实测证据（2026-09-15 约 13:58）：
+-
+-| 证据 | 内容 |
+-|---|---|
+-| 进程 | `mdreader.exe` 存活，其 `msedgewebview2` 子进程齐备（浏览器 + 渲染 + GPU） |
+-| 页面加载 | Chromium 日志出现 `"[vite] connecting..."` → `"[vite] connected."` |
+-| 前端启动 | Chromium 日志出现 React 的 devtools 提示，说明 React 已挂载 |
+-| 界面渲染 | 截图确认：顶栏 `mdreader` + 「打开工作区」按钮、左栏空工作区提示、右栏引导文案、底部状态栏（路径 / 行 1, 列 1 / 0 字 / 保存状态） |
+-| 窗口外观 | 标题 `mdreader`、Tauri 图标、系统按钮均正常，尺寸 800×600 逻辑像素（150% 缩放下物理 1200×900） |
+-
+-**启动方式必须如实说明**：助手侧的进程跑在宿主的 LiteSandbox 内，而该沙箱下 Chromium 的子进程沙箱
+-无法初始化（根因与完整推导见 D21）。因此这次启动**临时**给 `additionalBrowserArgs` 加了 `--no-sandbox`，
+-验证完即还原，**仓库配置里没有这个参数**。
+-
+-**随后补充验证了"正常启动"这条路径**（此前只是推断）：把可执行文件交给已运行的
+-`explorer.exe` 拉起，使进程脱离命令行沙箱。结果——`mdreader.exe` 的父进程为 `explorer.exe`、
+-其 WebView2 子进程齐备（6 个）、界面正常渲染、且**崩溃转储没有新增**。
+-也就是说：**干净配置 + 正常启动 = 正常工作**，D21 的黑屏确系启动环境所致。
+-
+-### 7.2.1 原生目录对话框：通道已通，成功路径未验证
+-
+-用户在窗口里点了「打开工作区」，观察到：
+-
+-| 观察项 | 结果 |
++| 缺口 | 当前说明 |
+ |---|---|
+-| 对话框弹出 | 正常。原生「选择文件夹」对话框出现，面包屑、文件夹列表、确认/取消按钮齐全 |
+-| 取消分支 | 正常。取消后状态栏显示「已取消选择工作区」，界面状态未被破坏 |
+-| IPC 通道 | **已跑通**：`plugin:dialog|open` 是一次真实的 `invoke`，说明通道可用 |
+-
+-**顺带纠正一条此前的风险标注**：7.2 早期版本（以及 spec v3）写着"适配器按字符串判断返回值，
+-若实际返回对象会静默失败"。经查 `@tauri-apps/plugin-dialog@2.7.3` 的类型声明：
+-
+-```ts
+-type OpenDialogReturn<T> = T['directory'] extends true
+-  ? (T['multiple'] extends true ? string[] | null : string | null) : ...
+-```
+-
+-即 `{ directory: true, multiple: false }` 的返回类型**就是 `string | null`**，
+-适配器的 `typeof selected === "string"` **与当前版本一致**。此前那条风险**不成立**，此处更正。
+-
+-**仍未验证**：**选中目录后的成功路径** —— `open_workspace` → Rust 建工作区状态 → `list_directory`
+-→ 文件树渲染。这一步只差在对话框里**选中并确认**一次。
+-
+-### 7.3 其他缺口
+-
+-| 缺口 | 说明 |
+-|---|---|
+-| 围栏代码块内嵌语言不高亮（R-16 一半） | 语言标签与一键复制未做；源码侧内嵌语言高亮需 `@codemirror/language-data` |
+-| 搜索面板未本地化（R-24） | 用的是 CodeMirror 内置英文面板；样式未深度定制 |
+-| 跨文件锚点定位未做（R-19 一半） | 相对链接能打开目标文档，但 `guide.md#小节` 不会自动滚到小节——预览是防抖渲染的，要等标题真正出现才能定位 |
+-| 大纲滚动联动高亮未做（R-23） | 大纲点击可跳转，但滚动时不会反向高亮当前章节 |
+-| 长文档性能未实测 | 有 120 ms 防抖，但**没有虚拟化**；十万行级文档的渲染与滚动表现未测（R-21 只完成一半）。另：每次击键都把全文提成字符串传给状态机，超长文档需要换方案 |
+-| 中文排版未做（R-28） | 字体栈与行高已照顾中文，但中英文自动留白、标点挤压未实现 |
+-| 前端包体明显增长 | 240 KB → **1,641.56 KB（gzip 524.35 KB）**：渲染管线 + 编辑器内核 + KaTeX 与新源码映射叠加。本地应用无下载成本，但拖慢冷启动，与 NFR-01/NFR-10 相关。Vite 主 chunk 超过 500 KB；降本方向：按需切分预览与公式两块、裁剪 hljs 语言集 |
+-| 外壳级端到端缺失 | 主链路已在浏览器+内存实现上覆盖；真实文件系统那一条需要 `tauri-driver` + 匹配 WebView2 的驱动，属 P1 |
+-| 文件监听未做实机压力验证 | `notify` 在大目录、频繁写入下的表现未测；仅完成编译与逻辑实现 |
+-| 符号链接防护范围有限 | 只校验"最深已存在祖先"，跨卷挂载点、junction 等特殊情形未测 |
+-| 大文件上限硬编码 | `MAX_TEXT_FILE_BYTES = 20 MB` 写在代码里，未做成可配置项 |
+-| 删除路径的副作用 | Rust 测试会往系统回收站放临时文件（每次运行 1 个），已知且刻意 |
+-| 视觉系统未做过人工验收 | 端到端只断言了关键几何与计算样式；**"好不好看"没有被验证过**，需需求方实机看一眼 |
+-| 安装包体积与内存 | NFR-10 要求实测记录，尚未做（属 P2 阶段） |
+-| 应用标识符待确认 | 现为 `com.mdreader.app`（需求文档开放问题 #3） |
++| 源码围栏内嵌语言高亮 | 预览代码高亮/语言标签/复制已实现；CodeMirror 内嵌 language-data 未接 |
++| 文档查找界面 | 功能可用；CodeMirror 内置查找面板仍是英文 |
++| 大文件上限 | 常规文本 20 MiB 仍为固定值；搜索/导出另有更小资源边界，见 p1-features.md |
++| 包体与冷启动 | 主 chunk 超过 500 KB 的构建提示保留；Mermaid/导出按需切分，实测资源见 p1-release.md，更多裁剪尚可做 |
++| Rust 测试副作用 | 回收测试会向系统回收站放临时文件；本轮不清缓存 |
++| 分发与资源认证 | 尚无安装器、自动更新、签名或所有设备内存指标认证；标识符 com.mdreader.app 待正式发布确认 |
++| 后续功能 | 书签/关闭后位置记忆、Git 界面、长图导出、文件关联、高级 Diff/演示、插件/双链/国际化；见 requirements 第 12 节 |
+ 
+ ---
+ 
+ ## 8. 变更记录
+ 
++### spec v24（2026-10-01）
++
++- D47 / R-45–R-47：有界全文搜索、Tiny 离线图表、当前草稿 HTML/PDF 与原生目标 grant。
++- 更新当前接口/实现对照；纠正已实现功能仍列缺口、旧存储“从未调用”及旧路线。
++- 文档测试检查当前第 7 节真实边界，R-01–R-47 连续，最终结果引用 p1-release.md。
++- 默认检查在后台进行；保留目录确认/原生导出、AA、跨机器性能及 GUI 检查边界。
++
+ ### spec v23（2026-09-30）
+ 
+ - 新增 D46：导航、标签和正文采用连续工作台布局，四主题消除嵌套卡片；保留紧凑工具栏、原生视图下拉及页面设置。
+diff --git a/src/docs.test.ts b/src/docs.test.ts
+index a4c11a1..700c946 100644
+--- a/src/docs.test.ts
++++ b/src/docs.test.ts
+@@ -18,6 +18,8 @@ import { describe, expect, it } from "vitest";
+ import requirements from "../docs/requirements.md?raw";
+ import spec from "../docs/spec.md?raw";
+ import readme from "../README.md?raw";
++import p1Features from "../docs/p1-features.md?raw";
++import p1Release from "../docs/p1-release.md?raw";
+ import cargoManifest from "../src-tauri/Cargo.toml?raw";
+ import packageManifest from "../package.json?raw";
+ import releaseBuildGuard from "../src-tauri/build.rs?raw";
+@@ -49,9 +51,9 @@ describe("docs/requirements.md", () => {
+     expect(requirements, `变更记录里没有 ${version} 的条目`).toContain(`### ${version}（`);
+   });
+ 
+-  it("需求编号无缺号（R-01~R-44、NFR-01~NFR-10）", () => {
++  it("需求编号无缺号（R-01~R-47、NFR-01~NFR-10）", () => {
+     const missing: string[] = [];
+-    for (let index = 1; index <= 44; index += 1) {
++    for (let index = 1; index <= 47; index += 1) {
+       const id = `R-${String(index).padStart(2, "0")}`;
+       if (!requirements.includes(id)) missing.push(id);
+     }
+@@ -116,21 +118,20 @@ describe("docs/spec.md", () => {
+   });
+ 
+   it("保留缺口披露 —— 未完成的事不能被悄悄删掉", () => {
+-    // 这几条是当前最重要的诚实性约束，删掉它们等于把未完成说成已完成。
+-    // 缺口会随进度变化，因此这份清单也必须跟着改——但**不能为了让测试变绿而删条目**，
+-    // 只有在对应的缺口真的被解决、且 spec 第 7 节同步更新之后，才允许替换。
+-    //
+-    // 2026-09-15 的替换记录：原先断言「应用窗口从未启动过」与「Tauri 通路从未在运行时被验证过」。
+-    // 应用窗口已首次启动并渲染（spec 7.2 有证据），因此这两条被替换为下面两条**仍然成立**的缺口：
+-    // 渲染通路已验证，但 IPC 通路仍未被调用过；原生对话框仍未实测。
++    // D34 已在真实应用中验证存储与文件主链路；不能继续断言早期的「从未调用」。
++    // 只检查当前缺口章节，避免历史日志中的旧句子掩盖当前披露的遗漏。
++    const gaps = spec.slice(spec.indexOf("## 7. "), spec.indexOf("## 8. "));
+     const required = [
+       "## 7. 未完成与已知缺口",
+-      // 渲染通路与 IPC 通道都已验证；未验证的是本项目自己那 12 个命令
+-      "storage command 从未在运行时被调用过",
+-      // 对话框弹出与取消分支已实测；只差"选中并确认"那一次
+-      "选中目录后的成功路径",
++      "目录选择器的确认分支尚未实机验证",
++      "修正后的前台整脚本尚未重跑",
++      "原生导出保存对话框与实际 WebView2 PDF 打印回调尚未实机验证",
++      "完整 WCAG AA 审计",
++      "Windows 10",
++      "跨机器性能",
+     ];
+-    expect(missingAnchors(spec, required)).toEqual([]);
++    expect(missingAnchors(gaps, required)).toEqual([]);
++    expect(gaps).not.toContain("storage command 从未在运行时被调用过");
+   });
+ 
+   it("与需求文档互相关联", () => {
+@@ -140,6 +141,23 @@ describe("docs/spec.md", () => {
+ });
+ 
+ describe("README.md", () => {
++  it("记录 P1 使用入口、限制与原生导出授权边界", () => {
++    expect(readme).toContain("docs/p1-features.md");
++    for (const anchor of ["R-45", "R-46", "R-47"]) expect(requirements).toContain(anchor);
++    for (const anchor of ["1 MiB", "8 MiB", "32 MiB", "WebView2", "grant"]) {
++      expect(p1Features).toContain(anchor);
++    }
++    expect(requirements).toContain("原生保存对话框");
++    expect(requirements).toContain("单次授权");
++    const remaining = requirements.slice(requirements.indexOf("## 12. "), requirements.indexOf("## 13. "));
++    expect(remaining).not.toContain("跨文件全文搜索");
++    expect(remaining).not.toContain("Mermaid");
++    expect(remaining).toContain("长图导出");
++    expect(p1Release).not.toContain("正在运行最终检查");
++    expect(p1Release).not.toContain("最终构建后记录");
++    expect(p1Release).toMatch(/SHA-256[^\n]*[a-f0-9]{64}/);
++    expect(p1Release).toContain("实际 WebView2 PDF 回调本轮尚未实机验证");
++  });
+   it("指向需求文档与 spec", () => {
+     expect(readme).toContain("docs/requirements.md");
+     expect(readme).toContain("docs/spec.md");
+diff --git a/vitest.config.ts b/vitest.config.ts
+index 84e6fc7..9031b87 100644
+--- a/vitest.config.ts
++++ b/vitest.config.ts
+@@ -16,6 +16,8 @@ export default defineConfig({
+     // 测试文件里一律显式 import { describe, it, expect } from "vitest"，
+     // 不开启 globals，这样 strict 模式下也不需要额外声明全局类型
+     globals: false,
++    // 后台回归限制并发，避免占用用户正在工作的桌面资源。
++    maxWorkers: 4,
+     css: { include: [/katex\.min\.css/, /export\.css/] },
+   },
+ });

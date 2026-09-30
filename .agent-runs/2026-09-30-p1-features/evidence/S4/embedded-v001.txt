@@ -1,0 +1,1 @@
+{"mode":"--verify-embedded-frontend","exit":0,"gui":false}

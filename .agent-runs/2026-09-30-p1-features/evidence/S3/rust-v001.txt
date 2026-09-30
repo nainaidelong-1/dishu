@@ -1,0 +1,131 @@
+warning: linker stdout: 正在创建库 D:\桌面\md阅读器\src-tauri\target\debug\deps\mdreader_lib.dll.lib 和对象 D:\桌面\md阅读器\src-tauri\target\debug\deps\mdreader_lib.dll.exp
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: `mdreader` (lib) generated 1 warning
+warning: function `CRLF_与编码在真实磁盘上被保留` should have a snake case name
+   --> tests\real_fs.rs:203:4
+    |
+203 | fn CRLF_与编码在真实磁盘上被保留() {
+    |    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: convert the identifier to snake case: `crlf_与编码在真实磁盘上被保留`
+    |
+    = note: `#[warn(non_snake_case)]` (part of `#[warn(nonstandard_style)]`) on by default
+
+warning: `mdreader` (test "real_fs") generated 1 warning
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 3.38s
+     Running unittests src\lib.rs (src-tauri\target\debug\deps\mdreader_lib-31527a99cbe64391.exe)
+
+running 81 tests
+test assets::tests::只放行图片扩展名 ... ok
+test assets::tests::查询参数按百分号编码解析工作区根 ... ok
+test assets::tests::百分号解码_保留加号与斜杠 ... ok
+test assets::tests::越界路径交给边界校验拒绝 ... ok
+test assets::tests::请求路径必须是非空的相对路径 ... ok
+test export::tests::cancel_and_closed_overwrite_do_not_authorize_writes ... ok
+test open_paths::tests::argv_首项可执行文件不会被当作文档打开 ... ok
+test open_paths::tests::environment_paths_preserve_spaces_and_resolve_relative_paths ... ok
+test open_paths::tests::参数路径按启动目录转成绝对路径并跳过开关与_url ... ok
+test open_paths::tests::通知事件名固定 ... ok
+test open_paths::tests::队列按顺序返回并在读取后清空 ... ok
+test storage::contract_tests::变更事件名固定 ... ok
+test storage::contract_tests::序列化字段名与前端契约一致 ... ok
+test storage::contract_tests::错误_kind_取值与前端错误类一一对应 ... ok
+test export::tests::html_size_and_type_are_bounded ... ok
+test storage::commands::external_path_tests::不存在的拖入路径返回可读错误 ... ok
+test storage::commands::external_path_tests::目录解析为工作区根 ... ok
+test storage::commands::external_path_tests::工作区外文件使用所在目录作为根 ... ok
+test storage::commands::external_path_tests::当前工作区内的文件保留现有工作区根 ... ok
+test storage::commands::workspace_state_tests::多个根目录可独立注册与注销且注销不删除磁盘目录 ... ok
+test export::tests::assets_are_relative_allowlisted_and_stream_bounded ... ok
+test storage::fsops::tests::gbk_文件写入无法表示的字符时报错且不破坏原文件 ... ok
+test export::tests::grants_reject_missing_foreign_wrong_format_and_expired ... ok
+test export::tests::a_race_before_commit_preserves_target_and_cleans_temp ... ok
+test storage::fsops::tests::exists_区分文件目录与不存在 ... ok
+test storage::fsops::tests::保留原文件的_crlf_行尾 ... ok
+test storage::fsops::tests::列目录_不存在的路径报_NotFound ... ok
+test storage::fsops::tests::删除_拒绝工作区根目录 ... ok
+test storage::fsops::tests::保留原文件的_gbk_编码 ... ok
+test storage::fsops::tests::冲突检测_带期望时间戳但文件不存在时报_NotFound ... ok
+test export::tests::invalid_destination_and_source_alias_are_refused ... ok
+test storage::fsops::tests::删除_不存在的路径报_NotFound ... ok
+test storage::fsops::tests::写入后能读回且内容一致 ... ok
+test storage::fsops::tests::新建文件_不会自动补父目录 ... ok
+test storage::fsops::tests::原子写入不留下临时文件 ... ok
+test export::tests::changed_or_created_destination_is_preserved ... ok
+test storage::fsops::tests::新建文件_已存在时报错 ... ok
+test storage::fsops::tests::搜索读取按原始编码字节限制而不按_utf8_解码后限制 ... ok
+test storage::paths::tests::display_path_去掉扩展前缀 ... ok
+test storage::paths::tests::ensure_inside_拒绝绝对路径 ... ok
+test storage::paths::tests::is_absolute_like_识别各种绝对形式 ... ok
+test storage::paths::tests::normalize_把三个点当普通名字 ... ok
+test storage::paths::tests::normalize_拒绝越出根部 ... ok
+test storage::paths::tests::normalize_统一分隔符并去掉冗余段 ... ok
+test storage::paths::tests::normalize_解析上级引用 ... ok
+test storage::paths::tests::to_rel_拒绝工作区外的绝对路径 ... ok
+test storage::paths::tests::to_rel_转换并规范化分隔符 ... ok
+test storage::text::tests::apply_eol_往返一致 ... ok
+test storage::text::tests::decode_gbk_兜底 ... ok
+test storage::text::tests::decode_无_bom_的的_utf8 ... ok
+test storage::text::tests::decode_识别_crlf ... ok
+test storage::text::tests::decode_识别_utf16le_bom ... ok
+test storage::fsops::tests::搜索读取限制大小并保留文本编码和行尾契约 ... ok
+test storage::text::tests::detect_eol_以第一个换行为准 ... ok
+test storage::text::tests::decode_识别并剥离_utf8_bom ... ok
+test storage::text::tests::detect_eol_无换行时按_lf ... ok
+test storage::text::tests::encode_gbk_往返一致 ... ok
+test storage::text::tests::encode_按原编码与行尾还原 ... ok
+test export::tests::pdf_timeout_and_late_callback_cannot_commit_or_print_concurrently ... ok
+test storage::fsops::tests::列目录_只返回直接子项且目录在前 ... ok
+test storage::text::tests::encode_遇到无法表示的字符时报错而不是静默替换 ... ok
+test storage::text::tests::utf16be_编码与解码往返保留编码 ... ok
+test storage::text::tests::utf16le_编码与解码往返保留编码 ... ok
+test storage::text::tests::utf8_bom_编码在写入后仍被识别并保留 ... ok
+test window_state_tests::窗口状态仅持久化尺寸与位置 ... ok
+test storage::fsops::tests::父目录不存在时写入失败 ... ok
+test storage::fsops::tests::读文件_对目录报类型不符 ... ok
+test storage::fsops::tests::读文件_超过上限时报错 ... ok
+test export::tests::pdf_completion_success_and_failure_preserve_transaction_rules ... ok
+test export::tests::replacement_with_same_size_and_time_is_detected_by_file_identity ... ok
+test storage::fsops::tests::重命名_源不存在时报_NotFound ... ok
+test storage::fsops::tests::路径逃逸一律拒绝 ... ok
+test storage::fsops::tests::冲突检测_外部改动后拒绝覆盖 ... ok
+test export::tests::html_is_utf8_atomic_and_grant_is_single_use ... ok
+test storage::fsops::tests::重命名_目标已存在时报错 ... ok
+test storage::fsops::tests::冲突检测_mtime_一致时允许写入 ... ok
+test storage::fsops::tests::新建目录_幂等且能一次补多级 ... ok
+test storage::fsops::tests::重命名_文件与整棵子树 ... ok
+test export::tests::junction_escape_and_replaced_parent_are_rejected ... ok
+test storage::fsops::tests::删除_走回收站且文件消失 ... ok
+test storage::fsops::tests::搜索目录在收集时限制条目并报告截断 ... ok
+
+test result: ok. 81 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.31s
+
+     Running unittests src\main.rs (src-tauri\target\debug\deps\mdreader-92a787b5f41db5e3.exe)
+
+running 2 tests
+test windows_single_instance::tests::转发格式保留中文路径与空格并以零结尾 ... ok
+test windows_single_instance::tests::单实例协议标识与应用配置一致 ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\real_fs.rs (src-tauri\target\debug\deps\real_fs-9efadd5a7c5668cb.exe)
+
+running 9 tests
+test 不存在的工作区不会被静默接受 ... ok
+test 越界路径一律拒绝 ... ok
+test 图片资源的边界校验与扩展名白名单 ... ok
+test 新建_重命名_在真实磁盘上生效 ... ok
+test 列目录_读文件_在真实磁盘上可用 ... ok
+test 带着过期_mtime_写入会被判定为冲突 ... ok
+test 写入是原子的_且不留下临时文件 ... ok
+test CRLF_与编码在真实磁盘上被保留 ... ok
+test 删除走回收站_原路径消失 ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.26s
+
+   Doc-tests mdreader_lib
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

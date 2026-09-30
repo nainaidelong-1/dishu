@@ -1,0 +1,943 @@
+diff --git a/docs/p1-features.md b/docs/p1-features.md
+index afbb3f9..c4c4c72 100644
+--- a/docs/p1-features.md
++++ b/docs/p1-features.md
+@@ -20,6 +20,14 @@
+ 
+ Tiny 版本不包含 mindmap、architecture、图表内部 KaTeX、ELK 布局及内部按图表类型加载功能。遇到不支持的类型请使用原代码展示。图表文字采用本机字体；不自动下载网络字体。依赖许可证为 MIT。
+ 
+-## 后续本轮交付
++## 当前文档导出
+ 
+-当前文档 PDF / 独立 HTML 导出按已批准的方案继续实现；本节不表示导出已经交付。
++工具栏的“导出”可选择独立 HTML 或 PDF。导出取点击时当前文档的草稿，不要求先保存，不修改原文档、脏标记或撤销历史。HTML 内嵌本地图片、公式字体、样式和 Mermaid SVG；不依赖程序或工作区路径。中文使用本机字体，换机器后的字形可能不同。
++
++桌面版由原生保存对话框选择目标；取消不写入，已有文件还需确认覆盖。后端保存路径，只给当前窗口签发格式限定、120 秒有效的一次性授权；前端写入与打印命令不接受目标路径。完成前重新核对文件及父目录身份，拒绝目标被替换或修改的情况。HTML 和 PDF 均先生成临时文件，成功后原子替换；错误时保留旧文件。校验与原子替换之间仍存在操作系统层面的竞争窗口，不能声称跨进程文件锁保证。
++
++文档上限 20 MiB、单图 8 MiB、图片总计 32 MiB、独立 HTML 64 MiB。缺失、不可读、超大、远程图片，以及带嵌入资源或脚本的 SVG 会明确拒绝导出；无效 Mermaid 需修正后导出。普通本地图与不依赖其他资源的 SVG 可用。公式字体使用离线 KaTeX WOFF2 内嵌。
++
++Windows 桌面版使用 WebView2 后台生成 PDF，打印背景及高亮，隐藏程序工具栏和导航；不调用系统打印弹窗。60 秒未完成时显示错误并等待后台回调结束，保持打印快照与窗口导出锁，晚回调只清理临时文件。若运行库始终不回调，该窗口需正常关闭后再打开才能重试。浏览器开发模式支持下载 HTML，PDF 明确提示仅桌面版可用。
++
++检查覆盖无头浏览器的中文、公式、图表、图片和打印样式，Rust 临时目录的授权、越界、目标变化和原子替换，以及原生调用模拟。为避免打扰工作，原生保存/覆盖对话框及 live WebView2 PDF 回调未进行前台实测；编译通过不能替代这项实测。
+diff --git a/e2e/export.spec.ts b/e2e/export.spec.ts
+new file mode 100644
+index 0000000..2439c57
+--- /dev/null
++++ b/e2e/export.spec.ts
+@@ -0,0 +1,41 @@
++import { readFile } from "node:fs/promises";
++import { expect, test, type Page } from "@playwright/test";
++const source = '# 最新未保存中文\n\n$x_1^2 = 3$\n\n![本地图](assets/demo.png)\n\n```mermaid\nflowchart LR\n A[读者] --> B[导出]\n```\n\n| 标题 | 内容 |\n| --- | --- |\n| 中文 | 表格 |';
++async function open(page: Page, text = source) {
++  await page.goto("/"); await page.getByTestId("open-workspace").click(); await page.getByTestId("tree-item-README.md").click();
++  await page.getByTestId("view-mode-select").selectOption("source"); await page.getByTestId("editor").locator(".cm-content").click(); await page.keyboard.press("Control+a"); await page.keyboard.insertText(text);
++}
++test("exports latest draft as standalone HTML with local image, fonts, math and Mermaid", async ({ page, context }) => {
++  await open(page); const before = await page.getByTestId("editor").textContent();
++  await page.getByTestId("export-document").click();
++  const downloadPromise = page.waitForEvent("download"); await page.getByRole("menuitem", { name: "独立 HTML" }).click();
++  const download = await downloadPromise; const html = await readFile((await download.path())!, "utf8");
++  expect(download.suggestedFilename()).toBe("README.html"); expect(html).toContain("最新未保存中文"); expect(html).toContain("data:image/png;base64,"); expect(html).toContain("data:font/woff2;base64,");
++  expect(/<script|src="(?:https?:|assets\/)|url\((?!data:|#|&quot;#|"#|'#)/.test(html)).toBe(false);
++  await expect(page.getByTestId("status-message")).toContainText("已导出"); await expect(page.getByTestId("dirty-dot")).toBeVisible(); expect(await page.getByTestId("editor").textContent()).toBe(before);
++  await expect(page.locator(".mdreader-export-host")).toHaveCount(0);
++  const standalone = await context.newPage(); const external: string[] = []; standalone.on("request", request => external.push(request.url()));
++  await standalone.route("**/*", route => route.abort()); await standalone.setContent(html);
++  await expect(standalone.locator("h1")).toHaveText("最新未保存中文"); await expect(standalone.locator(".katex")).toBeVisible(); await expect(standalone.locator(".mermaid-diagram svg")).toContainText("读者");
++  expect(await standalone.locator("img").evaluate(image => (image as HTMLImageElement).complete && (image as HTMLImageElement).naturalWidth > 0)).toBe(true);
++  await standalone.evaluate(() => document.fonts.ready); expect(external).toEqual([]);
++  const pdf = await standalone.pdf({ format: "A4", printBackground: true }); expect(pdf.subarray(0, 5).toString()).toBe("%PDF-"); expect(pdf.length).toBeGreaterThan(5000);
++  await standalone.close();
++});
++test("missing image refuses export with a clear error and no abandoned snapshot", async ({ page }) => {
++  await open(page, '# 错误导出\n\n![不存在](assets/missing.png)'); await page.getByTestId("export-document").click(); await page.getByRole("menuitem", { name: "独立 HTML" }).click();
++  await expect(page.getByTestId("status-message")).toContainText("图片无法读取"); await expect(page.getByTestId("export-document")).toBeEnabled(); await expect(page.locator(".mdreader-export-host")).toHaveCount(0); await expect(page.getByTestId("dirty-dot")).toBeVisible();
++});
++test("print CSS displays only the current snapshot and native PDF is explicit in browser mode", async ({ page }) => {
++  await open(page, '# 当前草稿\n\n打印正文');
++  await page.getByTestId("export-document").click(); const downloadPromise = page.waitForEvent("download"); await page.getByRole("menuitem", { name: "独立 HTML" }).click();
++  const download = await downloadPromise; const html = await readFile((await download.path())!, "utf8");
++  await page.evaluate(html => {
++    const parsed = new DOMParser().parseFromString(html, "text/html");
++    const host = parsed.getElementById("mdreader-export-print")!; host.className = "mdreader-export-host";
++    host.prepend(parsed.querySelector("style")!); document.body.append(host);
++  }, html);
++  await page.emulateMedia({ media: "print" }); await expect(page.locator("#root")).toBeHidden(); await expect(page.locator("#mdreader-export-print h1")).toBeVisible();
++  await page.emulateMedia({ media: "screen" }); await page.evaluate(() => document.getElementById("mdreader-export-print")!.remove()); await expect(page.locator("#root")).toBeVisible();
++  await page.getByTestId("export-document").click(); await page.getByRole("menuitem", { name: "PDF 文档" }).click(); await expect(page.getByTestId("status-message")).toContainText("Windows 桌面版"); await expect(page.locator(".mdreader-export-host")).toHaveCount(0);
++});
+diff --git a/playwright.release.config.ts b/playwright.release.config.ts
+index 1aa6ca3..80cd069 100644
+--- a/playwright.release.config.ts
++++ b/playwright.release.config.ts
+@@ -4,7 +4,7 @@ import base from "./playwright.config";
+ // Exercise bundled worker/assets, not only Vite's development module graph.
+ export default defineConfig({
+   ...base,
+-  testMatch: ["mermaid.spec.ts", "workspace-search.spec.ts", "p0-completion.spec.ts", "math.spec.ts", "document-tabs.spec.ts", "appearance.spec.ts", "code-copy-feedback.spec.ts", "code-block-surfaces.spec.ts", "context-menus.spec.ts", "expressive-ui.spec.ts", "workbench-ui.spec.ts"],
++  testMatch: ["export.spec.ts", "mermaid.spec.ts", "workspace-search.spec.ts", "p0-completion.spec.ts", "math.spec.ts", "document-tabs.spec.ts", "appearance.spec.ts", "code-copy-feedback.spec.ts", "code-block-surfaces.spec.ts", "context-menus.spec.ts", "expressive-ui.spec.ts", "workbench-ui.spec.ts"],
+   use: { ...base.use, baseURL: "http://localhost:14720" },
+   webServer: {
+     command: "npm run preview -- --port 14720 --strictPort",
+diff --git a/src-tauri/Cargo.lock b/src-tauri/Cargo.lock
+index 7999f36..17d7f46 100644
+--- a/src-tauri/Cargo.lock
++++ b/src-tauri/Cargo.lock
+@@ -2101,6 +2101,7 @@ name = "mdreader"
+ version = "0.1.0"
+ dependencies = [
+  "encoding_rs",
++ "getrandom 0.3.4",
+  "notify",
+  "serde",
+  "serde_json",
+@@ -2111,7 +2112,10 @@ dependencies = [
+  "tauri-plugin-single-instance",
+  "tauri-plugin-window-state",
+  "tempfile",
++ "tokio",
+  "trash",
++ "webview2-com",
++ "windows 0.61.3",
+  "windows-sys 0.60.2",
+ ]
+ 
+diff --git a/src-tauri/Cargo.toml b/src-tauri/Cargo.toml
+index ed76654..7b49333 100644
+--- a/src-tauri/Cargo.toml
++++ b/src-tauri/Cargo.toml
+@@ -32,6 +32,8 @@ notify = "8"
+ trash = "5"
+ # 编码探测与转换，UTF-8 / UTF-16 / GBK 兜底（R-14）
+ encoding_rs = "0.8"
++getrandom = "=0.3.4"
++tokio = { version = "=1.53.1", features = ["sync", "time"] }
+ 
+ [target.'cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))'.dependencies]
+ # Windows launch forwarding uses this version's WM_COPYDATA protocol before Tauri starts.
+@@ -39,7 +41,9 @@ tauri-plugin-single-instance = "=2.4.5"
+ tauri-plugin-window-state = "2"
+ 
+ [target.'cfg(target_os = "windows")'.dependencies]
+-windows-sys = { version = "0.60", features = ["Win32_Foundation", "Win32_System_DataExchange", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging"] }
++windows-sys = { version = "0.60", features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_DataExchange", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging"] }
++webview2-com = "=0.38.2"
++windows = "=0.61.3"
+ 
+ [dev-dependencies]
+ # Rust 侧测试用的临时目录
+diff --git a/src-tauri/src/export.rs b/src-tauri/src/export.rs
+new file mode 100644
+index 0000000..acf4371
+--- /dev/null
++++ b/src-tauri/src/export.rs
+@@ -0,0 +1,337 @@
++//! Export destinations are authorized by native UI, never by a renderer path.
++use std::{collections::{HashMap, HashSet}, fs::{self, File, OpenOptions}, io::{Read, Write}, path::{Path, PathBuf}, sync::{Arc, Mutex}, time::{Duration, Instant, SystemTime}};
++use serde::{Deserialize, Serialize};
++use tauri::{Emitter, State, WebviewWindow};
++use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogResult};
++use crate::{assets, storage::{commands::WorkspaceState, paths}};
++
++pub const MAX_HTML_BYTES: usize = 64 * 1024 * 1024;
++pub const MAX_IMAGE_BYTES: u64 = 8 * 1024 * 1024;
++const GRANT_TTL: Duration = Duration::from_secs(120);
++const PDF_TIMEOUT: Duration = Duration::from_secs(60);
++pub const PDF_SETTLED_EVENT: &str = "export://pdf-settled";
++#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
++#[serde(rename_all = "lowercase")]
++pub enum ExportFormat { Html, Pdf }
++impl ExportFormat { fn extension(self) -> &'static str { match self { Self::Html => "html", Self::Pdf => "pdf" } } }
++#[derive(Debug, Clone, PartialEq, Eq)]
++struct Identity { id: (u64, u64), length: u64, modified: SystemTime }
++fn identity(path: &Path) -> Result<Identity, String> {
++    let metadata = fs::symlink_metadata(path).map_err(|e| e.to_string())?;
++    if metadata.file_type().is_symlink() { return Err("导出目标不能是符号链接".into()); }
++    #[cfg(windows)]
++    let id = {
++        use std::os::windows::{fs::OpenOptionsExt, io::AsRawHandle};
++        use windows_sys::Win32::Storage::FileSystem::{GetFileInformationByHandle, BY_HANDLE_FILE_INFORMATION, FILE_FLAG_BACKUP_SEMANTICS};
++        let file = OpenOptions::new().read(true).custom_flags(FILE_FLAG_BACKUP_SEMANTICS).open(path).map_err(|e| e.to_string())?;
++        let mut info: BY_HANDLE_FILE_INFORMATION = unsafe { std::mem::zeroed() };
++        if unsafe { GetFileInformationByHandle(file.as_raw_handle(), &mut info) } == 0 { return Err(std::io::Error::last_os_error().to_string()); }
++        (info.dwVolumeSerialNumber as u64, ((info.nFileIndexHigh as u64) << 32) | info.nFileIndexLow as u64)
++    };
++    #[cfg(unix)]
++    let id = { use std::os::unix::fs::MetadataExt; (metadata.dev(), metadata.ino()) };
++    #[cfg(not(any(windows, unix)))]
++    let id = (0, 0);
++    Ok(Identity { id, length: metadata.len(), modified: metadata.modified().map_err(|e| e.to_string())? })
++}
++fn existing_identity(path: &Path) -> Result<Option<Identity>, String> {
++    match fs::symlink_metadata(path) { Ok(meta) => {
++        if !meta.is_file() { return Err("目标必须是普通文件".into()); }
++        identity(path).map(Some)
++    }, Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None), Err(e) => Err(e.to_string()) }
++}
++#[derive(Debug, Clone)]
++struct Destination { path: PathBuf, parent: PathBuf, parent_id: (u64, u64), before: Option<Identity> }
++impl Destination {
++    fn inspect(selected: &Path, format: ExportFormat, source: Option<&Path>) -> Result<Self, String> {
++        if !selected.is_absolute() || selected.extension().and_then(|v| v.to_str()).map(|v| v.to_ascii_lowercase()).as_deref() != Some(format.extension()) { return Err(format!("请选择 .{} 文件", format.extension())); }
++        let parent = fs::canonicalize(selected.parent().ok_or("目标没有父目录")?).map_err(|e| e.to_string())?;
++        if !parent.is_dir() { return Err("目标父目录不可用".into()); }
++        let path = parent.join(selected.file_name().ok_or("目标文件名无效")?);
++        let before = existing_identity(&path)?;
++        if let Some(source) = source {
++            if let Ok(real_source) = fs::canonicalize(source) {
++                if fs::canonicalize(&path).ok().as_ref() == Some(&real_source) || before.as_ref().zip(identity(&real_source).ok().as_ref()).is_some_and(|(a,b)| a.id == b.id) { return Err("不能覆盖正在导出的源文件".into()); }
++            }
++        }
++        Ok(Self { parent_id: identity(&parent)?.id, path, parent, before })
++    }
++    fn revalidate(&self) -> Result<(), String> {
++        if fs::canonicalize(&self.parent).map_err(|e| e.to_string())? != self.parent || identity(&self.parent)?.id != self.parent_id || existing_identity(&self.path)? != self.before { return Err("导出目标在确认后已变化，请重新导出".into()); }
++        Ok(())
++    }
++}
++struct Grant { owner: String, format: ExportFormat, expires: Instant, destination: Destination }
++#[derive(Default)]
++struct ExportInner { grants: HashMap<String, Grant>, printing: HashSet<String> }
++#[derive(Default, Clone)]
++pub struct ExportState(Arc<Mutex<ExportInner>>);
++#[derive(Debug, Serialize)]
++#[serde(rename_all = "camelCase")]
++pub struct PreparedExport { grant: String, name: String }
++fn token() -> Result<String, String> { let mut bytes = [0u8; 32]; getrandom::fill(&mut bytes).map_err(|e| e.to_string())?; Ok(bytes.iter().map(|v| format!("{v:02x}")).collect()) }
++impl ExportState {
++    fn issue(&self, owner: &str, format: ExportFormat, destination: Destination) -> Result<PreparedExport, String> {
++        destination.revalidate()?;
++        let mut inner = self.0.lock().map_err(|_| "导出状态不可用")?;
++        inner.grants.retain(|_, g| g.expires > Instant::now());
++        if inner.grants.len() >= 32 { return Err("待处理的导出过多，请稍后重试".into()); }
++        let name = destination.path.file_name().unwrap().to_string_lossy().into_owned();
++        let grant = token()?;
++        inner.grants.insert(grant.clone(), Grant { owner: owner.into(), format, expires: Instant::now() + GRANT_TTL, destination });
++        Ok(PreparedExport { grant, name })
++    }
++    fn consume(&self, owner: &str, format: ExportFormat, grant: &str) -> Result<Destination, String> {
++        let mut inner = self.0.lock().map_err(|_| "导出状态不可用")?;
++        let entry = inner.grants.get(grant).ok_or("导出授权不存在或已经使用")?;
++        if entry.owner != owner || entry.format != format { return Err("导出授权不属于此窗口或格式".into()); }
++        if entry.expires <= Instant::now() { inner.grants.remove(grant); return Err("导出授权已过期，请重试".into()); }
++        if format == ExportFormat::Pdf && inner.printing.contains(owner) { return Err("此窗口的 PDF 导出尚未完成".into()); }
++        let destination = inner.grants.remove(grant).unwrap().destination;
++        destination.revalidate()?;
++        if format == ExportFormat::Pdf { inner.printing.insert(owner.into()); }
++        Ok(destination)
++    }
++    fn finish_print(&self, owner: &str) { if let Ok(mut inner) = self.0.lock() { inner.printing.remove(owner); } }
++}
++fn accepted_overwrite(result: MessageDialogResult) -> bool { matches!(result, MessageDialogResult::Yes) }
++#[tauri::command]
++pub async fn prepare_export_destination(window: WebviewWindow, state: State<'_, ExportState>, workspace: State<'_, WorkspaceState>, format: ExportFormat, suggested_name: String, root: String, source_path: String) -> Result<Option<PreparedExport>, String> {
++    let source = paths::resolve(&workspace.root(&root).map_err(|e| e.to_string())?, &source_path).map_err(|e| e.to_string())?;
++    let name = Path::new(&suggested_name).file_name().and_then(|v| v.to_str()).filter(|v| v.len() <= 200).unwrap_or("document");
++    let (tx, mut rx) = tauri::async_runtime::channel(1);
++    window.dialog().file().set_parent(&window).set_title("导出当前文档").set_file_name(name).add_filter(format.extension().to_uppercase(), &[format.extension()]).save_file(move |path| { let _ = tx.try_send(path); });
++    let Some(selected) = rx.recv().await.flatten() else { return Ok(None); };
++    let destination = Destination::inspect(&selected.into_path().map_err(|e| e.to_string())?, format, Some(&source))?;
++    if destination.before.is_some() {
++        let (tx, mut rx) = tauri::async_runtime::channel(1);
++        window.dialog().message("目标文件已存在。是否用当前文档的导出结果覆盖它？").title("确认覆盖导出文件").parent(&window).buttons(MessageDialogButtons::YesNo).show_with_result(move |result| { let _ = tx.try_send(result); });
++        if !rx.recv().await.is_some_and(accepted_overwrite) { return Ok(None); }
++    }
++    Ok(Some(state.issue(window.label(), format, destination)?))
++}
++struct TempOutput { path: PathBuf }
++impl TempOutput {
++    fn create(destination: &Destination, format: ExportFormat) -> Result<(Self, File), String> {
++        destination.revalidate()?;
++        let path = destination.parent.join(format!(".mdreader-export-{}.{}", token()?, format.extension()));
++        let file = OpenOptions::new().write(true).create_new(true).open(&path).map_err(|e| e.to_string())?;
++        Ok((Self { path }, file))
++    }
++    fn commit(&self, destination: &Destination) -> Result<(), String> { destination.revalidate()?; fs::rename(&self.path, &destination.path).map_err(|e| e.to_string()) }
++}
++impl Drop for TempOutput { fn drop(&mut self) { let _ = fs::remove_file(&self.path); } }
++fn write_html(state: &ExportState, owner: &str, grant: &str, html: &str) -> Result<(), String> {
++    if html.len() > MAX_HTML_BYTES || !html.trim_start().get(..15).is_some_and(|prefix| prefix.eq_ignore_ascii_case("<!doctype html>")) { return Err("HTML 导出内容无效或超过 64 MiB".into()); }
++    let destination = state.consume(owner, ExportFormat::Html, grant)?;
++    let (temp, mut file) = TempOutput::create(&destination, ExportFormat::Html)?;
++    file.write_all(html.as_bytes()).and_then(|_| file.sync_all()).map_err(|e| e.to_string())?; drop(file);
++    temp.commit(&destination)
++}
++#[tauri::command]
++pub async fn write_export_html(window: WebviewWindow, state: State<'_, ExportState>, grant: String, html: String) -> Result<(), String> { write_html(&state, window.label(), &grant, &html) }
++#[derive(Debug, Serialize)]
++pub struct ExportAsset { bytes: Vec<u8>, mime: &'static str }
++fn read_asset(root: &Path, rel: &str) -> Result<ExportAsset, String> {
++    let path = paths::resolve(root, rel).map_err(|e| e.to_string())?;
++    let mime = assets::content_type_for(rel).ok_or("导出仅支持工作区内的图片文件")?;
++    let file = File::open(&path).map_err(|e| format!("图片无法读取（{rel}）：{e}"))?;
++    let mut bytes = Vec::new(); file.take(MAX_IMAGE_BYTES + 1).read_to_end(&mut bytes).map_err(|e| e.to_string())?;
++    if bytes.len() as u64 > MAX_IMAGE_BYTES { return Err(format!("图片超过 8 MiB：{rel}")); }
++    Ok(ExportAsset { bytes, mime })
++}
++#[tauri::command]
++pub fn read_export_asset(workspace: State<'_, WorkspaceState>, root: String, path: String) -> Result<ExportAsset, String> { read_asset(&workspace.root(&root).map_err(|e| e.to_string())?, &path) }
++
++#[derive(Clone, Copy, PartialEq, Eq)]
++enum PrintPhase { Pending, Completed, Abandoned, Settled }
++struct PrintTracker(Mutex<PrintPhase>);
++impl PrintTracker {
++    fn new() -> Self { Self(Mutex::new(PrintPhase::Pending)) }
++    // true means a timed-out print completed late and needs cleanup only.
++    fn completed(&self) -> Option<bool> {
++        let mut phase = self.0.lock().unwrap();
++        match *phase {
++            PrintPhase::Pending => { *phase = PrintPhase::Completed; Some(false) },
++            PrintPhase::Abandoned => { *phase = PrintPhase::Settled; Some(true) },
++            _ => None,
++        }
++    }
++    fn abandon(&self) -> bool {
++        let mut phase = self.0.lock().unwrap();
++        match *phase {
++            PrintPhase::Pending => { *phase = PrintPhase::Abandoned; false },
++            PrintPhase::Completed => { *phase = PrintPhase::Settled; true },
++            _ => false,
++        }
++    }
++}
++fn finish_pdf(temp: &TempOutput, destination: &Destination) -> Result<(), String> {
++    let mut file = OpenOptions::new().read(true).write(true).open(&temp.path).map_err(|e| e.to_string())?;
++    let mut header = [0; 5]; file.read_exact(&mut header).map_err(|e| e.to_string())?;
++    if &header != b"%PDF-" { return Err("PDF 输出无效".into()); }
++    file.sync_all().map_err(|e| e.to_string())?; drop(file); temp.commit(destination)
++}
++
++#[tauri::command]
++pub async fn print_export_pdf(window: WebviewWindow, state: State<'_, ExportState>, grant: String) -> Result<(), String> {
++    #[cfg(not(windows))]
++    { let _ = (window, state, grant); Err("PDF 导出目前仅支持 Windows 桌面版".into()) }
++    #[cfg(windows)]
++    {
++        let owner = window.label().to_owned();
++        let destination = state.consume(&owner, ExportFormat::Pdf, &grant)?;
++        let (temp, file) = match TempOutput::create(&destination, ExportFormat::Pdf) { Ok(value) => value, Err(error) => { state.finish_print(&owner); return Err(error); } }; drop(file);
++        let temp = Arc::new(temp); let tracker = Arc::new(PrintTracker::new());
++        let (tx, mut rx) = tauri::async_runtime::channel(1);
++        let callback_temp = temp.clone(); let callback_tracker = tracker.clone(); let callback_state = state.inner().clone(); let callback_window = window.clone(); let callback_owner = owner.clone();
++        let start = window.with_webview(move |platform| {
++            use windows::core::{Interface, PCWSTR};
++            use webview2_com::{PrintToPdfCompletedHandler, Microsoft::Web::WebView2::Win32::{ICoreWebView2_7, ICoreWebView2Environment6}};
++            let error_tx = tx.clone();
++            let result = (|| -> windows::core::Result<()> {
++                let core = unsafe { platform.controller().CoreWebView2()?.cast::<ICoreWebView2_7>()? };
++                let settings = unsafe { platform.environment().cast::<ICoreWebView2Environment6>()?.CreatePrintSettings()? };
++                unsafe { settings.SetShouldPrintBackgrounds(true)?; }
++                let wide: Vec<u16> = callback_temp.path.as_os_str().to_string_lossy().encode_utf16().chain(Some(0)).collect();
++                let handler = PrintToPdfCompletedHandler::create(Box::new(move |hr, success| {
++                    match callback_tracker.completed() {
++                      Some(true) => {
++                        let _ = fs::remove_file(&callback_temp.path); callback_state.finish_print(&callback_owner);
++                        let _ = callback_window.emit(PDF_SETTLED_EVENT, ());
++                      },
++                      Some(false) => { let _ = tx.try_send(hr.map_err(|e| e.to_string()).and_then(|_| if success { Ok(()) } else { Err("WebView2 未能生成 PDF".into()) })); },
++                      None => {},
++                    }
++                    Ok(())
++                }));
++                unsafe { core.PrintToPdf(PCWSTR(wide.as_ptr()), &settings, &handler)?; }
++                Ok(())
++            })();
++            if let Err(error) = result { let _ = error_tx.try_send(Err(error.to_string())); }
++        });
++        if let Err(error) = start { state.finish_print(&owner); return Err(error.to_string()); }
++        let result = match tokio::time::timeout(PDF_TIMEOUT, rx.recv()).await {
++            Ok(Some(value)) => value,
++            Ok(None) => Err("PDF 回调连接中断".into()),
++            Err(_) => {
++                if tracker.abandon() { let _ = fs::remove_file(&temp.path); state.finish_print(&owner); let _ = window.emit(PDF_SETTLED_EVENT, ()); }
++                return Err("PDF_TIMEOUT_PENDING：PDF 导出超时，等待后台打印结束；原文件未覆盖".into());
++            }
++        };
++        let result = result.and_then(|_| finish_pdf(&temp, &destination));
++        state.finish_print(&owner); result
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    const HTML: &str = "<!doctype html><html lang=\"zh-CN\"><body>未保存的中文</body></html>";
++    fn grant(state: &ExportState, path: &Path, format: ExportFormat) -> String { state.issue("main", format, Destination::inspect(path, format, None).unwrap()).unwrap().grant }
++    #[test]
++    fn html_is_utf8_atomic_and_grant_is_single_use() {
++        let dir = tempfile::tempdir().unwrap(); let path = dir.path().join("中文.html"); fs::write(&path, "old").unwrap();
++        let state = ExportState::default(); let key = grant(&state, &path, ExportFormat::Html);
++        assert_eq!(key.len(), 64); write_html(&state, "main", &key, HTML).unwrap();
++        assert_eq!(fs::read_to_string(&path).unwrap(), HTML); assert!(write_html(&state, "main", &key, HTML).is_err());
++        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
++    }
++    #[test]
++    fn grants_reject_missing_foreign_wrong_format_and_expired() {
++        let dir = tempfile::tempdir().unwrap(); let path = dir.path().join("doc.html"); let state = ExportState::default();
++        assert!(state.consume("main", ExportFormat::Html, "missing").is_err());
++        let key = grant(&state, &path, ExportFormat::Html);
++        assert!(state.consume("other", ExportFormat::Html, &key).is_err()); assert!(state.consume("main", ExportFormat::Pdf, &key).is_err());
++        state.0.lock().unwrap().grants.get_mut(&key).unwrap().expires = Instant::now() - Duration::from_secs(1);
++        assert!(state.consume("main", ExportFormat::Html, &key).is_err()); assert!(!path.exists());
++    }
++    #[test]
++    fn invalid_destination_and_source_alias_are_refused() {
++        let dir = tempfile::tempdir().unwrap(); let source = dir.path().join("input.html"); fs::write(&source, "source").unwrap();
++        assert!(Destination::inspect(&source, ExportFormat::Html, Some(&source)).is_err());
++        let alias = dir.path().join("alias.html"); fs::hard_link(&source, &alias).unwrap();
++        assert!(Destination::inspect(&alias, ExportFormat::Html, Some(&source)).is_err());
++        assert!(Destination::inspect(Path::new("relative.html"), ExportFormat::Html, None).is_err());
++        assert!(Destination::inspect(&dir.path().join("wrong.exe"), ExportFormat::Html, None).is_err());
++        assert!(Destination::inspect(&dir.path().join("missing/doc.html"), ExportFormat::Html, None).is_err());
++        assert!(Destination::inspect(dir.path(), ExportFormat::Html, None).is_err());
++    }
++    #[test]
++    fn cancel_and_closed_overwrite_do_not_authorize_writes() {
++        for result in [MessageDialogResult::No, MessageDialogResult::Cancel, MessageDialogResult::Ok, MessageDialogResult::Custom("Yes".into())] { assert!(!accepted_overwrite(result)); }
++        assert!(accepted_overwrite(MessageDialogResult::Yes));
++        assert!(ExportState::default().consume("main", ExportFormat::Html, "cancelled").is_err());
++    }
++    #[test]
++    fn changed_or_created_destination_is_preserved() {
++        for exists in [false, true] {
++            let dir = tempfile::tempdir().unwrap(); let path = dir.path().join("doc.html"); if exists { fs::write(&path, "old").unwrap(); }
++            let state = ExportState::default(); let key = grant(&state, &path, ExportFormat::Html); fs::write(&path, "external change").unwrap();
++            assert!(write_html(&state, "main", &key, HTML).is_err()); assert_eq!(fs::read_to_string(&path).unwrap(), "external change");
++        }
++    }
++    #[test]
++    fn replacement_with_same_size_and_time_is_detected_by_file_identity() {
++        let dir = tempfile::tempdir().unwrap(); let path = dir.path().join("doc.html"); fs::write(&path, "same").unwrap();
++        let state = ExportState::default(); let key = grant(&state, &path, ExportFormat::Html);
++        let previous = state.0.lock().unwrap().grants.get(&key).unwrap().destination.before.clone().unwrap();
++        fs::remove_file(&path).unwrap(); fs::write(&path, "same").unwrap();
++        File::options().write(true).open(&path).unwrap().set_times(fs::FileTimes::new().set_modified(previous.modified)).unwrap();
++        // On some filesystems an immediately recycled ID is possible. Keep a separate
++        // replacement inode/file alive before renaming to guarantee distinct identity.
++        let other = dir.path().join("other"); fs::write(&other, "same").unwrap(); File::options().write(true).open(&other).unwrap().set_times(fs::FileTimes::new().set_modified(previous.modified)).unwrap(); fs::rename(&other, &path).unwrap();
++        assert!(write_html(&state, "main", &key, HTML).is_err());
++    }
++    #[test]
++    fn a_race_before_commit_preserves_target_and_cleans_temp() {
++        let dir = tempfile::tempdir().unwrap(); let path = dir.path().join("doc.html"); let destination = Destination::inspect(&path, ExportFormat::Html, None).unwrap();
++        { let (temp, mut file) = TempOutput::create(&destination, ExportFormat::Html).unwrap(); file.write_all(HTML.as_bytes()).unwrap(); drop(file); fs::write(&path, "new").unwrap(); assert!(temp.commit(&destination).is_err()); }
++        assert_eq!(fs::read_to_string(&path).unwrap(), "new"); assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
++    }
++    #[test]
++    fn html_size_and_type_are_bounded() {
++        let state = ExportState::default(); assert!(write_html(&state, "main", "none", "oops").unwrap_err().contains("无效"));
++        let huge = format!("<!doctype html>{}", "x".repeat(MAX_HTML_BYTES)); assert!(write_html(&state, "main", "none", &huge).unwrap_err().contains("64 MiB"));
++    }
++    #[test]
++    fn assets_are_relative_allowlisted_and_stream_bounded() {
++        let dir = tempfile::tempdir().unwrap(); let root = fs::canonicalize(dir.path()).unwrap(); fs::write(root.join("小图.png"), [1,2,3]).unwrap();
++        let asset = read_asset(&root, "小图.png").unwrap(); assert_eq!(asset.bytes, [1,2,3]); assert_eq!(asset.mime, "image/png");
++        assert!(read_asset(&root, "../out.png").is_err()); assert!(read_asset(&root, "C:/out.png").is_err()); assert!(read_asset(&root, "missing.png").is_err());
++        fs::write(root.join("code.txt"), "text").unwrap(); assert!(read_asset(&root, "code.txt").is_err());
++        File::create(root.join("large.png")).unwrap().set_len(MAX_IMAGE_BYTES + 1).unwrap(); assert!(read_asset(&root, "large.png").unwrap_err().contains("8 MiB"));
++        assert!(WorkspaceState::default().root(root.to_str().unwrap()).is_err());
++    }
++    #[test]
++    fn pdf_completion_success_and_failure_preserve_transaction_rules() {
++        let dir = tempfile::tempdir().unwrap(); let path = dir.path().join("doc.pdf"); fs::write(&path, "old PDF").unwrap();
++        let destination = Destination::inspect(&path, ExportFormat::Pdf, None).unwrap();
++        { let (temp, file) = TempOutput::create(&destination, ExportFormat::Pdf).unwrap(); drop(file); assert!(finish_pdf(&temp, &destination).is_err()); }
++        assert_eq!(fs::read_to_string(&path).unwrap(), "old PDF");
++        { let (temp, mut file) = TempOutput::create(&destination, ExportFormat::Pdf).unwrap(); file.write_all(b"%PDF-1.7\ntest").unwrap(); drop(file); finish_pdf(&temp, &destination).unwrap(); }
++        assert!(fs::read(&path).unwrap().starts_with(b"%PDF-")); assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
++    }
++    #[test]
++    fn pdf_timeout_and_late_callback_cannot_commit_or_print_concurrently() {
++        let tracker = PrintTracker::new(); assert!(!tracker.abandon()); assert_eq!(tracker.completed(), Some(true)); assert_eq!(tracker.completed(), None);
++        let tracker = PrintTracker::new(); assert_eq!(tracker.completed(), Some(false)); assert!(tracker.abandon()); assert_eq!(tracker.completed(), None);
++        let dir = tempfile::tempdir().unwrap(); let state = ExportState::default();
++        let first = grant(&state, &dir.path().join("one.pdf"), ExportFormat::Pdf); let second = grant(&state, &dir.path().join("two.pdf"), ExportFormat::Pdf);
++        state.consume("main", ExportFormat::Pdf, &first).unwrap(); assert!(state.consume("main", ExportFormat::Pdf, &second).is_err()); state.finish_print("main"); state.consume("main", ExportFormat::Pdf, &second).unwrap();
++    }
++    #[cfg(windows)]
++    #[test]
++    fn junction_escape_and_replaced_parent_are_rejected() {
++        use std::os::windows::process::CommandExt;
++        let dir = tempfile::tempdir().unwrap(); let outside = tempfile::tempdir().unwrap();
++        let root = fs::canonicalize(dir.path()).unwrap(); let junction = root.join("escape");
++        let result = std::process::Command::new("cmd.exe").args(["/C", "mklink", "/J"]).arg(&junction).arg(outside.path()).creation_flags(0x08000000).output().unwrap();
++        assert!(result.status.success(), "junction fixture failed: {}", String::from_utf8_lossy(&result.stderr));
++        fs::write(outside.path().join("image.png"), [1,2]).unwrap(); assert!(read_asset(&root, "escape/image.png").is_err());
++        let parent = root.join("parent"); fs::create_dir(&parent).unwrap();
++        let state = ExportState::default(); let key = grant(&state, &parent.join("doc.html"), ExportFormat::Html);
++        fs::rename(&parent, root.join("previous-parent")).unwrap(); fs::create_dir(&parent).unwrap();
++        assert!(write_html(&state, "main", &key, HTML).is_err()); assert!(!parent.join("doc.html").exists());
++    }
++}
+diff --git a/src-tauri/src/lib.rs b/src-tauri/src/lib.rs
+index eb251b7..045a55a 100644
+--- a/src-tauri/src/lib.rs
++++ b/src-tauri/src/lib.rs
+@@ -4,6 +4,7 @@
+ //! `storage` 对外公开，便于将来在 `tests/` 下写集成测试直接调用其逻辑。
+ 
+ pub mod assets;
++pub mod export;
+ pub mod open_paths;
+ pub mod storage;
+ 
+@@ -52,6 +53,7 @@ pub fn run() {
+         // 目录选择器（R-01 选择工作区）
+         .plugin(tauri_plugin_dialog::init())
+         .manage(WorkspaceState::default())
++        .manage(export::ExportState::default())
+         .manage(WatcherState::default())
+         // 工作区内图片：自定义协议（R-18）。边界校验与其它命令共用 storage::paths，
+         // 只服务图片扩展名，不接受绝对路径。
+@@ -88,6 +90,10 @@ pub fn run() {
+             storage::commands::exists,
+             storage::commands::watch_workspace,
+             storage::commands::unwatch_workspace,
++            export::prepare_export_destination,
++            export::write_export_html,
++            export::read_export_asset,
++            export::print_export_pdf,
+         ])
+         .run(tauri::generate_context!())
+         .expect("error while running tauri application");
+diff --git a/src/App.tsx b/src/App.tsx
+index 4631170..c2e8516 100644
+--- a/src/App.tsx
++++ b/src/App.tsx
+@@ -230,6 +230,7 @@ function ReaderApp() {
+   const [viewMenuOpen, setViewMenuOpen] = useState(false);
+   const [quickOpen, setQuickOpen] = useState(false);
+   const [fullTextSearch, setFullTextSearch] = useState(false);
++  const [exportBusy, setExportBusy] = useState(false);
+   const [searchNavigation, setSearchNavigation] = useState<{ documentId: string; requestId: number; range: SourceRange } | null>(null);
+   const searchNavigationId = useRef(0);
+   const [focusMode, setFocusMode] = useState(false);
+@@ -1477,6 +1478,17 @@ function ReaderApp() {
+         ) : null}
+         </div>
+         <EditorPane
++          exportBusy={exportBusy}
++          onExport={activeReference && file ? format => {
++            const provider = workspace.providerFor(activeReference.root);
++            if (!provider) return;
++            const source = file.text;
++            setExportBusy(true);
++            void import("./export/exportDocument").then(async ({ exportDocument }) => {
++              const { createExportRuntime } = await import("./export/runtime");
++              await exportDocument(source, activeReference.path, format, createExportRuntime(environment.kind, activeReference.root, activeReference.path, provider), workspace.notice);
++            }).catch(error => workspace.notice(`导出失败：${String(error)}`)).finally(() => setExportBusy(false));
++          } : undefined}
+           key={activeReference?.id ?? paneId}
+           file={file}
+           onQuickOpen={() => { focusDocumentPane(paneId); setQuickOpen(true); }}
+diff --git a/src/components/EditorPane.tsx b/src/components/EditorPane.tsx
+index df0db64..4505330 100644
+--- a/src/components/EditorPane.tsx
++++ b/src/components/EditorPane.tsx
+@@ -37,6 +37,8 @@ export function isMarkdownPath(path: string): boolean {
+ }
+ 
+ export interface EditorPaneProps {
++  onExport?(format: "html" | "pdf"): void;
++  exportBusy?: boolean;
+   onQuickOpen?(): void;
+   onOpenWorkspace?(): void;
+   tabSize?: number;
+@@ -82,6 +84,8 @@ export interface EditorPaneProps {
+ }
+ 
+ export function EditorPane({
++  onExport,
++  exportBusy = false,
+   onQuickOpen,
+   onOpenWorkspace,
+   tabSize = 2,
+@@ -324,6 +328,13 @@ export function EditorPane({
+             <Icon name="chevron" size={12} className="view-chevron" />
+           </span>
+ 
++          {onExport && markdown ? <button type="button" className="btn doc-export-button" aria-label="导出当前文档" data-testid="export-document" disabled={exportBusy}
++            onClick={event => openContextMenu?.(event, "导出当前文档", [
++              { id: "html", label: "独立 HTML", icon: "document", onSelect: () => onExport("html") },
++              { id: "pdf", label: "PDF 文档", icon: "document", onSelect: () => onExport("pdf") },
++            ])}>
++            <Icon name="document" size={14}/><span>{exportBusy ? "导出中…" : "导出"}</span><Icon name="chevron" size={12}/>
++          </button> : null}
+           <button
+             type="button"
+             className="btn btn-primary doc-save-button"
+diff --git a/src/export/export.css b/src/export/export.css
+new file mode 100644
+index 0000000..3a61c45
+--- /dev/null
++++ b/src/export/export.css
+@@ -0,0 +1,25 @@
++.export-document { color-scheme: light; color: #202124; background: #fff; font: 16px/1.75 "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif; overflow-wrap: anywhere; padding: 32px; max-width: 960px; margin: auto; }
++.export-document h1, .export-document h2, .export-document h3 { line-height: 1.35; margin: 1.6em 0 .65em; break-after: avoid; }
++.export-document h1 { font-size: 2em; } .export-document h2 { font-size: 1.5em; } .export-document h3 { font-size: 1.2em; }
++.export-document p, .export-document ul, .export-document ol { margin: .9em 0; }
++.export-document a { color: #0b57d0; text-decoration: underline; }
++.export-document blockquote { border-left: 3px solid #b8c7df; margin: 1em 0; padding: .1em 1em; color: #526174; }
++.export-document pre { background: #f5f6f8; border: 1px solid #e4e7eb; padding: 16px; border-radius: 8px; white-space: pre-wrap; overflow-wrap: anywhere; font: 13px/1.6 Consolas, "Microsoft YaHei", monospace; }
++.export-document :not(pre) > code { padding: .1em .3em; background: #f1f3f5; border-radius: 3px; font-family: Consolas, "Microsoft YaHei", monospace; }
++.export-document table { border-collapse: collapse; width: 100%; font-size: .9em; } .export-document td, .export-document th { border: 1px solid #dadce0; padding: 8px 12px; } .export-document th { background: #f5f6f8; }
++.export-document img { max-width: 100%; height: auto; } .export-document hr { border: 0; border-top: 1px solid #dadce0; margin: 2em 0; }
++.export-document mark { color: inherit; background: #fff2b2; }
++.export-document .hljs-comment { color: #65768a; } .export-document .hljs-keyword { color: #7a3e9d; } .export-document .hljs-string { color: #247b52; } .export-document .hljs-number { color: #a14b10; }
++.export-document .katex { font-size: 1.05em; } .export-document .katex-display { margin: 1em 0; padding: 4px 0; }
++.export-document pre.mermaid-block { background: transparent; border: 0; padding: 12px 0; white-space: normal; }
++.export-document code[hidden] { display: none; } .export-document .mermaid-diagram { display: flex; justify-content: center; } .export-document .mermaid-diagram svg { max-width: 100%; height: auto; }
++.export-document .mermaid-error { display: block; color: #b3261e; font: 12px/1.5 "Microsoft YaHei", sans-serif; white-space: pre-wrap; }
++.mdreader-export-host { position: absolute; left: -100000px; top: 0; width: 800px; pointer-events: none; }
++@media print {
++  @page { size: A4; margin: 16mm; }
++  body > :not(#mdreader-export-print) { display: none !important; }
++  #mdreader-export-print { display: block !important; position: static !important; width: auto !important; pointer-events: none; }
++  .export-document { max-width: none; margin: 0; padding: 0; font-size: 11pt; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
++  .export-document pre, .export-document tr, .export-document img, .export-document .mermaid-diagram { break-inside: avoid; }
++  .export-document .table-scroll { overflow: visible; }
++}
+diff --git a/src/export/exportDocument.test.ts b/src/export/exportDocument.test.ts
+new file mode 100644
+index 0000000..67487f0
+--- /dev/null
++++ b/src/export/exportDocument.test.ts
+@@ -0,0 +1,41 @@
++import { describe, expect, it, vi } from "vitest";
++import { exportDocument } from "./exportDocument";
++import type { ExportRuntime } from "./runtime";
++import type { ExportSnapshot } from "./snapshot";
++function setup() {
++  const dispose = vi.fn(), snapshot = vi.fn(async (): Promise<ExportSnapshot> => ({ html: "<!doctype html>中文草稿", host: document.createElement("div"), dispose }));
++  const runtime: ExportRuntime = { readImage: vi.fn(), prepare: vi.fn(async () => ({ grant: "opaque", name: "草稿.html" })), writeHtml: vi.fn(async () => {}), printPdf: vi.fn(async () => {}) };
++  return { snapshot, runtime, notice: vi.fn(), dispose };
++}
++describe("export orchestration", () => {
++  it("exports captured unsaved content through a grant without saving the source", async () => {
++    const s = setup(); expect(await exportDocument("最新未保存", "folder/草稿.md", "html", s.runtime, s.notice, s.snapshot)).toBe(true);
++    expect(s.snapshot).toHaveBeenCalledWith("最新未保存", "草稿.md", s.runtime.readImage);
++    expect(s.runtime.prepare).toHaveBeenCalledWith("html", "草稿.html"); expect(s.runtime.writeHtml).toHaveBeenCalledWith("opaque", "<!doctype html>中文草稿"); expect(s.dispose).toHaveBeenCalledOnce(); expect(s.notice).toHaveBeenLastCalledWith("已导出：草稿.html");
++  });
++  it("cancellation and overwrite refusal never call write or print", async () => {
++    const s = setup(); s.runtime.prepare = vi.fn(async () => null);
++    expect(await exportDocument("text", "x.md", "pdf", s.runtime, s.notice, s.snapshot)).toBe(false);
++    expect(s.runtime.printPdf).not.toHaveBeenCalled(); expect(s.runtime.writeHtml).not.toHaveBeenCalled(); expect(s.dispose).toHaveBeenCalledOnce();
++  });
++  it("PDF success waits for native completion and restores snapshot", async () => {
++    const s = setup(); let complete!: () => void; s.runtime.printPdf = vi.fn(() => new Promise<void>(resolve => { complete = resolve; }));
++    const pending = exportDocument("text", "x.md", "pdf", s.runtime, s.notice, s.snapshot);
++    await vi.waitFor(() => expect(s.runtime.printPdf).toHaveBeenCalled()); expect(s.dispose).not.toHaveBeenCalled(); complete(); expect(await pending).toBe(true); expect(s.dispose).toHaveBeenCalledOnce();
++  });
++  it("native, write and snapshot failures surface errors and clean up", async () => {
++    for (const phase of ["html", "pdf", "snapshot"] as const) {
++      const s = setup(); const fail = async () => { throw new Error("保存失败"); };
++      if (phase === "html") s.runtime.writeHtml = fail; if (phase === "pdf") s.runtime.printPdf = fail; if (phase === "snapshot") s.snapshot = vi.fn(fail);
++      expect(await exportDocument("text", "x.md", phase === "pdf" ? "pdf" : "html", s.runtime, s.notice, s.snapshot)).toBe(false);
++      expect(s.notice).toHaveBeenLastCalledWith("导出失败：保存失败"); expect(s.dispose).toHaveBeenCalledTimes(phase === "snapshot" ? 0 : 1);
++    }
++  });
++  it("prevents concurrent snapshot replacement", async () => {
++    const s = setup(); let complete!: () => void; s.runtime.printPdf = () => new Promise(resolve => { complete = resolve; });
++    const pending = exportDocument("first", "first.md", "pdf", s.runtime, s.notice, s.snapshot);
++    await vi.waitFor(() => expect(s.runtime.prepare).toHaveBeenCalled());
++    expect(await exportDocument("second", "second.md", "html", s.runtime, s.notice, s.snapshot)).toBe(false); expect(s.snapshot).toHaveBeenCalledTimes(1);
++    complete(); await pending;
++  });
++});
+diff --git a/src/export/exportDocument.ts b/src/export/exportDocument.ts
+new file mode 100644
+index 0000000..76ad5ef
+--- /dev/null
++++ b/src/export/exportDocument.ts
+@@ -0,0 +1,19 @@
++import { createExportSnapshot, type ExportSnapshot } from "./snapshot";
++import type { ExportFormat, ExportRuntime } from "./runtime";
++let exporting = false;
++export async function exportDocument(source: string, path: string, format: ExportFormat, runtime: ExportRuntime, onNotice: (text: string) => void, snapshot = createExportSnapshot): Promise<boolean> {
++  if (exporting) { onNotice("当前窗口已有导出任务，请稍候"); return false; }
++  exporting = true; let document: ExportSnapshot | undefined;
++  try {
++    onNotice("正在准备导出…");
++    document = await snapshot(source, path.split(/[\\/]/).pop() ?? path, runtime.readImage);
++    const suggestedName = (path.split(/[\\/]/).pop() ?? "document").replace(/\.[^.]*$/, "") + `.${format}`;
++    const prepared = await runtime.prepare(format, suggestedName);
++    if (!prepared) { onNotice("已取消导出"); return false; }
++    onNotice(format === "pdf" ? "正在生成 PDF…" : "正在保存 HTML…");
++    if (format === "html") await runtime.writeHtml(prepared.grant, document.html);
++    else await runtime.printPdf(prepared.grant, onNotice);
++    onNotice(`已导出：${prepared.name}`); return true;
++  } catch (error) { onNotice(`导出失败：${error instanceof Error ? error.message : String(error)}`); return false; }
++  finally { document?.dispose(); exporting = false; }
++}
+diff --git a/src/export/runtime.test.ts b/src/export/runtime.test.ts
+new file mode 100644
+index 0000000..da59bc3
+--- /dev/null
++++ b/src/export/runtime.test.ts
+@@ -0,0 +1,33 @@
++import { beforeEach, describe, expect, it, vi } from "vitest";
++const mocks = vi.hoisted(() => ({ invoke: vi.fn(), listen: vi.fn(), off: vi.fn(), settle: (() => {}) as () => void }));
++vi.mock("@tauri-apps/api/core", () => ({ invoke: mocks.invoke }));
++vi.mock("@tauri-apps/api/webviewWindow", () => ({ getCurrentWebviewWindow: () => ({ listen: mocks.listen }) }));
++import { createExportRuntime } from "./runtime";
++import { MemoryStorageProvider } from "../storage/memory";
++beforeEach(() => { mocks.invoke.mockReset(); mocks.off.mockReset(); mocks.listen.mockImplementation(async (_event, listener) => { mocks.settle = listener; return mocks.off; }); });
++describe("native export boundary", () => {
++  it("passes only grants to native writers and registered relative paths to assets", async () => {
++    const runtime = createExportRuntime("tauri", "D:/work", "docs/a.md", new MemoryStorageProvider({}));
++    mocks.invoke.mockResolvedValueOnce({ bytes: [1,2], mime: "image/png" }); expect(await runtime.readImage("../img.png")).toEqual({ bytes: new Uint8Array([1,2]), mime: "image/png" });
++    expect(mocks.invoke).toHaveBeenLastCalledWith("read_export_asset", { root: "D:/work", path: "img.png" });
++    mocks.invoke.mockResolvedValueOnce({ grant: "opaque", name: "a.html" }); await runtime.prepare("html", "a.html");
++    expect(mocks.invoke).toHaveBeenLastCalledWith("prepare_export_destination", { format: "html", suggestedName: "a.html", root: "D:/work", sourcePath: "docs/a.md" });
++    await runtime.writeHtml("opaque", "<!doctype html>"); expect(mocks.invoke).toHaveBeenLastCalledWith("write_export_html", { grant: "opaque", html: "<!doctype html>" });
++  });
++  it("retains print waiting and listener until a timed-out COM callback settles", async () => {
++    const runtime = createExportRuntime("tauri", "D:/work", "a.md", new MemoryStorageProvider({})), notice = vi.fn();
++    mocks.invoke.mockRejectedValue("PDF_TIMEOUT_PENDING：打印超时");
++    const pending = runtime.printPdf("opaque", notice); const rejected = expect(pending).rejects.toContain("PDF_TIMEOUT_PENDING");
++    await vi.waitFor(() => expect(notice).toHaveBeenCalled()); expect(mocks.off).not.toHaveBeenCalled(); mocks.settle(); await rejected; expect(mocks.off).toHaveBeenCalledOnce();
++  });
++  it("cleans the listener on native success and ordinary failure", async () => {
++    const runtime = createExportRuntime("tauri", "D:/work", "a.md", new MemoryStorageProvider({}));
++    mocks.invoke.mockResolvedValueOnce(undefined); await runtime.printPdf("opaque", vi.fn()); expect(mocks.off).toHaveBeenCalledTimes(1);
++    mocks.invoke.mockRejectedValueOnce("failed"); await expect(runtime.printPdf("opaque", vi.fn())).rejects.toBe("failed"); expect(mocks.off).toHaveBeenCalledTimes(2);
++  });
++  it("browser assets use memory data and PDF is explicitly unavailable", async () => {
++    const runtime = createExportRuntime("browser", "memory://x", "docs/a.md", new MemoryStorageProvider({}, { "img.png": "data:image/png;base64,AQID" }));
++    expect((await runtime.readImage("../img.png")).bytes).toEqual(new Uint8Array([1,2,3]));
++    await expect(runtime.readImage("../../outside.png")).rejects.toThrow(); await expect(runtime.prepare("pdf", "a.pdf")).rejects.toThrow("Windows");
++  });
++});
+diff --git a/src/export/runtime.ts b/src/export/runtime.ts
+new file mode 100644
+index 0000000..8f70c94
+--- /dev/null
++++ b/src/export/runtime.ts
+@@ -0,0 +1,45 @@
++import { invoke } from "@tauri-apps/api/core";
++import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
++import { dirnameOf, joinRelPath } from "../storage/paths";
++import type { StorageProvider } from "../storage/types";
++import { imageDataUri, type ImageAsset } from "./snapshot";
++export type ExportFormat = "html" | "pdf";
++export interface ExportRuntime {
++  readImage(relative: string): Promise<ImageAsset>;
++  prepare(format: ExportFormat, suggestedName: string): Promise<{ grant: string; name: string } | null>;
++  writeHtml(grant: string, html: string): Promise<void>;
++  printPdf(grant: string, onNotice: (message: string) => void): Promise<void>;
++}
++export function createExportRuntime(kind: "tauri" | "browser", root: string, path: string, provider: StorageProvider): ExportRuntime {
++  return {
++    async readImage(relative) {
++      const assetPath = joinRelPath(dirnameOf(path), relative);
++      if (kind === "tauri") {
++        const asset = await invoke<{ bytes: number[]; mime: string }>("read_export_asset", { root, path: assetPath });
++        return { bytes: new Uint8Array(asset.bytes), mime: asset.mime };
++      }
++      const uri = provider.resolveAssetUrl(assetPath); if (!uri) throw new Error(`图片无法读取：${relative}`);
++      return imageDataUri(uri);
++    },
++    async prepare(format, suggestedName) {
++      if (kind === "browser") return format === "html" ? { grant: "browser-download", name: suggestedName } : (() => { throw new Error("PDF 导出仅在 Windows 桌面版可用"); })();
++      return invoke("prepare_export_destination", { format, suggestedName, root, sourcePath: path });
++    },
++    async writeHtml(grant, html) {
++      if (kind === "tauri") { await invoke("write_export_html", { grant, html }); return; }
++      const url = URL.createObjectURL(new Blob([html], { type: "text/html;charset=utf-8" }));
++      const anchor = document.createElement("a"); anchor.href = url; anchor.download = path.split(/[\\/]/).pop()!.replace(/\.[^.]*$/, "") + ".html";
++      anchor.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
++    },
++    async printPdf(grant, onNotice) {
++      const current = getCurrentWebviewWindow(); let settle!: () => void;
++      const settled = new Promise<void>(resolve => { settle = resolve; });
++      const unlisten = await current.listen("export://pdf-settled", settle);
++      try { await invoke("print_export_pdf", { grant }); }
++      catch (error) {
++        if (String(error).includes("PDF_TIMEOUT_PENDING")) { onNotice("PDF 导出超时，正在等待后台打印结束；原文件未覆盖"); await settled; }
++        throw error;
++      } finally { unlisten(); }
++    },
++  };
++}
+diff --git a/src/export/snapshot.test.ts b/src/export/snapshot.test.ts
+new file mode 100644
+index 0000000..ebc3089
+--- /dev/null
++++ b/src/export/snapshot.test.ts
+@@ -0,0 +1,58 @@
++import { afterEach, describe, expect, it, vi } from "vitest";
++import { bytesDataUri, createExportSnapshot, imageDataUri, inlineKatexFonts, MAX_IMAGE_BYTES, MAX_IMAGES_BYTES } from "./snapshot";
++const png = { bytes: new Uint8Array([1, 2, 3]), mime: "image/png" };
++const options = { fonts: async () => "", ready: async () => {}, diagrams: vi.fn(async () => ({ rendered: 0, failed: 0 })) };
++afterEach(() => { document.querySelectorAll(".mdreader-export-host").forEach(node => node.remove()); vi.unstubAllGlobals(); });
++describe("standalone export snapshot", () => {
++  it("renders current source, Chinese, math and inline styles without reader UI", async () => {
++    const snapshot = await createExportSnapshot('# 未保存中文\n\n$x_1^2$ 和 <span style="font-size:24px;color:#123456">颜色</span>\n\n<u>下划线</u> <mark>高亮</mark>', '<文档>.md', async () => png, options);
++    expect(snapshot.html).toContain("未保存中文"); expect(snapshot.html).toContain("katex"); expect(snapshot.html).toContain("24px"); expect(snapshot.html).toContain("&lt;文档&gt;.md");
++    expect(snapshot.html).toContain("Content-Security-Policy"); expect(snapshot.html).not.toContain("data-edit");
++    expect(snapshot.host.isConnected).toBe(true); snapshot.dispose(); expect(snapshot.host.isConnected).toBe(false);
++  });
++  it("embeds local assets and uses cached reads for duplicate paths", async () => {
++    const reader = vi.fn(async () => png);
++    const snapshot = await createExportSnapshot("![图](我%20的图.png)\n\n![图](我%20的图.png)", "a.md", reader, options);
++    expect(reader).toHaveBeenCalledTimes(1); expect(reader).toHaveBeenCalledWith("我 的图.png");
++    expect(snapshot.html.match(/data:image\/png;base64,AQID/g)).toHaveLength(2); expect(snapshot.html).not.toContain("我的图.png"); snapshot.dispose();
++  });
++  it("rejects remote, missing, malformed, oversized and excessive images", async () => {
++    await expect(createExportSnapshot("![remote](https://evil.test/x.png)", "x", async () => png, options)).rejects.toThrow("远程图片");
++    await expect(createExportSnapshot("![missing](missing.png)", "x", async () => { throw new Error("图片无法读取"); }, options)).rejects.toThrow("无法读取");
++    expect(() => imageDataUri("data:text/html;base64,QQ==")).toThrow(); expect(() => imageDataUri("data:image/png;base64,%")).toThrow();
++    await expect(createExportSnapshot("![large](large.png)", "x", async () => ({ ...png, bytes: new Uint8Array(MAX_IMAGE_BYTES + 1) }), options)).rejects.toThrow("8 MiB");
++    const count = MAX_IMAGES_BYTES / MAX_IMAGE_BYTES + 1;
++    await expect(createExportSnapshot(Array.from({ length: count }, (_, i) => `![x](x${i}.png)`).join("\n\n"), "x", async () => ({ ...png, bytes: new Uint8Array(MAX_IMAGE_BYTES) }), options)).rejects.toThrow("32 MiB");
++    expect(document.querySelector(".mdreader-export-host")).toBeNull();
++  });
++  it("keeps scripts and hostile source out of HTML", async () => {
++    const snapshot = await createExportSnapshot('<script>bad()</script><img src="x.png" onerror="bad()"><iframe src="https://evil.test"></iframe>', "x", async () => png, options);
++    expect(snapshot.html).not.toMatch(/<script|onerror|<iframe/); expect(snapshot.html).not.toContain("https://evil.test"); snapshot.dispose();
++  });
++  it("refuses nested SVG resources, escaped external CSS and scripts", async () => {
++    for (const svg of ['<svg xmlns="http://www.w3.org/2000/svg"><image href="remote.png"/></svg>', '<svg xmlns="http://www.w3.org/2000/svg"><style>path{fill:u\\rl(//evil.test/x)}</style></svg>', '<svg xmlns="http://www.w3.org/2000/svg"><script>bad()</script></svg>']) {
++      await expect(createExportSnapshot("![SVG](x.svg)", "x.md", async () => ({ bytes: new TextEncoder().encode(svg), mime: "image/svg+xml" }), options)).rejects.toThrow("SVG 图片");
++    }
++  });
++  it("waits for diagrams then font/image readiness and cleans all failure paths", async () => {
++    const order: string[] = [];
++    const snapshot = await createExportSnapshot("```mermaid\nflowchart LR\nA-->B\n```", "x", async () => png, { fonts: async () => "", diagrams: async root => { order.push("diagram"); root.innerHTML = '<div class="mermaid-diagram"><svg><text>图表</text></svg></div>'; return { rendered: 1, failed: 0 }; }, ready: async host => { expect(host.isConnected).toBe(true); order.push("ready"); } });
++    expect(order).toEqual(["diagram", "ready"]); expect(snapshot.html).toContain("图表"); snapshot.dispose();
++    await expect(createExportSnapshot("text", "x", async () => png, { ...options, diagrams: async () => ({ rendered: 0, failed: 1 }) })).rejects.toThrow("Mermaid");
++    await expect(createExportSnapshot("text", "x", async () => png, { ...options, ready: async () => { throw new Error("decode failed"); } })).rejects.toThrow("decode failed");
++    expect(document.querySelector(".mdreader-export-host")).toBeNull();
++  });
++  it("cleans the snapshot on render timeout", async () => {
++    vi.useFakeTimers();
++    const pending = createExportSnapshot("text", "x", async () => png, { ...options, diagrams: () => new Promise(() => {}) });
++    const rejected = expect(pending).rejects.toThrow("图表渲染超时");
++    await vi.advanceTimersByTimeAsync(30_001); await rejected; vi.useRealTimers();
++    expect(document.querySelector(".mdreader-export-host")).toBeNull();
++  });
++  it("embeds every referenced KaTeX font without relative font resources", async () => {
++    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, arrayBuffer: async () => new Uint8Array([1,2,3]).buffer })));
++    const css = await inlineKatexFonts(); expect(css).toContain("data:font/woff2;base64,AQID"); expect(css).not.toMatch(/url\((?!data:)/);
++    expect(css.match(/@font-face/g)!.length).toBeGreaterThan(10);
++  });
++  it("roundtrips image bytes without corruption", () => { expect(imageDataUri(bytesDataUri(png.bytes, png.mime))).toEqual(png); });
++});
+diff --git a/src/export/snapshot.ts b/src/export/snapshot.ts
+new file mode 100644
+index 0000000..213310a
+--- /dev/null
++++ b/src/export/snapshot.ts
+@@ -0,0 +1,101 @@
++import { renderMarkdown } from "../markdown/render";
++import { renderMermaidBlocks } from "../markdown/mermaid";
++import katexCss from "katex/dist/katex.min.css?raw";
++import exportCss from "./export.css?raw";
++
++export const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
++export const MAX_IMAGES_BYTES = 32 * 1024 * 1024;
++export const MAX_HTML_BYTES = 64 * 1024 * 1024;
++export interface ImageAsset { bytes: Uint8Array; mime: string }
++export interface ExportSnapshot { host: HTMLElement; html: string; dispose(): void }
++const imageMime = /^image\/(?:png|jpeg|gif|webp|avif|bmp|x-icon|svg\+xml)$/;
++const fontUrls = import.meta.glob<string>("../../node_modules/katex/dist/fonts/*.woff2", { eager: true, query: "?url", import: "default" });
++let fontsPromise: Promise<string> | null = null;
++export function bytesDataUri(bytes: Uint8Array, mime: string): string {
++  let binary = ""; for (let index = 0; index < bytes.length; index += 8192) binary += String.fromCharCode(...bytes.subarray(index, index + 8192));
++  return `data:${mime};base64,${btoa(binary)}`;
++}
++export function imageDataUri(source: string): ImageAsset {
++  const match = /^data:(image\/[\w+.-]+);base64,([a-z0-9+/=\s]+)$/i.exec(source);
++  if (!match || !imageMime.test(match[1].toLowerCase()) || match[2].length > Math.ceil(MAX_IMAGE_BYTES * 4 / 3) + 1024) throw new Error("图片格式不受支持或超过 8 MiB");
++  let binary: string; try { binary = atob(match[2]); } catch { throw new Error("内嵌图片数据无效"); }
++  if (binary.length > MAX_IMAGE_BYTES) throw new Error("图片超过 8 MiB");
++  return { mime: match[1].toLowerCase(), bytes: Uint8Array.from(binary, char => char.charCodeAt(0)) };
++}
++function validateImage(asset: ImageAsset): void {
++  if (!imageMime.test(asset.mime) || asset.bytes.length > MAX_IMAGE_BYTES) throw new Error("图片格式不受支持或超过 8 MiB");
++  if (asset.mime !== "image/svg+xml") return;
++  const parsed = new DOMParser().parseFromString(new TextDecoder().decode(asset.bytes), "image/svg+xml");
++  if (parsed.documentElement.localName !== "svg" || parsed.querySelector("parsererror, script, foreignObject, image, iframe, link")) throw new Error("SVG 图片含有不支持的嵌入资源或脚本");
++  for (const node of [parsed.documentElement, ...Array.from(parsed.querySelectorAll("*"))]) {
++    for (const attr of Array.from(node.attributes)) {
++      if (attr.name.startsWith("on") || /^(?:href|xlink:href|src)$/i.test(attr.name) && !attr.value.startsWith("#")) throw new Error("SVG 图片含有外部资源");
++    }
++    const css = ((node.getAttribute("style") ?? "") + (node.localName === "style" ? node.textContent ?? "" : "") + Array.from(node.attributes).filter(attr => /^(?:fill|stroke|filter|mask|clip-path|marker-start|marker-mid|marker-end)$/i.test(attr.name)).map(attr => attr.value).join(";"))
++      .replace(/\\\r?\n/g, "").replace(/\\([0-9a-f]{1,6})\s?/gi, (_, hex: string) => String.fromCodePoint(Math.min(0x10ffff, parseInt(hex, 16)))).replace(/\\([^\r\n])/g, "$1").replace(/\/\*[\s\S]*?\*\//g, "").replace(/[\u0000-\u001f\u007f]/g, "");
++    if (/@|url\s*\(/i.test(css.replace(/url\(\s*["']?#[\w-]+["']?\s*\)/gi, ""))) throw new Error("SVG 图片含有外部样式资源");
++  }
++}
++export function inlineKatexFonts(): Promise<string> {
++  fontsPromise ??= (async () => {
++    const faces = Array.from(katexCss.matchAll(/@font-face\{[^}]*\}/g));
++    let css = katexCss;
++    for (const face of faces) {
++      const name = /url\([^)]*\/([^/()]+\.woff2)\)/.exec(face[0])?.[1];
++      const url = Object.entries(fontUrls).find(([path]) => path.endsWith(`/${name}`))?.[1];
++      if (!name || !url) throw new Error("本地公式字体缺失");
++      const response = await fetch(url); if (!response.ok) throw new Error("本地公式字体加载失败");
++      const bytes = new Uint8Array(await response.arrayBuffer());
++      if (bytes.length > 1024 * 1024) throw new Error("公式字体超出大小限制");
++      css = css.replace(face[0], face[0].replace(/src:[^;}]+/, `src:url(${bytesDataUri(bytes, "font/woff2")}) format("woff2")`));
++    }
++    if (/@import|url\((?!["']?data:)/i.test(css)) throw new Error("导出样式仍引用外部资源");
++    return css;
++  })().catch(error => { fontsPromise = null; throw error; });
++  return fontsPromise;
++}
++function timeout<T>(job: Promise<T>, label: string, ms = 30_000): Promise<T> {
++  return new Promise((resolve, reject) => { const timer = window.setTimeout(() => reject(new Error(`${label}超时`)), ms); job.then(value => { clearTimeout(timer); resolve(value); }, error => { clearTimeout(timer); reject(error); }); });
++}
++export async function createExportSnapshot(source: string, title: string, readImage: (relative: string) => Promise<ImageAsset>, options: { fonts?: () => Promise<string>; diagrams?: typeof renderMermaidBlocks; ready?: (host: HTMLElement) => Promise<void> } = {}): Promise<ExportSnapshot> {
++  if (new TextEncoder().encode(source).length > 20 * 1024 * 1024) throw new Error("文档超过导出上限 20 MiB");
++  const host = document.createElement("div"); host.className = "mdreader-export-host"; host.id = "mdreader-export-print"; host.setAttribute("aria-hidden", "true");
++  const article = document.createElement("article"); article.className = "export-document";
++  const sources = new Map<string, string>();
++  const rendered = renderMarkdown(source, { imageSrc: path => { const marker = `data:image/png;base64,export${sources.size}`; sources.set(marker, path); return marker; } });
++  // Parse off document: all image references are replaced before any attachment.
++  article.innerHTML = rendered;
++  if (article.querySelector(".md-blocked-image")) throw new Error("文档包含远程图片，请改用工作区内的图片后导出");
++  let total = 0; const loaded = new Map<string, ImageAsset>();
++  for (const image of Array.from(article.querySelectorAll("img"))) {
++    const raw = image.getAttribute("src") ?? "", relative = sources.get(raw);
++    let asset: ImageAsset;
++    if (relative !== undefined) {
++      const cached = loaded.get(relative);
++      asset = cached ?? await readImage(relative);
++      if (!cached) loaded.set(relative, asset);
++    } else { asset = imageDataUri(raw); }
++    validateImage(asset);
++    total += asset.bytes.length; if (total > MAX_IMAGES_BYTES) throw new Error("图片总大小超过 32 MiB，请减少图片后导出");
++    image.src = bytesDataUri(asset.bytes, asset.mime);
++  }
++  const css = `${await (options.fonts ?? inlineKatexFonts)()}\n${exportCss}`;
++  const style = document.createElement("style"); style.textContent = css;
++  host.append(style, article); document.body.append(host);
++  const controller = new AbortController();
++  try {
++    const diagrams = await timeout((options.diagrams ?? renderMermaidBlocks)(article, { signal: controller.signal }), "图表渲染");
++    if (diagrams.failed) throw new Error("部分 Mermaid 图表无法渲染，请修正图表后导出");
++    await timeout(options.ready ? options.ready(host) : Promise.all([document.fonts.ready, ...Array.from(article.querySelectorAll("img")).map(image => image.decode())]).then(() => {}), "字体或图片加载");
++    // Editing metadata and retained hidden Mermaid source are unnecessary in exports.
++    const output = article.cloneNode(true) as HTMLElement;
++    output.querySelectorAll("code[hidden], .mermaid-status").forEach(node => node.remove());
++    for (const node of [output, ...Array.from(output.querySelectorAll<HTMLElement>("*"))]) {
++      for (const attr of Array.from(node.attributes)) if (attr.name.startsWith("data-") || attr.name === "title" && attr.value.startsWith("双击")) node.removeAttribute(attr.name);
++    }
++    const escape = (text: string) => text.replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]!);
++    const html = `<!doctype html>\n<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:"><title>${escape(title)}</title><style>body{margin:0;background:white;}\n${css.replace(/<\/style/gi, "<\\/style")}</style></head><body><div id="mdreader-export-print">${output.outerHTML}</div></body></html>`;
++    if (new TextEncoder().encode(html).length > MAX_HTML_BYTES) throw new Error("导出 HTML 超过 64 MiB");
++    return { host, html, dispose: () => { controller.abort(); host.remove(); } };
++  } catch (error) { controller.abort(); host.remove(); throw error; }
++}
+diff --git a/vitest.config.ts b/vitest.config.ts
+index fe41892..84e6fc7 100644
+--- a/vitest.config.ts
++++ b/vitest.config.ts
+@@ -16,5 +16,6 @@ export default defineConfig({
+     // 测试文件里一律显式 import { describe, it, expect } from "vitest"，
+     // 不开启 globals，这样 strict 模式下也不需要额外声明全局类型
+     globals: false,
++    css: { include: [/katex\.min\.css/, /export\.css/] },
+   },
+ });

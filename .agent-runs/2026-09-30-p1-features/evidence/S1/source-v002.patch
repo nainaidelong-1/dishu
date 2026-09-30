@@ -1,0 +1,1072 @@
+diff --git a/docs/p1-features.md b/docs/p1-features.md
+new file mode 100644
+index 0000000..2b4462e
+--- /dev/null
++++ b/docs/p1-features.md
+@@ -0,0 +1,17 @@
++# P1 阅读与检索功能
++
++## 全文搜索
++
++点击文件库标题旁的正文搜索图标，或按 `Ctrl+Shift+F`（macOS 为 `Cmd+Shift+F`）。`Ctrl+P` 继续用于文件名快速打开。
++
++输入原文关键词，选择是否区分大小写。检索所有已加载根目录中的 Markdown、普通文本与常见源码文件；已打开文档使用当前编辑内容，包含尚未保存的修改。文件树的“只看 .md”过滤不影响正文搜索。
++
++每条结果显示文件、行号和上下文，匹配内容高亮。鼠标点击或方向键选择后按 Enter，在已有标签所属面板中定位源码；不重复打开，也不替换正文或撤销历史。点击时会重新核对当前内容，已删除的匹配会提示重新搜索。
++
++搜索跳过 `.git`、`node_modules`、`target`、`dist`、`build`、`.cache`，以及二进制、超大或无法读取的文件。查询最长 256 字符；单目录最多收集 1,000 项，最多遍历 2,000 个目录、20,000 个条目、搜索 10,000 个文本文件、返回 1,000 条匹配。单文件原始读取不超过 1 MiB，总读取预算为 64 MiB。预算包含读取失败和超限探测的预留，避免重复失败绕过上限。
++
++超限与跳过情况在面板中显示，截断结果不会标为完整检索。停止搜索保留已找到的结果；输入新关键词重新检索。搜索不建立后台索引，不修改磁盘文件。
++
++## 后续本轮交付
++
++Mermaid 本地图表渲染，以及当前文档 PDF / 独立 HTML 导出，按已批准的方案依次实现；本节不表示它们已经交付。
+diff --git a/e2e/workspace-search.spec.ts b/e2e/workspace-search.spec.ts
+new file mode 100644
+index 0000000..0c7ba47
+--- /dev/null
++++ b/e2e/workspace-search.spec.ts
+@@ -0,0 +1,49 @@
++import { expect, test } from "@playwright/test";
++import { replaceEditorText } from "./helpers";
++
++test.beforeEach(async ({ page }) => { await page.goto("/"); await page.getByTestId("open-workspace").click(); });
++test("全文搜索草稿，连续跳转同文件不同结果，保留真实撤销历史", async ({ page }) => {
++  await page.getByTestId("tree-item-README.md").click();
++  await replaceEditorText(page, "甲😀needle first\nneedle second");
++  // CodeMirror groups typing for 500 ms; give this last edit its own undo event.
++  await page.waitForTimeout(600);
++  await page.getByTestId("editor").locator(".cm-content").click();
++  await page.keyboard.press("ControlOrMeta+End"); await page.keyboard.type("TAIL");
++  await page.keyboard.press("ControlOrMeta+Shift+f");
++  await page.getByRole("textbox", { name: "搜索正文" }).fill("needle");
++  const first = page.getByRole("button", { name: "sample-workspace/README.md 第 1 行 第 4 列" });
++  await expect(first).toContainText("编辑中"); await first.click();
++  await expect(page.getByTestId("editor")).toBeVisible();
++  await expect.poll(() => page.evaluate(() => window.getSelection()?.toString())).toBe("needle");
++  await page.keyboard.press("ControlOrMeta+Shift+f");
++  await page.getByRole("textbox", { name: "搜索正文" }).fill("needle");
++  await page.getByRole("button", { name: "sample-workspace/README.md 第 2 行 第 1 列" }).click();
++  await expect.poll(() => page.evaluate(() => window.getSelection()?.toString())).toBe("needle");
++  await expect(page.getByTestId("status-caret")).toHaveText("行 2，列 7");
++  await expect(page.getByRole("tab", { name: /README\.md/ })).toHaveCount(1);
++  await page.keyboard.press("ControlOrMeta+z");
++  await expect(page.getByTestId("editor").locator(".cm-content")).not.toContainText("TAIL");
++  await expect(page.getByTestId("editor").locator(".cm-content")).toContainText("needle second");
++});
++test("搜索未展开目录中的正文并定位源码，不受只看Markdown的文件树过滤影响", async ({ page }) => {
++  await page.getByRole("button", { name: "全文搜索", exact: true }).click();
++  await page.getByRole("textbox", { name: "搜索正文" }).fill("不是 Markdown");
++  await page.getByRole("button", { name: /sample-workspace\/notes.txt 第 1 行/ }).click();
++  await expect(page.getByTestId("editor")).toContainText("不是 Markdown");
++  await expect(page.getByRole("tab", { name: /notes.txt/ })).toHaveCount(1);
++  await page.keyboard.press("ControlOrMeta+Shift+f");
++  await page.getByRole("textbox", { name: "搜索正文" }).fill("工具栏可切换");
++  await page.getByRole("button", { name: /sample-workspace\/docs\/advanced\/tips.md/ }).click();
++  await expect(page.getByTestId("editor")).toContainText("工具栏可切换");
++});
++test("从另一文档面板找到已有标签时重用该面板并保留其草稿", async ({ page }) => {
++  await page.getByTestId("tree-item-README.md").click();
++  await replaceEditorText(page, "unique-draft-token");
++  await page.getByTestId("split-documents").click();
++  await page.keyboard.press("ControlOrMeta+Shift+f");
++  await page.getByRole("textbox", { name: "搜索正文" }).fill("unique-draft-token");
++  await page.getByRole("button", { name: /sample-workspace\/README.md 第 1 行/ }).click();
++  await expect(page.getByRole("tab", { name: /README\.md/ })).toHaveCount(1);
++  await expect(page.getByTestId("editor")).toContainText("unique-draft-token");
++  await expect(page.getByTestId("document-panel-primary")).toHaveClass(/document-panel--focused/);
++});
+diff --git a/playwright.release.config.ts b/playwright.release.config.ts
+index 04326a5..f7a4c2b 100644
+--- a/playwright.release.config.ts
++++ b/playwright.release.config.ts
+@@ -4,7 +4,7 @@ import base from "./playwright.config";
+ // Exercise bundled worker/assets, not only Vite's development module graph.
+ export default defineConfig({
+   ...base,
+-  testMatch: ["p0-completion.spec.ts", "math.spec.ts", "document-tabs.spec.ts", "appearance.spec.ts", "code-copy-feedback.spec.ts", "code-block-surfaces.spec.ts", "context-menus.spec.ts", "expressive-ui.spec.ts", "workbench-ui.spec.ts"],
++  testMatch: ["workspace-search.spec.ts", "p0-completion.spec.ts", "math.spec.ts", "document-tabs.spec.ts", "appearance.spec.ts", "code-copy-feedback.spec.ts", "code-block-surfaces.spec.ts", "context-menus.spec.ts", "expressive-ui.spec.ts", "workbench-ui.spec.ts"],
+   use: { ...base.use, baseURL: "http://localhost:14720" },
+   webServer: {
+     command: "npm run preview -- --port 14720 --strictPort",
+diff --git a/src-tauri/src/lib.rs b/src-tauri/src/lib.rs
+index bd3607f..eb251b7 100644
+--- a/src-tauri/src/lib.rs
++++ b/src-tauri/src/lib.rs
+@@ -77,7 +77,9 @@ pub fn run() {
+             storage::commands::close_workspace,
+             storage::commands::inspect_external_path,
+             storage::commands::list_directory,
++            storage::commands::list_directory_limited,
+             storage::commands::read_file,
++            storage::commands::read_file_limited,
+             storage::commands::write_file,
+             storage::commands::create_file,
+             storage::commands::create_directory,
+diff --git a/src-tauri/src/storage/commands.rs b/src-tauri/src/storage/commands.rs
+index 14c089d..ddd4e9d 100644
+--- a/src-tauri/src/storage/commands.rs
++++ b/src-tauri/src/storage/commands.rs
+@@ -204,6 +204,16 @@ pub fn read_file(
+     fsops::read_file(&state.root(&root)?, &path)
+ }
+ 
++#[tauri::command]
++pub fn list_directory_limited(state: State<'_, WorkspaceState>, root: String, path: String, limit: usize) -> Result<fsops::DirectoryBatch, StorageError> {
++    fsops::list_directory_limited(&state.root(&root)?, &path, limit)
++}
++
++#[tauri::command]
++pub fn read_file_limited(state: State<'_, WorkspaceState>, root: String, path: String, max_bytes: u64) -> Result<FileContent, StorageError> {
++    fsops::read_file_limited(&state.root(&root)?, &path, max_bytes)
++}
++
+ #[tauri::command]
+ #[allow(clippy::too_many_arguments)]
+ pub fn write_file(
+diff --git a/src-tauri/src/storage/fsops.rs b/src-tauri/src/storage/fsops.rs
+index f425770..c4d5365 100644
+--- a/src-tauri/src/storage/fsops.rs
++++ b/src-tauri/src/storage/fsops.rs
+@@ -7,7 +7,7 @@
+ //! - 所有路径先过 `paths::resolve` 的边界校验（NFR-03）。
+ 
+ use std::fs;
+-use std::io::{self, Write};
++use std::io::{self, Read, Write};
+ use std::path::Path;
+ use std::time::{SystemTime, UNIX_EPOCH};
+ 
+@@ -91,6 +91,25 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
+ 
+ /// 列出目录的直接子项，目录排在文件之前，同类按名称排序
+ pub fn list_directory(root: &Path, rel: &str) -> Result<Vec<DirEntry>, StorageError> {
++    Ok(list_directory_impl(root, rel, None)?.entries)
++}
++
++#[derive(Debug, Serialize)]
++#[serde(rename_all = "camelCase")]
++pub struct DirectoryBatch {
++    pub entries: Vec<DirEntry>,
++    pub truncated: bool,
++}
++
++/// Search must bound collection before returning data across IPC.
++pub fn list_directory_limited(root: &Path, rel: &str, limit: usize) -> Result<DirectoryBatch, StorageError> {
++    if !(1..=1000).contains(&limit) {
++        return Err(StorageError::io(rel, "目录搜索上限必须在 1–1000 之间"));
++    }
++    list_directory_impl(root, rel, Some(limit))
++}
++
++fn list_directory_impl(root: &Path, rel: &str, limit: Option<usize>) -> Result<DirectoryBatch, StorageError> {
+     let absolute = resolve(root, rel)?;
+     let meta = fs::metadata(&absolute).map_err(|_| StorageError::not_found(rel))?;
+     if !meta.is_dir() {
+@@ -98,8 +117,13 @@ pub fn list_directory(root: &Path, rel: &str) -> Result<Vec<DirEntry>, StorageEr
+     }
+ 
+     let mut entries: Vec<DirEntry> = Vec::new();
++    let mut truncated = false;
+     for item in fs::read_dir(&absolute).map_err(|e| StorageError::io(rel, e))? {
+         let item = item.map_err(|e| StorageError::io(rel, e))?;
++        if limit.is_some_and(|limit| entries.len() >= limit) {
++            truncated = true;
++            break;
++        }
+         let child_path = item.path();
+         let file_type = item.file_type().map_err(|e| StorageError::io(rel, e))?;
+         let child_meta = item.metadata().ok();
+@@ -129,7 +153,7 @@ pub fn list_directory(root: &Path, rel: &str) -> Result<Vec<DirEntry>, StorageEr
+         _ => a.name.cmp(&b.name),
+     });
+ 
+-    Ok(entries)
++    Ok(DirectoryBatch { entries, truncated })
+ }
+ 
+ fn read_file_with_limit(
+@@ -149,7 +173,12 @@ fn read_file_with_limit(
+         ));
+     }
+ 
+-    let bytes = fs::read(&absolute).map_err(|e| StorageError::io(rel, e))?;
++    let mut bytes = Vec::new();
++    fs::File::open(&absolute).map_err(|e| StorageError::io(rel, e))?
++        .take(limit + 1).read_to_end(&mut bytes).map_err(|e| StorageError::io(rel, e))?;
++    if bytes.len() as u64 > limit {
++        return Err(StorageError::io(rel, "文件在读取时超过大小上限"));
++    }
+     let decoded = text::decode(&bytes);
+ 
+     Ok(FileContent {
+@@ -165,6 +194,13 @@ pub fn read_file(root: &Path, rel: &str) -> Result<FileContent, StorageError> {
+     read_file_with_limit(root, rel, MAX_TEXT_FILE_BYTES)
+ }
+ 
++pub fn read_file_limited(root: &Path, rel: &str, max_bytes: u64) -> Result<FileContent, StorageError> {
++    if !(1..=1_048_576).contains(&max_bytes) {
++        return Err(StorageError::io(rel, "搜索文件上限必须在 1–1048576 字节之间"));
++    }
++    read_file_with_limit(root, rel, max_bytes)
++}
++
+ /// 写入文本文件。`eol` / `encoding` 缺省时沿用磁盘上现有文件的取值。
+ #[allow(clippy::too_many_arguments)]
+ pub fn write_file(
+@@ -582,4 +618,30 @@ mod tests {
+         assert!(exists(&root, "").unwrap());
+         assert!(!exists(&root, "nope").unwrap());
+     }
++
++    #[test]
++    fn 搜索目录在收集时限制条目并报告截断() {
++        let (_guard, root) = workspace();
++        for index in 0..1005 { fs::write(root.join(format!("{index}.md")), b"test").unwrap(); }
++        let batch = list_directory_limited(&root, "", 1000).unwrap();
++        assert_eq!(batch.entries.len(), 1000);
++        assert!(batch.truncated);
++        assert_eq!(list_directory(&root, "").unwrap().len(), 1005);
++        assert!(list_directory_limited(&root, "", 0).is_err());
++        assert!(list_directory_limited(&root, "", 1001).is_err());
++    }
++
++    #[test]
++    fn 搜索读取限制大小并保留文本编码和行尾契约() {
++        let (_guard, root) = workspace();
++        fs::write(root.join("a.md"), b"hello\r\nworld").unwrap();
++        assert!(read_file_limited(&root, "a.md", 5).is_err());
++        let file = read_file_limited(&root, "a.md", 12).unwrap();
++        assert_eq!(file.text, "hello\nworld");
++        assert_eq!(file.eol, Eol::Crlf);
++        assert!(read_file_limited(&root, "a.md", 0).is_err());
++        assert!(read_file_limited(&root, "a.md", 1_048_577).is_err());
++        assert!(list_directory_limited(&root, "../outside", 1).is_err());
++        assert!(read_file_limited(&root, "../outside.md", 10).is_err());
++    }
+ }
+diff --git a/src/App.search.test.tsx b/src/App.search.test.tsx
+new file mode 100644
+index 0000000..995eb84
+--- /dev/null
++++ b/src/App.search.test.tsx
+@@ -0,0 +1,32 @@
++import { fireEvent, render, screen, waitFor } from "@testing-library/react";
++import { beforeEach, describe, expect, it, vi } from "vitest";
++import App from "./App";
++vi.mock("./components/SourceEditor", () => import("./test/FakeSourceEditor"));
++beforeEach(() => window.localStorage.clear());
++describe("App search navigation", () => {
++  it("opens current unsaved content and selects two hits in one existing document", async () => {
++    render(<App />); fireEvent.click(screen.getByTestId("open-workspace"));
++    fireEvent.click(await screen.findByTestId("tree-item-README.md"));
++    const area = await screen.findByTestId("editor") as HTMLTextAreaElement;
++    fireEvent.change(area, { target: { value: "needle first\nneedle second" } });
++    fireEvent.keyDown(window, { key: "f", ctrlKey: true, shiftKey: true });
++    fireEvent.change(screen.getByRole("textbox", { name: "搜索正文" }), { target: { value: "needle" } });
++    fireEvent.click(await screen.findByRole("button", { name: "sample-workspace/README.md 第 1 行 第 1 列" }, { timeout: 5000 }));
++    await waitFor(() => expect(area.selectionStart).toBe(0)); expect(area.selectionEnd).toBe(6);
++    fireEvent.keyDown(window, { key: "f", ctrlKey: true, shiftKey: true });
++    fireEvent.change(screen.getByRole("textbox", { name: "搜索正文" }), { target: { value: "needle" } });
++    fireEvent.click(await screen.findByRole("button", { name: "sample-workspace/README.md 第 2 行 第 1 列" }, { timeout: 5000 }));
++    await waitFor(() => expect(area.selectionStart).toBe(13)); expect(area.selectionEnd).toBe(19);
++    expect(area.value).toBe("needle first\nneedle second");
++    expect(screen.getAllByRole("tab", { name: /README.md/ })).toHaveLength(1);
++  });
++  it("opens a previously closed file from a body match in an unexpanded directory", async () => {
++    render(<App />); fireEvent.click(screen.getByTestId("open-workspace"));
++    await screen.findByTestId("tree-item-README.md");
++    fireEvent.click(screen.getByRole("button", { name: "全文搜索" }));
++    fireEvent.change(screen.getByRole("textbox", { name: "搜索正文" }), { target: { value: "状态栏显示" } });
++    fireEvent.click(await screen.findByRole("button", { name: /sample-workspace\/docs\/advanced\/tips.md 第 4 行/ }, { timeout: 5000 }));
++    const area = await screen.findByTestId("editor") as HTMLTextAreaElement;
++    await waitFor(() => expect(area.value.slice(area.selectionStart, area.selectionEnd)).toBe("状态栏显示"));
++  });
++});
+diff --git a/src/App.tsx b/src/App.tsx
+index 3319ddf..4631170 100644
+--- a/src/App.tsx
++++ b/src/App.tsx
+@@ -14,6 +14,9 @@ import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
+ import "./App.css";
+ import "./reading-studio.css";
+ import { QuickOpen, indexFiles } from "./components/QuickOpen";
++import { WorkspaceSearch } from "./components/WorkspaceSearch";
++import { relocateSearchHit, type SearchHit } from "./search/workspaceSearch";
++import type { SourceRange } from "./markdown/sourceRanges";
+ import { EditorPane, type ViewMode } from "./components/EditorPane";
+ import { FileTree, type TreeEdit } from "./components/FileTree";
+ import { Outline, type HeadingInfo } from "./components/Outline";
+@@ -226,6 +229,9 @@ function ReaderApp() {
+   const [settingsOpen, setSettingsOpen] = useState(false);
+   const [viewMenuOpen, setViewMenuOpen] = useState(false);
+   const [quickOpen, setQuickOpen] = useState(false);
++  const [fullTextSearch, setFullTextSearch] = useState(false);
++  const [searchNavigation, setSearchNavigation] = useState<{ documentId: string; requestId: number; range: SourceRange } | null>(null);
++  const searchNavigationId = useRef(0);
+   const [focusMode, setFocusMode] = useState(false);
+   const viewMenuRef = useRef<HTMLDivElement>(null);
+   const viewMenuTriggerRef = useRef<HTMLButtonElement>(null);
+@@ -325,6 +331,20 @@ function ReaderApp() {
+     commitDocumentLayout((current) => addOpenedDocument(current, reference, current.focusedPane));
+   }, [addOpenedDocument, commitDocumentLayout, workspace.openExternalPath]);
+ 
++  const openSearchHit = useCallback(async (hit: SearchHit, query: string, caseSensitive: boolean): Promise<void> => {
++    setFullTextSearch(false);
++    if (!await workspace.openFile(hit.path, hit.root)) return;
++    const file = workspace.fileFor(hit.root, hit.path);
++    const range = file ? relocateSearchHit(file.text, hit, query, caseSensitive) : null;
++    if (!range) { workspace.notice("文档已变化，匹配内容已不存在，请重新搜索"); return; }
++    const reference = documentReference(hit.root, hit.path);
++    commitDocumentLayout(current => {
++      const next = addOpenedDocument(current, reference, current.focusedPane);
++      return { ...next, views: { ...next.views, [reference.id]: { ...(next.views[reference.id] ?? DEFAULT_DOCUMENT_VIEW), mode: "source", selection: range } } };
++    });
++    setSearchNavigation({ documentId: reference.id, range, requestId: ++searchNavigationId.current });
++  }, [workspace.openFile, workspace.fileFor, workspace.notice, addOpenedDocument, commitDocumentLayout]);
++
+   const settleUnsavedChoice = useCallback(async (choice: UnsavedDocumentsChoice): Promise<void> => {
+     const pending = unsavedDocuments;
+     if (!pending) return;
+@@ -612,6 +632,16 @@ function ReaderApp() {
+     return () => window.removeEventListener("keydown", handler);
+   }, [workspace.workspaces, workspace.providerFor, workspace.onlyMarkdown, workspace.notice, focusedFile, mode, setMode, openDocument]);
+ 
++  useEffect(() => {
++    const handler = (event: KeyboardEvent): void => {
++      if ((event.ctrlKey || event.metaKey) && event.shiftKey && event.key.toLowerCase() === "f") {
++        event.preventDefault(); event.stopPropagation(); setQuickOpen(false); setFullTextSearch(true);
++      }
++    };
++    window.addEventListener("keydown", handler, true);
++    return () => window.removeEventListener("keydown", handler, true);
++  }, []);
++
+   const activateTab = useCallback((id: string, paneId?: DocumentPaneId): void => {
+     const current = documentLayoutRef.current;
+     const owner = paneForDocument(current, id);
+@@ -1452,6 +1482,8 @@ function ReaderApp() {
+           onQuickOpen={() => { focusDocumentPane(paneId); setQuickOpen(true); }}
+           onOpenWorkspace={() => void workspace.openWorkspace()}
+           documentId={activeReference?.id ?? "empty"}
++          navigation={activeReference?.id === searchNavigation?.documentId ? searchNavigation ?? undefined : undefined}
++          onNavigationHandled={requestId => setSearchNavigation(current => current?.requestId === requestId ? null : current)}
+           editorState={activeReference ? editorStatesRef.current.get(activeReference.id) : undefined}
+           onEditorStateChange={(state) => {
+             if (activeReference) {
+@@ -1625,6 +1657,8 @@ function ReaderApp() {
+                   <span className="library-heading-copy"><span>文件库</span>
+                     <span className="sidebar-section-count">{workspace.workspaces.length} 个目录</span>
+                   </span>
++                  <button type="button" className="tree-action" aria-label="全文搜索" title="全文搜索 · Ctrl+Shift+F" data-ui-hint="搜索文件内容" data-ui-shortcut="Ctrl Shift F"
++                    onClick={() => { setQuickOpen(false); setFullTextSearch(true); }}><Icon name="text-search" size={17} /></button>
+                   <button type="button" className="tree-action library-search" aria-label="在文件库中搜索" title="搜索文件 · Ctrl+P"
+                     data-ui-hint="搜索文件库" data-ui-shortcut="Ctrl P"
+                     onClick={() => setQuickOpen(true)}><Icon name="search" size={17} /></button>
+@@ -1824,6 +1858,8 @@ function ReaderApp() {
+       {transferConflictPath !== null ? <DocumentTransferConflictDialog path={transferConflictPath} onChoose={settleTransferConflict} /> : null}
+       {quickOpen ? <QuickOpen roots={workspace.workspaces} providerFor={workspace.providerFor} onlyMarkdown={workspace.onlyMarkdown}
+         onClose={() => setQuickOpen(false)} onOpen={item => { setQuickOpen(false); void openDocument(item.path, item.root); }} /> : null}
++      {fullTextSearch ? <WorkspaceSearch roots={workspace.workspaces} providerFor={workspace.providerFor} buffers={workspace.documents}
++        onClose={() => setFullTextSearch(false)} onOpen={(hit, query, caseSensitive) => { void openSearchHit(hit, query, caseSensitive); }} /> : null}
+     </main>
+     {documentTabDragGhost ? createPortal(
+       <div
+diff --git a/src/components/EditorPane.tsx b/src/components/EditorPane.tsx
+index 4ba1a96..df0db64 100644
+--- a/src/components/EditorPane.tsx
++++ b/src/components/EditorPane.tsx
+@@ -47,6 +47,8 @@ export interface EditorPaneProps {
+   documentId?: string;
+   viewState?: DocumentViewState;
+   onViewStateChange?(state: DocumentViewState): void;
++  navigation?: { requestId: number; range: SourceRange };
++  onNavigationHandled?(requestId: number): void;
+   isDirty: boolean;
+   /** 磁盘上的内容已被外部修改（R-12） */
+   externallyChanged: boolean;
+@@ -90,6 +92,8 @@ export function EditorPane({
+   documentId = file?.path ?? "empty",
+   viewState = DEFAULT_DOCUMENT_VIEW,
+   onViewStateChange,
++  navigation,
++  onNavigationHandled,
+   isDirty,
+   externallyChanged,
+   busy,
+@@ -122,6 +126,7 @@ export function EditorPane({
+   // 工具栏要知道"当前行是什么格式"：光标行由本组件维护（上层只关心行列号的展示）
+   const editorRef = useRef<SourceEditorHandle>(null);
+   const [sourceRange, setSourceRange] = useState<SourceRange>(viewState.selection);
++  const appliedNavigation = useRef<number | null>(null);
+   const [caretLine, setCaretLine] = useState(viewState.caretLine);
+   const viewStateRef = useRef(viewState);
+   const onViewStateChangeRef = useRef(onViewStateChange);
+@@ -159,6 +164,18 @@ export function EditorPane({
+     onCaretChange({ line: viewState.caretLine, column: viewState.caretColumn });
+   }, [documentId]);
+ 
++  useEffect(() => {
++    if (!navigation || appliedNavigation.current === navigation.requestId) return;
++    if (sourceRange.from !== navigation.range.from || sourceRange.to !== navigation.range.to) {
++      setSourceRange(navigation.range);
++      return;
++    }
++    appliedNavigation.current = navigation.requestId;
++    editorRef.current?.selectRange(navigation.range);
++    editorRef.current?.focus();
++    onNavigationHandled?.(navigation.requestId);
++  }, [navigation?.requestId, sourceRange.from, sourceRange.to, documentId, onNavigationHandled]);
++
+   useEffect(() => {
+     const container = previewRef?.current;
+     if (!container || mode === "source") return;
+diff --git a/src/components/Icon.tsx b/src/components/Icon.tsx
+index eab72db..bb51f47 100644
+--- a/src/components/Icon.tsx
++++ b/src/components/Icon.tsx
+@@ -9,6 +9,7 @@ const PATHS = {
+   close: "M6 6l12 12 M18 6 6 18",
+   remove: "M5 12h14",
+   search: "M16.5 16.5 21 21 M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0",
++  "text-search": "M3 4h15 M3 9h9 M3 14h5 M17 13a4 4 0 1 0 0 8 4 4 0 0 0 0-8 M20 20l2 2",
+   settings: "M9 3h6l1 3 3 1 2 5-2 5-3 1-1 3H9l-1-3-3-1-2-5 2-5 3-1z M15.5 12a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0",
+   panels: "M3 4h18v16H3z M9 4v16 M3 9h6",
+   code: "M8 7 3 12l5 5 M16 7l5 5-5 5 M14 4l-4 16",
+diff --git a/src/components/WorkspaceSearch.test.tsx b/src/components/WorkspaceSearch.test.tsx
+new file mode 100644
+index 0000000..f7e90ad
+--- /dev/null
++++ b/src/components/WorkspaceSearch.test.tsx
+@@ -0,0 +1,59 @@
++import { fireEvent, render, screen, waitFor } from "@testing-library/react";
++import { describe, expect, it, vi } from "vitest";
++import { MemoryStorageProvider } from "../storage/memory";
++import { WorkspaceSearch } from "./WorkspaceSearch";
++
++const roots = [{ root: "one", name: "One" }];
++function mount(provider: MemoryStorageProvider, extra = {}) {
++  const onOpen = vi.fn(), onClose = vi.fn();
++  const view = render(<WorkspaceSearch roots={roots} providerFor={() => provider} buffers={[]} onOpen={onOpen} onClose={onClose} {...extra} />);
++  return { ...view, onOpen, onClose, input: screen.getByRole("textbox", { name: "搜索正文" }) };
++}
++describe("WorkspaceSearch", () => {
++  it("starts focused and waits for a query, displaying snippets/lines and keyboard navigation", async () => {
++    const { input, onOpen, onClose } = mount(new MemoryStorageProvider({ "a.md": "first needle\nsecond needle" }));
++    expect(input).toHaveFocus(); expect(screen.getByRole("status")).toHaveTextContent("包含未保存文档");
++    fireEvent.change(input, { target: { value: "needle" } });
++    await screen.findByRole("button", { name: "One/a.md 第 1 行 第 7 列" });
++    expect(document.querySelectorAll(".search-snippet mark")).toHaveLength(2);
++    fireEvent.keyDown(input, { key: "ArrowDown" });
++    expect(screen.getByRole("button", { name: "One/a.md 第 2 行 第 8 列" })).toHaveAttribute("aria-current", "true");
++    fireEvent.keyDown(input, { key: "Enter" });
++    expect(onOpen.mock.calls[0][0]).toMatchObject({ line: 2, from: 20 });
++    expect(onOpen.mock.calls[0].slice(1)).toEqual(["needle", false]);
++    fireEvent.keyDown(input, { key: "Escape" }); expect(onClose).toHaveBeenCalled();
++  });
++  it("searches drafts, switches case sensitivity, and discards superseded queries", async () => {
++    const { input } = mount(new MemoryStorageProvider({ "a.md": "old" }), { buffers: [{ workspaceRoot: "one", path: "a.md", text: "Needle latest" }] });
++    fireEvent.change(input, { target: { value: "old" } });
++    fireEvent.change(input, { target: { value: "needle" } });
++    const hit = await screen.findByRole("button", { name: "One/a.md 第 1 行 第 1 列" });
++    expect(hit).toHaveTextContent("编辑中"); expect(hit).toHaveTextContent("latest");
++    fireEvent.click(screen.getByRole("checkbox", { name: "区分大小写" }));
++    await screen.findByText("没有找到匹配的内容"); expect(screen.queryByRole("button", { name: /One\/a.md/ })).toBeNull();
++  });
++  it("stops an in-flight search and retains the canceled status", async () => {
++    const provider = new MemoryStorageProvider({ "a.md": "needle" });
++    let complete!: (batch: { entries: []; truncated: false }) => void;
++    vi.spyOn(provider, "listDirectoryLimited").mockImplementation(() => new Promise(resolve => { complete = resolve; }));
++    const { input } = mount(provider);
++    fireEvent.change(input, { target: { value: "needle" } });
++    await waitFor(() => expect(provider.listDirectoryLimited).toHaveBeenCalled());
++    fireEvent.click(screen.getByRole("button", { name: "停止搜索" })); complete({ entries: [], truncated: false });
++    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("已停止"));
++  });
++  it("exposes limits and skipped examples instead of claiming an exhaustive result", async () => {
++    const provider = new MemoryStorageProvider({ "a.png": "needle" });
++    const original = provider.listDirectoryLimited.bind(provider);
++    vi.spyOn(provider, "listDirectoryLimited").mockImplementation(async (...args) => ({ ...await original(...args), truncated: true }));
++    const { input } = mount(provider); fireEvent.change(input, { target: { value: "needle" } });
++    await screen.findByText("结果未覆盖全部文件"); expect(screen.getByText("已跳过 1 个文件或目录")).toBeInTheDocument();
++  });
++  it("traps keyboard focus and restores the previous control on unmount", () => {
++    const before = document.createElement("button"); document.body.append(before); before.focus();
++    const { input, unmount } = mount(new MemoryStorageProvider());
++    fireEvent.keyDown(input, { key: "Tab", shiftKey: true }); expect(screen.getByRole("checkbox")).toHaveFocus();
++    fireEvent.keyDown(screen.getByRole("checkbox"), { key: "Tab" }); expect(input).toHaveFocus();
++    unmount(); expect(before).toHaveFocus(); before.remove();
++  });
++});
+diff --git a/src/components/WorkspaceSearch.tsx b/src/components/WorkspaceSearch.tsx
+new file mode 100644
+index 0000000..b1382a9
+--- /dev/null
++++ b/src/components/WorkspaceSearch.tsx
+@@ -0,0 +1,80 @@
++import { useEffect, useRef, useState } from "react";
++import type { StorageProvider, WorkspaceInfo } from "../storage/types";
++import { emptySearchReport, searchWorkspace, type SearchBuffer, type SearchHit, type SearchReport } from "../search/workspaceSearch";
++import { Icon } from "./Icon";
++
++export function WorkspaceSearch({ roots, providerFor, buffers, onOpen, onClose }: {
++  roots: WorkspaceInfo[]; providerFor(root: string): StorageProvider | null; buffers: SearchBuffer[];
++  onOpen(hit: SearchHit, query: string, caseSensitive: boolean): void; onClose(): void;
++}) {
++  const [query, setQuery] = useState("");
++  const [caseSensitive, setCaseSensitive] = useState(false);
++  const [report, setReport] = useState<SearchReport>(emptySearchReport);
++  const [busy, setBusy] = useState(false);
++  const [error, setError] = useState("");
++  const [selected, setSelected] = useState(0);
++  const input = useRef<HTMLInputElement>(null);
++  const section = useRef<HTMLElement>(null);
++  const results = useRef<HTMLDivElement>(null);
++  const controller = useRef<AbortController | null>(null);
++  const source = useRef({ roots, providerFor, buffers });
++  source.current = { roots, providerFor, buffers };
++  const rootsKey = roots.map(x => x.root).join("\0");
++  useEffect(() => {
++    const previous = document.activeElement as HTMLElement | null;
++    input.current?.focus();
++    return () => { controller.current?.abort(); previous?.focus(); };
++  }, []);
++  useEffect(() => {
++    const request = new AbortController();
++    controller.current = request;
++    let active = true;
++    setSelected(0); setError(""); setReport(emptySearchReport()); setBusy(Boolean(query));
++    const timer = window.setTimeout(() => {
++      if (!query) return;
++      void searchWorkspace({ ...source.current, query, caseSensitive, signal: request.signal,
++        onProgress: next => { if (active) setReport(next); },
++      }).then(next => { if (active) { setReport(next); setBusy(false); } })
++        .catch(reason => { if (active) { setError(String(reason)); setBusy(false); } });
++    }, 180);
++    return () => { active = false; request.abort(); window.clearTimeout(timer); };
++  }, [query, caseSensitive, rootsKey]);
++  useEffect(() => { (results.current?.children.item(selected) as HTMLElement | null)?.scrollIntoView?.({ block: "nearest" }); }, [selected, report.hits.length]);
++  const open = (hit: SearchHit): void => onOpen(hit, query, caseSensitive);
++  const status = error || (!query ? `检索 ${roots.length} 个文件夹 · 包含未保存文档` : `${busy ? "正在搜索 · " : report.cancelled ? "已停止 · " : ""}${report.hits.length} 处匹配 · 已搜索 ${report.files} 个文件`);
++  return <div className="quick-backdrop" onClick={onClose}>
++    <section ref={section} className="quick-open workspace-search" role="dialog" aria-modal="true" aria-label="全文搜索" onClick={e => e.stopPropagation()} onKeyDown={e => {
++      if (e.key === "Escape") { e.preventDefault(); onClose(); }
++      if ((e.key === "ArrowDown" || e.key === "ArrowUp") && report.hits.length) {
++        e.preventDefault(); setSelected(n => Math.max(0, Math.min(report.hits.length - 1, n + (e.key === "ArrowDown" ? 1 : -1))));
++      }
++      if (e.key === "Enter" && !(e.target instanceof HTMLButtonElement) && report.hits[selected]) { e.preventDefault(); open(report.hits[selected]); }
++      if (e.key === "Tab") {
++        const controls = Array.from(section.current?.querySelectorAll<HTMLElement>("*") ?? [])
++          .filter(element => ["INPUT", "BUTTON", "SUMMARY"].includes(element.tagName) && element.tabIndex >= 0 && !element.hasAttribute("disabled"));
++        if (!controls?.length) return;
++        const first = controls[0], last = controls[controls.length - 1];
++        if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
++        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
++      }
++    }}>
++      <div className="quick-search-row"><Icon name="text-search" size={21} />
++        <input ref={input} aria-label="搜索正文" placeholder="搜索正文，按原文匹配…" maxLength={256} value={query} onChange={e => setQuery(e.target.value)} />
++        <button type="button" className="tree-action" aria-label="关闭全文搜索" onClick={onClose}><Icon name="close" /></button>
++      </div>
++      <div className="workspace-search-options"><label><input type="checkbox" checked={caseSensitive} onChange={e => setCaseSensitive(e.target.checked)} />区分大小写</label>
++        <span>全文搜索</span>{busy ? <button type="button" className="btn" onClick={() => controller.current?.abort()}>停止搜索</button> : null}</div>
++      <p className="quick-results-meta" role="status">{status}</p>
++      {report.limits.length ? <div className="search-limits" role="note"><strong>结果未覆盖全部文件</strong>{report.limits.map(text => <span key={text}>{text}</span>)}</div> : null}
++      <div className="quick-results" ref={results}>{report.hits.map((hit, index) => <button type="button" key={`${hit.root}\0${hit.path}\0${hit.from}`} tabIndex={-1}
++        aria-label={`${hit.label} 第 ${hit.line} 行 第 ${hit.column} 列`} aria-current={index === selected ? "true" : undefined} className={index === selected ? "is-active search-hit" : "search-hit"}
++        onPointerMove={e => { if (e.pointerType === "mouse" && e.buttons === 0) setSelected(index); }} onClick={() => open(hit)}>
++        <span className="search-hit-heading"><Icon name="document" size={15} /><span>{hit.label}</span><small>第 {hit.line} 行{hit.draft ? " · 编辑中" : ""}</small></span>
++        <span className="search-snippet">{hit.snippet.slice(0, hit.snippetFrom)}<mark>{hit.snippet.slice(hit.snippetFrom, hit.snippetTo)}</mark>{hit.snippet.slice(hit.snippetTo)}</span>
++      </button>)}</div>
++      {!busy && query && !error && !report.hits.length ? <div className="quick-empty"><Icon name="text-search" size={26} /><p>没有找到匹配的内容</p><span>换个关键词，或关闭区分大小写</span></div> : null}
++      {report.skipped ? <details className="search-skipped"><summary>已跳过 {report.skipped} 个文件或目录</summary>{report.skippedExamples.map((text, i) => <p key={i}>{text}</p>)}</details> : null}
++      <footer className="quick-footer"><span><kbd>↑</kbd><kbd>↓</kbd> 选择</span><span><kbd>Enter</kbd> 定位源码</span><span><kbd>Esc</kbd> 关闭</span></footer>
++    </section>
++  </div>;
++}
+diff --git a/src/reading-studio.css b/src/reading-studio.css
+index 0820438..75c7dea 100644
+--- a/src/reading-studio.css
++++ b/src/reading-studio.css
+@@ -429,6 +429,21 @@
+   .markdown-body { margin-block: calc(8px / var(--reading-zoom)); }
+ }
+ /* Feedback remains legible with no animation, including a live OS preference change. */
++.workspace-search { width: min(760px, calc(100vw - 32px)); }
++.workspace-search-options { display: flex; align-items: center; gap: 16px; padding: 10px 18px; font-size: 12px; color: var(--fg-secondary); }
++.workspace-search-options label { display: flex; align-items: center; gap: 6px; color: var(--fg); cursor: pointer; }
++.workspace-search-options > span { margin-left: auto; }
++.workspace-search-options .btn { padding: 4px 10px; }
++.workspace-search .quick-results .search-hit { display: flex; flex-direction: column; align-items: stretch; gap: 7px; padding: 12px 16px; }
++.search-hit-heading { display: flex; align-items: center; gap: 8px; font-size: 12px; }
++.search-hit-heading > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
++.search-hit-heading small { color: var(--fg-secondary); flex-shrink: 0; }
++.search-snippet { display: block; text-align: left; white-space: pre; overflow: hidden; text-overflow: ellipsis; font-family: var(--font-mono); font-size: 13px; color: var(--fg); }
++.search-snippet mark { padding: 1px 2px; border-radius: 3px; color: inherit; background: #f8da7b88; }
++.search-limits { display: flex; flex-direction: column; gap: 3px; padding: 9px 18px; font-size: 12px; color: var(--fg); background: #f8da7b22; }
++.search-skipped { padding: 8px 18px; color: var(--fg-secondary); font-size: 12px; }
++.search-skipped summary { cursor: pointer; }
++.search-skipped p { margin: 5px 0; overflow-wrap: anywhere; }
+ @media (prefers-reduced-motion: reduce) {
+   .quick-backdrop, .quick-open, .settings-popover, .context-menu, .document-panel-header, .ui-tooltip,
+   .document-tab-visual::before { animation: none !important; }
+diff --git a/src/search/workspaceSearch.test.ts b/src/search/workspaceSearch.test.ts
+new file mode 100644
+index 0000000..32c3726
+--- /dev/null
++++ b/src/search/workspaceSearch.test.ts
+@@ -0,0 +1,134 @@
++import { describe, expect, it, vi } from "vitest";
++import { MemoryStorageProvider } from "../storage/memory";
++import { isSearchablePath, relocateSearchHit, searchText, searchWorkspace } from "./workspaceSearch";
++
++const roots = [{ root: "one", name: "One" }];
++function run(initial: Record<string, string>, options: Partial<Parameters<typeof searchWorkspace>[0]> = {}) {
++  const provider = new MemoryStorageProvider(initial);
++  return searchWorkspace({ roots, providerFor: () => provider, query: "needle", ...options });
++}
++describe("workspace full-text search", () => {
++  it("searches literal syntax without treating it as a regex", () => {
++    const text = "a+b[0] aab0 A+B[0]";
++    expect(searchText(text, "a+b[0]")).toHaveLength(2);
++    expect(searchText(text, "a+b[0]", true)).toHaveLength(1);
++  });
++  it("retains UTF-16 offsets and correct LF line/column for Chinese and emoji", () => {
++    const text = "İ 😀\n甲😀needle\nneedle";
++    const hits = searchText(text, "needle");
++    expect(hits[0]).toEqual({ from: 8, to: 14, line: 2, column: 4 });
++    expect(hits[1]).toEqual({ from: 15, to: 21, line: 3, column: 1 });
++    expect(text.slice(hits[0].from, hits[0].to)).toBe("needle");
++  });
++  it("handles repeated and multiline literal matches", () => {
++    expect(searchText("x\nx\nx", "x").map(x => x.line)).toEqual([1, 2, 3]);
++    expect(searchText("x\nx\nx", "x\nx")).toEqual([{ from: 0, to: 3, line: 1, column: 1 }]);
++  });
++  it("includes ordinary text/source names and excludes known binary extensions", () => {
++    for (const name of ["a.md", "b.py", "LICENSE", "Dockerfile", "foo", ".env", "x.json"]) expect(isSearchablePath(name)).toBe(true);
++    for (const name of ["x.png", "x.exe", "x.pdf", "x.zip"]) expect(isSearchablePath(name)).toBe(false);
++  });
++  it("searches nested files in all roots and keeps same relative paths separate", async () => {
++    const one = new MemoryStorageProvider({ "deep/a.md": "needle", "a.txt": "no" });
++    const two = new MemoryStorageProvider({ "deep/a.md": "NEEDLE" });
++    const report = await searchWorkspace({ roots: [...roots, { root: "two", name: "Two" }], providerFor: root => root === "one" ? one : two, query: "needle" });
++    expect(report.hits.map(x => x.label)).toEqual(["One/deep/a.md", "Two/deep/a.md"]);
++    expect(report.files).toBe(3);
++  });
++  it("searches draft text once, including a buffer whose file was deleted", async () => {
++    const report = await run({ "a.md": "needle disk", "b.md": "disk" }, { buffers: [
++      { workspaceRoot: "one", path: "a.md", text: "draft needle" },
++      { workspaceRoot: "one", path: "gone.md", text: "needle deleted" },
++    ] });
++    expect(report.hits).toHaveLength(2);
++    expect(report.hits.every(x => x.draft)).toBe(true);
++    expect(report.hits[0].snippet).toBe("draft needle");
++    expect(report.files).toBe(3);
++  });
++  it("normalizes Windows roots/path identities without duplicate disk/buffer hits", async () => {
++    const report = await run({ "a.md": "needle disk" }, { roots: [{ root: "D:/Work", name: "Work" }], buffers: [{ workspaceRoot: "d:\\work", path: "A.md", text: "needle draft" }] });
++    expect(report.hits).toHaveLength(1);
++    expect(report.hits[0].draft).toBe(true);
++  });
++  it("does not read generated directories or binary files", async () => {
++    const provider = new MemoryStorageProvider({ "node_modules/a.md": "needle", ".git/a.md": "needle", "dist/a.md": "needle", "a.png": "needle", "a.md": "needle" });
++    const listing = vi.spyOn(provider, "listDirectoryLimited");
++    const read = vi.spyOn(provider, "readFileLimited");
++    const report = await searchWorkspace({ roots, providerFor: () => provider, query: "needle" });
++    expect(report.hits).toHaveLength(1);
++    expect(listing).toHaveBeenCalledTimes(1);
++    expect(read).toHaveBeenCalledTimes(1);
++    expect(report.skipped).toBe(4);
++  });
++  it("rejects binary contents even behind a text extension", async () => {
++    const report = await run({ "a.md": "needle\0binary", "b.txt": "needle\x01\x02\x03" });
++    expect(report.hits).toHaveLength(0);
++    expect(report.skipped).toBe(2);
++  });
++  it("shows bounded listing truncation and caps result/file count", async () => {
++    const report = await run({ "a.md": "needle needle", "b.md": "needle", "c.md": "needle" }, { limits: { perDirectory: 2, hits: 1 } });
++    expect(report.hits).toHaveLength(1);
++    expect(report.limits.join(" ")).toContain("单目录");
++    expect(report.limits.join(" ")).toContain("结果上限");
++    const files = await run({ "a.md": "none", "b.md": "needle" }, { limits: { files: 1 } });
++    expect(files.files).toBe(1); expect(files.limits.join(" ")).toContain("文件上限");
++  });
++  it("bounds directory/entry traversal independently of text file count", async () => {
++    const report = await run({ "a/a.md": "needle", "b/b.md": "needle", "c/c.md": "needle" }, { limits: { directories: 1 } });
++    expect(report.hits).toHaveLength(0);
++    expect(report.limits.join(" ")).toContain("目录");
++    const entries = await run({ "a.png": "", "b.png": "", "c.md": "needle" }, { limits: { entries: 1 } });
++    expect(entries.hits).toHaveLength(0); expect(entries.limits.length).toBeGreaterThan(0);
++  });
++  it("skips overlarge files without reading and reserves total byte budget", async () => {
++    const provider = new MemoryStorageProvider({ "a.md": "needle".repeat(20), "b.md": "needle", "c.md": "needle" });
++    const read = vi.spyOn(provider, "readFileLimited");
++    const report = await searchWorkspace({ roots, providerFor: () => provider, query: "needle", limits: { fileBytes: 8, totalBytes: 10 } });
++    expect(read).toHaveBeenCalledTimes(1); expect(read).toHaveBeenCalledWith("b.md", 6);
++    expect(report.bytes).toBe(7); expect(report.skipped).toBe(2);
++  });
++  it("reserves failed/growing reads so repeated errors cannot bypass total budget", async () => {
++    const provider = new MemoryStorageProvider({ "a.md": "needle", "b.md": "needle" });
++    vi.spyOn(provider, "readFileLimited").mockRejectedValue(new Error("grew"));
++    const report = await searchWorkspace({ roots, providerFor: () => provider, query: "needle", limits: { totalBytes: 8 } });
++    expect(provider.readFileLimited).toHaveBeenCalledTimes(1); expect(report.bytes).toBe(7);
++    expect(report.hits).toHaveLength(0);
++  });
++  it("continues past unreadable entries and reports a capped list of examples", async () => {
++    const initial = Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`${i}.md`, "needle"]));
++    const provider = new MemoryStorageProvider(initial);
++    vi.spyOn(provider, "readFileLimited").mockRejectedValue(new Error("denied"));
++    const report = await searchWorkspace({ roots, providerFor: () => provider, query: "needle" });
++    expect(report.skipped).toBe(20); expect(report.skippedExamples).toHaveLength(12);
++  });
++  it("reports unavailable directories/roots", async () => {
++    const provider = new MemoryStorageProvider();
++    vi.spyOn(provider, "listDirectoryLimited").mockRejectedValue(new Error("denied"));
++    expect((await searchWorkspace({ roots, providerFor: () => provider, query: "needle" })).skipped).toBe(1);
++    expect((await searchWorkspace({ roots, providerFor: () => null, query: "needle" })).skipped).toBe(1);
++  });
++  it("cancels before scanning and after asynchronous listing/read without stale hits", async () => {
++    const controller = new AbortController(); controller.abort();
++    expect((await run({ "a.md": "needle" }, { signal: controller.signal })).cancelled).toBe(true);
++    const later = new AbortController(); const provider = new MemoryStorageProvider({ "a.md": "needle" });
++    const original = provider.listDirectoryLimited.bind(provider);
++    vi.spyOn(provider, "listDirectoryLimited").mockImplementation(async (...args) => { const batch = await original(...args); later.abort(); return batch; });
++    const read = vi.spyOn(provider, "readFileLimited");
++    const report = await searchWorkspace({ roots, providerFor: () => provider, query: "needle", signal: later.signal });
++    expect(report.cancelled).toBe(true); expect(read).not.toHaveBeenCalled();
++    const during = new AbortController(); const other = new MemoryStorageProvider({ "a.md": "needle" });
++    const originalRead = other.readFileLimited.bind(other);
++    vi.spyOn(other, "readFileLimited").mockImplementation(async (...args) => { const file = await originalRead(...args); during.abort(); return file; });
++    const done = await searchWorkspace({ roots, providerFor: () => other, query: "needle", signal: during.signal });
++    expect(done.cancelled).toBe(true); expect(done.hits).toHaveLength(0);
++  });
++  it("relocates stale offsets in the current buffer and rejects removed matches", async () => {
++    const hit = (await run({ "a.md": "needle" })).hits[0];
++    expect(relocateSearchHit("prefix needle", hit, "needle", false)).toMatchObject({ from: 7, to: 13 });
++    expect(relocateSearchHit("removed", hit, "needle", false)).toBeNull();
++  });
++  it("rejects overlong queries and keeps blank queries idle", async () => {
++    expect((await run({ "a.md": "needle" }, { query: "" })).files).toBe(0);
++    await expect(run({}, { query: "x".repeat(257) })).rejects.toThrow("256");
++  });
++});
+diff --git a/src/search/workspaceSearch.ts b/src/search/workspaceSearch.ts
+new file mode 100644
+index 0000000..f404dbb
+--- /dev/null
++++ b/src/search/workspaceSearch.ts
+@@ -0,0 +1,166 @@
++import { assertInsideWorkspace, basenameOf, extensionOf } from "../storage/paths";
++import type { StorageProvider, WorkspaceInfo } from "../storage/types";
++import { documentId } from "../workspace/documentTabs";
++import type { SourceRange } from "../markdown/sourceRanges";
++
++export interface SearchBuffer { workspaceRoot: string; path: string; text: string }
++export interface SearchHit extends SourceRange {
++  root: string; path: string; label: string; line: number; column: number;
++  snippet: string; snippetFrom: number; snippetTo: number; matchText: string; draft: boolean;
++}
++export interface SearchLimits { files: number; directories: number; entries: number; perDirectory: number; fileBytes: number; totalBytes: number; hits: number }
++export const SEARCH_LIMITS: SearchLimits = { files: 10_000, directories: 2_000, entries: 20_000, perDirectory: 1_000, fileBytes: 1_048_576, totalBytes: 67_108_864, hits: 1_000 };
++const IGNORED_DIRECTORIES = new Set([".git", "node_modules", "target", "dist", "build", ".cache"]);
++const TEXT_EXTENSIONS = new Set("md markdown mdown mkd txt text log csv tsv json jsonc yaml yml toml xml html htm css scss sass less js jsx ts tsx mjs cjs py rs c h cpp hpp cs java kt go rb sh bash ps1 bat cmd ini conf cfg sql tex bib rst adoc vue svelte r m cmake properties env gitignore gitattributes editorconfig".split(" ").map(x => `.${x}`));
++const TEXT_NAMES = new Set(["readme", "license", "licence", "dockerfile", "makefile", ".env", ".gitignore", ".gitattributes", ".editorconfig"]);
++export function isSearchablePath(path: string): boolean {
++  const name = basenameOf(path).toLowerCase();
++  return TEXT_NAMES.has(name) || TEXT_EXTENSIONS.has(extensionOf(path)) || !name.includes(".");
++}
++export interface SearchReport {
++  hits: SearchHit[]; files: number; bytes: number; skipped: number;
++  skippedExamples: string[]; limits: string[]; cancelled: boolean;
++}
++export function emptySearchReport(): SearchReport { return { hits: [], files: 0, bytes: 0, skipped: 0, skippedExamples: [], limits: [], cancelled: false }; }
++function matcher(query: string, caseSensitive: boolean): RegExp {
++  return new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), caseSensitive ? "gu" : "giu");
++}
++/** Literal Unicode matching retains native UTF-16 offsets used by CodeMirror. */
++export function searchText(text: string, query: string, caseSensitive = false, maxHits = SEARCH_LIMITS.hits): Array<SourceRange & { line: number; column: number }> {
++  if (!query || query.length > 256 || maxHits < 1) return [];
++  const matches: Array<SourceRange & { line: number; column: number }> = [];
++  let line = 1, lineStart = 0, scanned = 0;
++  for (const match of text.matchAll(matcher(query, caseSensitive))) {
++    const from = match.index;
++    for (let i = scanned; i < from; i++) if (text[i] === "\n") { line++; lineStart = i + 1; }
++    scanned = from;
++    matches.push({ from, to: from + match[0].length, line, column: from - lineStart + 1 });
++    if (matches.length >= maxHits) break;
++  }
++  return matches;
++}
++export function relocateSearchHit(text: string, hit: SearchHit, query: string, caseSensitive: boolean): SourceRange | null {
++  const matches = searchText(text, query, caseSensitive);
++  if (!matches.length) return null;
++  return matches.reduce((closest, next) => Math.abs(next.from - hit.from) < Math.abs(closest.from - hit.from) ? next : closest);
++}
++function binaryText(text: string): boolean {
++  if (text.includes("\0")) return true;
++  const sample = text.slice(0, 8_192);
++  let controls = 0;
++  for (const c of sample) if (c.charCodeAt(0) < 32 && !"\n\r\t\f".includes(c)) controls++;
++  return controls > Math.max(1, sample.length * 0.01);
++}
++export async function searchWorkspace({ roots, providerFor, buffers = [], query, caseSensitive = false, signal, limits: overrides = {}, onProgress }: {
++  roots: WorkspaceInfo[]; providerFor(root: string): StorageProvider | null; buffers?: SearchBuffer[];
++  query: string; caseSensitive?: boolean; signal?: AbortSignal; limits?: Partial<SearchLimits>; onProgress?(report: SearchReport): void;
++}): Promise<SearchReport> {
++  const report = emptySearchReport();
++  if (!query) return report;
++  if (query.length > 256) throw new Error("搜索词最多 256 个字符");
++  const bounds = { ...SEARCH_LIMITS };
++  for (const key of Object.keys(bounds) as Array<keyof SearchLimits>) {
++    const value = overrides[key];
++    if (value !== undefined && Number.isInteger(value) && value > 0) bounds[key] = Math.min(bounds[key], value);
++  }
++  const seen = new Set<string>();
++  const seenDirectories = new Set<string>();
++  const bufferMap = new Map(buffers.map(buffer => [documentId(buffer.workspaceRoot, buffer.path), buffer]));
++  let entries = 0;
++  const cancelled = (): boolean => { if (signal?.aborted) report.cancelled = true; return report.cancelled; };
++  const limit = (message: string): void => { if (!report.limits.includes(message)) report.limits.push(message); };
++  const skip = (path: string, reason: string): void => {
++    report.skipped++;
++    if (report.skippedExamples.length < 12) report.skippedExamples.push(`${path} · ${reason}`);
++  };
++  const stopped = (): boolean => {
++    if (cancelled()) return true;
++    if (report.files >= bounds.files) { limit(`达到 ${bounds.files} 个文件上限`); return true; }
++    if (report.bytes >= bounds.totalBytes) { limit("达到总读取大小上限"); return true; }
++    if (report.hits.length >= bounds.hits) { limit(`达到 ${bounds.hits} 条结果上限`); return true; }
++    return false;
++  };
++  const consume = (root: WorkspaceInfo, path: string, text: string, draft: boolean, bytes: number): void => {
++    report.files++;
++    report.bytes += bytes;
++    if (binaryText(text)) { skip(`${root.name}/${path}`, "二进制内容"); return; }
++    for (const range of searchText(text, query, caseSensitive, bounds.hits - report.hits.length)) {
++      const lineStart = range.from === 0 ? 0 : text.lastIndexOf("\n", range.from - 1) + 1;
++      const newline = text.indexOf("\n", range.to);
++      const start = Math.max(lineStart, range.from - 60);
++      const end = Math.min(newline < 0 ? text.length : newline, range.to + 80);
++      report.hits.push({ ...range, root: root.root, path, label: `${root.name}/${path}`, snippet: text.slice(start, end).replace(/\n/g, "↵"), snippetFrom: range.from - start, snippetTo: range.to - start, matchText: text.slice(range.from, range.to), draft });
++    }
++    if (report.files % 20 === 0) onProgress?.({ ...report, hits: [...report.hits] });
++  };
++  // Search buffers first, including drafts whose disk file was deleted meanwhile.
++  for (const root of roots) for (const buffer of buffers) {
++    if (documentId(root.root, "") !== documentId(buffer.workspaceRoot, "")) continue;
++    if (stopped()) return report;
++    const id = documentId(root.root, buffer.path);
++    if (seen.has(id)) continue;
++    seen.add(id);
++    if (!isSearchablePath(buffer.path) || buffer.path.split("/").some(x => IGNORED_DIRECTORIES.has(x.toLowerCase()))) { skip(`${root.name}/${buffer.path}`, "非搜索范围"); continue; }
++    const bytes = new TextEncoder().encode(buffer.text).length;
++    if (bytes > bounds.fileBytes || bytes > bounds.totalBytes - report.bytes) {
++      if (bytes <= bounds.fileBytes) limit("总读取预算不足，部分文件未搜索");
++      skip(`${root.name}/${buffer.path}`, "超过读取大小上限"); continue;
++    }
++    consume(root, buffer.path, buffer.text, true, bytes);
++    if (report.files % 20 === 0) await new Promise(resolve => setTimeout(resolve, 0));
++  }
++  for (const root of roots) {
++    if (stopped()) break;
++    const provider = providerFor(root.root);
++    if (!provider) { skip(root.name, "目录已卸载"); continue; }
++    const queue = [""];
++    let cursor = 0;
++    while (cursor < queue.length && !stopped()) {
++      if (seenDirectories.size >= bounds.directories || entries >= bounds.entries) { limit("达到目录/条目遍历上限"); break; }
++      const path = queue[cursor++];
++      const id = documentId(root.root, path);
++      if (seenDirectories.has(id)) continue;
++      seenDirectories.add(id);
++      try {
++        const batch = await provider.listDirectoryLimited(path, Math.min(bounds.perDirectory, bounds.entries - entries));
++        if (cancelled()) break;
++        if (batch.truncated) limit(`${root.name}/${path || "（根目录）"}：超过单目录 ${bounds.perDirectory} 项上限`);
++        for (const entry of batch.entries) {
++          if (stopped()) break;
++          if (++entries > bounds.entries) { limit("达到条目遍历上限"); break; }
++          const safePath = assertInsideWorkspace(entry.path);
++          if (entry.kind === "directory") {
++            if (IGNORED_DIRECTORIES.has(entry.name.toLowerCase())) skip(`${root.name}/${safePath}`, "跳过生成/VCS目录");
++            else if (queue.length < bounds.directories) queue.push(safePath);
++            else limit("达到目录遍历上限");
++            continue;
++          }
++          const fileId = documentId(root.root, safePath);
++          if (seen.has(fileId) || bufferMap.has(fileId)) continue;
++          seen.add(fileId);
++          if (!isSearchablePath(safePath)) { skip(`${root.name}/${safePath}`, "非文本文件"); continue; }
++          const maxBytes = Math.min(bounds.fileBytes, bounds.totalBytes - report.bytes - 1);
++          if (maxBytes < 1) { limit("达到总读取大小上限"); break; }
++          if ((entry.size ?? 0) > maxBytes) {
++            if ((entry.size ?? 0) <= bounds.fileBytes) limit("总读取预算不足，部分文件未搜索");
++            skip(`${root.name}/${safePath}`, "超过读取大小上限"); continue;
++          }
++          // Reserve the native read plus its one-byte oversize probe before I/O.
++          // Enforce the listed size as well, so growing/failed files cannot evade the total budget.
++          const readLimit = Math.min(maxBytes, Math.max(1, entry.size ?? maxBytes));
++          report.bytes += readLimit + 1;
++          try {
++            const file = await provider.readFileLimited(safePath, readLimit);
++            if (cancelled()) break;
++            const bytes = Math.max(new TextEncoder().encode(file.text).length, entry.size ?? 0);
++            if (bytes > maxBytes) { skip(`${root.name}/${safePath}`, "超过读取大小上限"); continue; }
++            consume(root, safePath, file.text, false, 0);
++          } catch { if (!cancelled()) skip(`${root.name}/${safePath}`, "无法读取"); }
++        }
++      } catch { if (!cancelled()) skip(`${root.name}/${path}`, "无法列出目录"); }
++      await new Promise(resolve => setTimeout(resolve, 0));
++    }
++  }
++  stopped();
++  return report;
++}
+diff --git a/src/storage/memory.ts b/src/storage/memory.ts
+index 667aedc..109d448 100644
+--- a/src/storage/memory.ts
++++ b/src/storage/memory.ts
+@@ -17,6 +17,7 @@ import {
+   StorageError,
+   WrongKindError,
+   type DirEntry,
++  type DirectoryBatch,
+   type Eol,
+   type FileChange,
+   type FileChangeKind,
+@@ -183,6 +184,35 @@ export class MemoryStorageProvider implements StorageProvider {
+     };
+   }
+ 
++  async listDirectoryLimited(path: RelPath, limit: number): Promise<DirectoryBatch> {
++    const target = assertInsideWorkspace(path);
++    this.requireDirectory(target);
++    if (!Number.isInteger(limit) || limit < 1 || limit > 1_000) throw new StorageError("目录搜索上限必须在 1–1000 之间");
++    const entries: DirEntry[] = [];
++    let truncated = false;
++    const add = (entry: DirEntry): boolean => {
++      if (entries.length === limit) { truncated = true; return false; }
++      entries.push(entry); return true;
++    };
++    for (const path of this.directories) {
++      if (!path || dirnameOf(path) !== target) continue;
++      if (!add({ name: basenameOf(path), path, kind: "directory" })) break;
++    }
++    if (!truncated) for (const [path, file] of this.files) {
++      if (dirnameOf(path) !== target) continue;
++      if (!add({ name: basenameOf(path), path, kind: "file", size: new TextEncoder().encode(file.text).length, mtimeMs: file.mtimeMs })) break;
++    }
++    entries.sort((a, b) => a.kind === b.kind ? a.name.localeCompare(b.name) : a.kind === "directory" ? -1 : 1);
++    return { entries, truncated };
++  }
++
++  async readFileLimited(path: RelPath, maxBytes: number): Promise<FileContent> {
++    if (!Number.isInteger(maxBytes) || maxBytes < 1 || maxBytes > 1_048_576) throw new StorageError("搜索文件上限必须在 1–1048576 字节之间");
++    const file = await this.readFile(path);
++    if (new TextEncoder().encode(file.text).length > maxBytes) throw new StorageError("文件超过搜索大小上限");
++    return file;
++  }
++
+   async writeFile(
+     path: RelPath,
+     text: string,
+diff --git a/src/storage/searchBounds.test.ts b/src/storage/searchBounds.test.ts
+new file mode 100644
+index 0000000..51dde7b
+--- /dev/null
++++ b/src/storage/searchBounds.test.ts
+@@ -0,0 +1,28 @@
++import { describe, expect, it, vi } from "vitest";
++const { invokeMock } = vi.hoisted(() => ({ invokeMock: vi.fn() }));
++vi.mock("@tauri-apps/api/core", () => ({ invoke: invokeMock }));
++import { MemoryStorageProvider } from "./memory";
++import { TauriStorageProvider } from "./tauri";
++
++describe("search-only storage contracts", () => {
++  it("maps bounded commands/arguments without changing normal tree APIs", async () => {
++    invokeMock.mockImplementation(async (command, args) => command === "open_workspace" ? { root: args.root, name: "root" } : command === "list_directory_limited" ? { entries: [], truncated: true } : { text: "x" });
++    const provider = new TauriStorageProvider(); await provider.openWorkspace("D:/root");
++    expect(await provider.listDirectoryLimited("docs", 100)).toEqual({ entries: [], truncated: true });
++    expect(invokeMock).toHaveBeenLastCalledWith("list_directory_limited", { root: "D:/root", path: "docs", limit: 100 });
++    await provider.readFileLimited("docs/a.md", 1024);
++    expect(invokeMock).toHaveBeenLastCalledWith("read_file_limited", { root: "D:/root", path: "docs/a.md", maxBytes: 1024 });
++  });
++  it("bounds memory listings at collection and measures UTF-8 bytes", async () => {
++    const provider = new MemoryStorageProvider({ "a.md": "😀中文", "b.md": "b", "c.md": "c" });
++    const batch = await provider.listDirectoryLimited("", 2);
++    expect(batch.entries).toHaveLength(2); expect(batch.truncated).toBe(true);
++    expect(batch.entries[0].size).toBe(10);
++    expect(await provider.listDirectory("" )).toHaveLength(3);
++    await expect(provider.readFileLimited("a.md", 9)).rejects.toThrow("上限");
++    expect((await provider.readFileLimited("a.md", 10)).text).toBe("😀中文");
++    await expect(provider.listDirectoryLimited("", 0)).rejects.toThrow();
++    await expect(provider.listDirectoryLimited("", 1001)).rejects.toThrow();
++    await expect(provider.readFileLimited("a.md", 1_048_577)).rejects.toThrow();
++  });
++});
+diff --git a/src/storage/tauri.ts b/src/storage/tauri.ts
+index 34bd3d5..29eff14 100644
+--- a/src/storage/tauri.ts
++++ b/src/storage/tauri.ts
+@@ -22,6 +22,7 @@ import {
+   StorageError,
+   WrongKindError,
+   type DirEntry,
++  type DirectoryBatch,
+   type FileChange,
+   type FileContent,
+   type ExternalPathTarget,
+@@ -145,6 +146,14 @@ export class TauriStorageProvider implements StorageProvider {
+     return this.call<DirEntry[]>("list_directory", { root: this.root(), path });
+   }
+ 
++  async listDirectoryLimited(path: RelPath, limit: number): Promise<DirectoryBatch> {
++    return this.call<DirectoryBatch>("list_directory_limited", { root: this.root(), path, limit });
++  }
++
++  async readFileLimited(path: RelPath, maxBytes: number): Promise<FileContent> {
++    return this.call<FileContent>("read_file_limited", { root: this.root(), path, maxBytes });
++  }
++
+   async readFile(path: RelPath): Promise<FileContent> {
+     return this.call<FileContent>("read_file", { root: this.root(), path });
+   }
+diff --git a/src/storage/types.ts b/src/storage/types.ts
+index 42bc989..95a40b7 100644
+--- a/src/storage/types.ts
++++ b/src/storage/types.ts
+@@ -49,6 +49,9 @@ export interface FileContent {
+   mtimeMs: number;
+ }
+ 
++/** Search-only bounded listing. Tree browsing continues to use listDirectory. */
++export interface DirectoryBatch { entries: DirEntry[]; truncated: boolean }
++
+ export interface WriteOptions {
+   /** 写回时使用的行尾风格；缺省沿用读取时的风格 */
+   eol?: Eol;
+@@ -101,6 +104,11 @@ export interface StorageProvider {
+   /** 列出某目录的直接子项（不递归） */
+   listDirectory(path: RelPath): Promise<DirEntry[]>;
+ 
++  listDirectoryLimited(path: RelPath, limit: number): Promise<DirectoryBatch>;
++
++  /** Enforce the read limit before allocating/decode, including file growth races. */
++  readFileLimited(path: RelPath, maxBytes: number): Promise<FileContent>;
++
+   /** 读取文本文件 */
+   readFile(path: RelPath): Promise<FileContent>;
+ 
+diff --git a/src/workspace/useWorkspace.ts b/src/workspace/useWorkspace.ts
+index c48e6a2..514a4ed 100644
+--- a/src/workspace/useWorkspace.ts
++++ b/src/workspace/useWorkspace.ts
+@@ -499,7 +499,7 @@ export function useWorkspace(
+   openFileRef.current = openFile;
+ 
+   const fileFor = useCallback((root: string, path: RelPath): OpenFileState | null => {
+-    return documents[documentId(root, path)] ?? null;
++    return documentsRef.current[documentId(root, path)] ?? null;
+   }, [documents]);
+ 
+   const isDocumentDirty = useCallback((root: string, path: RelPath): boolean => {

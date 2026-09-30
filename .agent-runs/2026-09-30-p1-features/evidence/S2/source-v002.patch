@@ -1,0 +1,461 @@
+diff --git a/docs/p1-features.md b/docs/p1-features.md
+index 2b4462e..afbb3f9 100644
+--- a/docs/p1-features.md
++++ b/docs/p1-features.md
+@@ -12,6 +12,14 @@
+ 
+ 超限与跳过情况在面板中显示，截断结果不会标为完整检索。停止搜索保留已找到的结果；输入新关键词重新检索。搜索不建立后台索引，不修改磁盘文件。
+ 
++## 离线 Mermaid 图表
++
++使用语言标记为 `mermaid` 的代码围栏。流程图、时序图等常用图表会在预览中显示为图形；复制按钮复制原始 Mermaid 代码，双击图形可编辑整个代码围栏，修改后重新渲染。语法错误时保留原始代码并显示原因。
++
++图表运行库是锁定版本的 `@mermaid-js/tiny@12.0.0`，随程序离线打包，仅首次遇到图表时加载。使用固定严格配置，禁用图表内配置、外部资源、嵌入 HTML 和点击脚本。每篇文档最多渲染 30 个图表，每个不超过 20,000 字符、500 个语句分隔或 200 条边。生成的 SVG 另行净化并隔离样式；文档 HTML 的安全白名单保持原有约束。
++
++Tiny 版本不包含 mindmap、architecture、图表内部 KaTeX、ELK 布局及内部按图表类型加载功能。遇到不支持的类型请使用原代码展示。图表文字采用本机字体；不自动下载网络字体。依赖许可证为 MIT。
++
+ ## 后续本轮交付
+ 
+-Mermaid 本地图表渲染，以及当前文档 PDF / 独立 HTML 导出，按已批准的方案依次实现；本节不表示它们已经交付。
++当前文档 PDF / 独立 HTML 导出按已批准的方案继续实现；本节不表示导出已经交付。
+diff --git a/e2e/mermaid.spec.ts b/e2e/mermaid.spec.ts
+new file mode 100644
+index 0000000..5669582
+--- /dev/null
++++ b/e2e/mermaid.spec.ts
+@@ -0,0 +1,59 @@
++import { expect, test, type Page } from "@playwright/test";
++async function replaceEditorText(page: Page, text: string) {
++  await page.getByTestId("editor").locator(".cm-content").click();
++  await page.keyboard.press("Control+a"); await page.keyboard.insertText(text);
++}
++
++test.beforeEach(async ({ page }) => {
++  await page.goto("/");
++  await page.getByTestId("open-workspace").click();
++  await page.getByTestId("tree-item-README.md").click();
++  await page.getByTestId("view-mode-select").selectOption("split");
++});
++
++test("loads locally on demand and renders flowcharts and sequence diagrams", async ({ page }) => {
++  await expect(page.locator("script[data-mdreader-mermaid]")).toHaveCount(0);
++  const requests: string[] = []; page.on("request", request => requests.push(request.url()));
++  await replaceEditorText(page, "```mermaid\nflowchart LR\n A[开始] --> B[完成]\n```\n\n```mermaid\nsequenceDiagram\n participant A as 读者\n participant B as 文档\n A->>B: 打开\n B-->>A: 完成\n```");
++  const diagrams = page.locator(".mermaid-diagram svg");
++  await expect(diagrams).toHaveCount(2);
++  await expect(diagrams.first()).toBeVisible();
++  await expect(diagrams.first()).toContainText("开始");
++  await expect(diagrams.nth(1)).toContainText("读者");
++  await expect(page.locator(".mermaid-error")).toHaveCount(0);
++  await expect(page.locator("script[data-mdreader-mermaid]")).toHaveCount(1);
++  expect(requests.filter(url => url.includes("mermaid.tiny")).length).toBe(1);
++  expect(requests.every(url => new URL(url).hostname === "localhost")).toBe(true);
++  const ids = await diagrams.locator("[id]").evaluateAll(nodes => nodes.map(node => node.id));
++  expect(new Set(ids).size).toBe(ids.length);
++});
++test("rendered diagrams retain exact source copying and double-click editing", async ({ page }) => {
++  await page.evaluate(() => Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (text: string) => { (window as unknown as { copiedMermaid: string }).copiedMermaid = text; } } }));
++  const source = "flowchart LR\n A[开始] --> B[完成]", markdown = `\`\`\`mermaid\n${source}\n\`\`\``;
++  await replaceEditorText(page, markdown);
++  await expect(page.locator(".mermaid-diagram svg")).toBeVisible();
++  await page.locator(".code-copy-button").click();
++  await expect(page.locator(".code-copy-button")).toHaveText("已复制");
++  expect(await page.evaluate(() => (window as unknown as { copiedMermaid: string }).copiedMermaid)).toBe(source + "\n");
++  await page.locator(".mermaid-diagram svg").dblclick();
++  const editor = page.getByTestId("preview-source-editor");
++  await expect(editor).toBeVisible();
++  expect((await editor.inputValue()).trim()).toBe(markdown);
++  await editor.fill(markdown.replace("完成", "修改后")); await editor.press("Control+Enter");
++  await expect(page.locator(".mermaid-diagram svg")).toContainText("修改后");
++  await expect(page.getByTestId("editor")).toContainText("修改后");
++});
++test("invalid syntax falls back to code without breaking ordinary code blocks", async ({ page }) => {
++  await replaceEditorText(page, "```mermaid\nnot-a-diagram\n```\n\n```js\nconst intact = 1;\n```");
++  await expect(page.locator(".mermaid-error")).toBeVisible();
++  await expect(page.locator("code.language-mermaid")).toBeVisible();
++  await expect(page.locator("code.language-js")).toContainText("const intact = 1;");
++  await expect(page.locator(".code-copy-button")).toHaveCount(2);
++});
++test("document configuration and resource directives never trigger remote requests", async ({ page }) => {
++  const external: string[] = []; page.on("request", request => { if (new URL(request.url()).hostname !== "localhost") external.push(request.url()); });
++  await replaceEditorText(page, "```mermaid\n%%{init: {}}%%\nflowchart LR\n A-->B\n```\n\n```mermaid\nflowchart LR\n A-->B\n classDef bad fill:u\\72l(https://evil.test/x)\n```\n\n```mermaid\nflowchart LR\n A-->B\n classDef bad fill:u\\rl(//example.test/paint.svg#x)\n```");
++  await expect(page.locator(".mermaid-error")).toHaveCount(3);
++  await expect(page.locator("script[data-mdreader-mermaid]")).toHaveCount(0);
++  expect(external).toEqual([]);
++});
+diff --git a/package-lock.json b/package-lock.json
+index ea67841..b4991f1 100644
+--- a/package-lock.json
++++ b/package-lock.json
+@@ -16,6 +16,7 @@
+         "@codemirror/state": "^6.7.4",
+         "@codemirror/view": "^6.43.11",
+         "@lezer/highlight": "^1.2.3",
++        "@mermaid-js/tiny": "12.0.0",
+         "@tauri-apps/api": "^2",
+         "@tauri-apps/plugin-dialog": "^2.7.3",
+         "@tauri-apps/plugin-opener": "^2",
+@@ -557,6 +558,15 @@
+       "integrity": "sha512-Wy0V7+SGUjnF9/TkiM1hKVDPj7jKXduPNboMVtHTA8dySMURWqfg/JZ9E2Sq8JgSJmkl7k7Qe9FLeMSrSraWmQ==",
+       "license": "MIT"
+     },
++    "node_modules/@mermaid-js/tiny": {
++      "version": "12.0.0",
++      "resolved": "https://registry.npmjs.org/@mermaid-js/tiny/-/tiny-12.0.0.tgz",
++      "integrity": "sha512-ZW9YXy+3tSLPscBT+NnQO0K0qYH7BGES5nExl6Snoygey7xd2N0cO7Nq30N5k/u7gIeYoCrldyVy+VTCMWrNDQ==",
++      "license": "MIT",
++      "engines": {
++        "node": ">=22.12.0"
++      }
++    },
+     "node_modules/@oxc-project/types": {
+       "version": "0.149.0",
+       "resolved": "https://registry.npmjs.org/@oxc-project/types/-/types-0.149.0.tgz",
+diff --git a/package.json b/package.json
+index 1d0f5a0..0691499 100644
+--- a/package.json
++++ b/package.json
+@@ -25,6 +25,7 @@
+     "@codemirror/state": "^6.7.4",
+     "@codemirror/view": "^6.43.11",
+     "@lezer/highlight": "^1.2.3",
++    "@mermaid-js/tiny": "12.0.0",
+     "@tauri-apps/api": "^2",
+     "@tauri-apps/plugin-dialog": "^2.7.3",
+     "@tauri-apps/plugin-opener": "^2",
+diff --git a/playwright.release.config.ts b/playwright.release.config.ts
+index f7a4c2b..1aa6ca3 100644
+--- a/playwright.release.config.ts
++++ b/playwright.release.config.ts
+@@ -4,7 +4,7 @@ import base from "./playwright.config";
+ // Exercise bundled worker/assets, not only Vite's development module graph.
+ export default defineConfig({
+   ...base,
+-  testMatch: ["workspace-search.spec.ts", "p0-completion.spec.ts", "math.spec.ts", "document-tabs.spec.ts", "appearance.spec.ts", "code-copy-feedback.spec.ts", "code-block-surfaces.spec.ts", "context-menus.spec.ts", "expressive-ui.spec.ts", "workbench-ui.spec.ts"],
++  testMatch: ["mermaid.spec.ts", "workspace-search.spec.ts", "p0-completion.spec.ts", "math.spec.ts", "document-tabs.spec.ts", "appearance.spec.ts", "code-copy-feedback.spec.ts", "code-block-surfaces.spec.ts", "context-menus.spec.ts", "expressive-ui.spec.ts", "workbench-ui.spec.ts"],
+   use: { ...base.use, baseURL: "http://localhost:14720" },
+   webServer: {
+     command: "npm run preview -- --port 14720 --strictPort",
+diff --git a/src/components/PreviewPane.tsx b/src/components/PreviewPane.tsx
+index 0307cbd..a603771 100644
+--- a/src/components/PreviewPane.tsx
++++ b/src/components/PreviewPane.tsx
+@@ -27,6 +27,7 @@ import { classifyLink, openExternalUrl } from "../markdown/links";
+ import { normalizeAnchor, resolveAnchor } from "../markdown/render";
+ import { useRenderedMarkdown } from "../markdown/useRenderedMarkdown";
+ import { useDebouncedValue } from "../markdown/useDebouncedValue";
++import { renderMermaidBlocks } from "../markdown/mermaid";
+ import { sourceRangeForPreviewSelection, syncPreviewToSource, type SourceRange } from "../markdown/sourceRanges";
+ import { CodeCopyButton } from "./CodeCopyButton";
+ import { isContextMenuKey, useContextMenu, type ContextMenuItem, type ContextMenuTrigger } from "./ContextMenu";
+@@ -436,6 +437,14 @@ export function PreviewPane({
+   }, [html, containerRef, onHeadings]);
+ 
+   // Controls live outside editable code so labels never become document text.
++  useEffect(() => {
++    const container = containerRef.current;
++    if (!container) return;
++    const request = new AbortController();
++    void renderMermaidBlocks(container, { signal: request.signal });
++    return () => request.abort();
++  }, [html, containerRef]);
++
+   useEffect(() => {
+     const container = containerRef.current;
+     if (!container) return;
+diff --git a/src/markdown/mermaid.test.ts b/src/markdown/mermaid.test.ts
+new file mode 100644
+index 0000000..840b893
+--- /dev/null
++++ b/src/markdown/mermaid.test.ts
+@@ -0,0 +1,96 @@
++import { describe, expect, it, vi } from "vitest";
++import { loadMermaid, MAX_MERMAID_DIAGRAMS, MAX_MERMAID_SOURCE, renderMermaidBlocks, sanitizeMermaidSvg, validateMermaidSource, type MermaidApi } from "./mermaid";
++import { renderMarkdown } from "./render";
++
++const diagram = "flowchart LR\n A[开始] --> B[完成]";
++const fence = (text: string) => `\`\`\`mermaid\n${text}\n\`\`\``;
++function article(text = fence(diagram)) { const root = document.createElement("article"); root.innerHTML = renderMarkdown(text); return root; }
++function api(): MermaidApi { return { initialize: vi.fn(), render: vi.fn(async id => ({ svg: `<svg xmlns="http://www.w3.org/2000/svg" id="${id}" viewBox="0 0 200 80"><text x="10" y="20">开始</text></svg>` })) }; }
++
++describe("offline Mermaid", () => {
++  it("loads one bundled classic script only on demand with fixed strict configuration", async () => {
++    const mock = api();
++    (globalThis as typeof globalThis & { mermaid?: MermaidApi }).mermaid = mock;
++    const first = loadMermaid(), second = loadMermaid();
++    expect(first).toBe(second);
++    const script = document.head.querySelector<HTMLScriptElement>("script[data-mdreader-mermaid]")!;
++    expect(script.getAttribute("src")).toContain("mermaid.tiny.js");
++    expect(script.getAttribute("src")).not.toMatch(/^https?:/);
++    script.dispatchEvent(new Event("load"));
++    await expect(first).resolves.toBe(mock);
++    expect(mock.initialize).toHaveBeenCalledWith(expect.objectContaining({ securityLevel: "strict", startOnLoad: false, htmlLabels: false, maxEdges: 200 }));
++    script.remove();
++  });
++  it("does not load a diagram runtime for ordinary Markdown", async () => {
++    const loader = vi.fn();
++    expect(await renderMermaidBlocks(article("# 普通文档"), { loader })).toEqual({ rendered: 0, failed: 0 });
++    expect(loader).not.toHaveBeenCalled();
++  });
++  it("keeps original code and editable source coordinates behind the generated graphic", async () => {
++    const root = article();
++    const pre = root.querySelector("pre")!, code = pre.querySelector("code")!;
++    const result = await renderMermaidBlocks(root, { loader: async () => api() });
++    expect(result).toEqual({ rendered: 1, failed: 0 });
++    expect(code.textContent).toBe(`${diagram}\n`);
++    expect(code.hidden).toBe(true);
++    expect(pre.getAttribute("data-editable")).toBe("true");
++    const visual = pre.querySelector(".mermaid-diagram")!;
++    expect(visual.getAttribute("data-source-start")).toBe(code.getAttribute("data-source-start"));
++    expect(visual.textContent).toBe("开始");
++  });
++  it("shows original code and safe local feedback on parser or loading failure", async () => {
++    const root = article();
++    await renderMermaidBlocks(root, { loader: async () => { throw new Error("<img src=x onerror=alert(1)>"); } });
++    expect(root.querySelector("code")!.hidden).toBe(false);
++    expect(root.querySelector(".mermaid-error")!.textContent).toContain("<img src=x");
++    expect(root.querySelector("img")).toBeNull();
++  });
++  it("rejects source-controlled configuration and resources before loading", async () => {
++    for (const source of ["%%{init: {}}%%\n" + diagram, "---\nconfig: {}\n---\n" + diagram, diagram + "\nclassDef bad fill:url(https://evil.test/x)", diagram + "\nclassDef bad fill:u\\72l(https://evil.test/x)", "flowchart LR\nA@{img: 'x'}", "flowchart LR\nA[<img src=x>]"]) {
++      const loader = vi.fn(async () => api()), root = article(fence(source));
++      expect(await renderMermaidBlocks(root, { loader })).toEqual({ rendered: 0, failed: 1 });
++      expect(loader).not.toHaveBeenCalled();
++    }
++    expect(() => validateMermaidSource(diagram)).not.toThrow();
++  });
++  it("bounds text, statement and diagram counts", async () => {
++    expect(() => validateMermaidSource("a".repeat(MAX_MERMAID_SOURCE + 1))).toThrow("过大");
++    expect(() => validateMermaidSource("a;".repeat(501))).toThrow("过大");
++    const root = article(Array.from({ length: MAX_MERMAID_DIAGRAMS + 1 }, () => fence(diagram)).join("\n\n"));
++    const mock = api();
++    expect(await renderMermaidBlocks(root, { loader: async () => mock })).toEqual({ rendered: MAX_MERMAID_DIAGRAMS, failed: 1 });
++    expect(root.querySelectorAll("code:not([hidden])")).toHaveLength(1);
++  });
++  it("blocks non-hex CSS escapes and protocol-relative paint URLs before rendering", async () => {
++    for (const value of ["u\\rl(//example.test/paint.svg#x)", "\\u\\r\\l(//example.test/x)", "u/**/rl(//example.test/x)", "u\\\nrl(//example.test/x)"]) {
++      const loader = vi.fn(async () => api());
++      expect(await renderMermaidBlocks(article(fence(diagram + `\nclassDef bad fill:${value}`)), { loader })).toEqual({ rendered: 0, failed: 1 });
++      expect(loader).not.toHaveBeenCalled();
++    }
++  });
++  it("discards a render after abort or a replaced preview", async () => {
++    for (const abort of [true, false]) {
++      const root = article(), controller = new AbortController();
++      let done!: (result: { svg: string }) => void;
++      const mock = api(); mock.render = vi.fn(() => new Promise<{ svg: string }>(resolve => { done = resolve; }));
++      const job = renderMermaidBlocks(root, { loader: async () => mock, signal: controller.signal });
++      await vi.waitFor(() => expect(mock.render).toHaveBeenCalled());
++      if (abort) controller.abort(); else root.innerHTML = "新文档";
++      done({ svg: '<svg xmlns="http://www.w3.org/2000/svg"><text>旧图表</text></svg>' });
++      expect(await job).toEqual({ rendered: 0, failed: 0 });
++      expect(root.querySelector(".mermaid-diagram")).toBeNull();
++    }
++  });
++  it("removes unsafe SVG, scopes styles and remaps local marker IDs", () => {
++    const raw = '<svg xmlns="http://www.w3.org/2000/svg" id="original" onload="bad()"><style>body{color:red}#original .node{fill:red; background:url(https://evil.test/x)}@import url(x);</style><defs><marker id="arrow"><path d="M0 0"/></marker></defs><path marker-end="url(#arrow)"/><script>bad()</script><foreignObject>bad</foreignObject><image href="https://evil.test/x"/><text onclick="bad()">安全</text></svg>';
++    const root = document.createElement("div"); root.innerHTML = sanitizeMermaidSvg(raw, "mdr-mermaid-test");
++    expect(root.querySelector("script, foreignObject, image")).toBeNull();
++    expect(root.innerHTML).not.toMatch(/onload|onclick|https:|@import|background/);
++    expect(root.querySelector("style")!.textContent).toContain("#mdr-mermaid-test body");
++    expect(root.querySelector("style")!.textContent).toContain("fill:red");
++    const marker = root.querySelector("marker")!;
++    expect(root.querySelector("path[marker-end]")!.getAttribute("marker-end")).toBe(`url(#${marker.id})`);
++    expect(() => sanitizeMermaidSvg("<svg>", "mdr-mermaid-test")).toThrow();
++    expect(() => sanitizeMermaidSvg("<svg/>", "invalid")).toThrow();
++  });
++});
+diff --git a/src/markdown/mermaid.ts b/src/markdown/mermaid.ts
+new file mode 100644
+index 0000000..f102163
+--- /dev/null
++++ b/src/markdown/mermaid.ts
+@@ -0,0 +1,170 @@
++// Tiny is a classic-script IIFE, so loading it as an ES/CommonJS module would
++// hide its top-level namespace. ?url bundles the local script without eager execution.
++import mermaidScriptUrl from "@mermaid-js/tiny/dist/mermaid.tiny.js?url";
++
++export const MAX_MERMAID_SOURCE = 20_000;
++export const MAX_MERMAID_DIAGRAMS = 30;
++export interface MermaidApi {
++  initialize(config: Record<string, unknown>): void;
++  render(id: string, text: string): Promise<{ svg: string }>;
++}
++const STRICT_CONFIG = {
++  startOnLoad: false, securityLevel: "strict", theme: "neutral",
++  htmlLabels: false, flowchart: { htmlLabels: false },
++  fontFamily: '"Segoe UI", "Microsoft YaHei", sans-serif',
++  maxTextSize: MAX_MERMAID_SOURCE, maxEdges: 200, suppressErrorRendering: true,
++  secure: ["securityLevel", "startOnLoad", "maxTextSize", "maxEdges", "theme", "themeCSS", "fontFamily", "htmlLabels", "flowchart", "suppressErrorRendering"],
++};
++let loadPromise: Promise<MermaidApi> | null = null;
++let renderQueue: Promise<unknown> = Promise.resolve();
++let sequence = 0;
++export function loadMermaid(): Promise<MermaidApi> {
++  if (loadPromise) return loadPromise;
++  loadPromise = new Promise<MermaidApi>((resolve, reject) => {
++    const script = document.createElement("script");
++    script.src = mermaidScriptUrl; script.async = true; script.dataset.mdreaderMermaid = "true";
++    const fail = (): void => { script.remove(); loadPromise = null; reject(new Error("本地图表组件加载失败")); };
++    script.onerror = fail;
++    script.onload = () => {
++      const api = (globalThis as typeof globalThis & { mermaid?: MermaidApi }).mermaid;
++      if (!api?.render || !api.initialize) { fail(); return; }
++      try { api.initialize(STRICT_CONFIG); resolve(api); } catch { fail(); }
++    };
++    document.head.append(script);
++  });
++  return loadPromise;
++}
++
++function normalizedCss(text: string): string {
++  return text.replace(/\\\r?\n/g, "").replace(/\\([0-9a-f]{1,6})\s?/gi, (_, hex: string) => String.fromCodePoint(Math.min(0x10ffff, Number.parseInt(hex, 16))))
++    .replace(/\\([^\r\n])/g, "$1")
++    .replace(/\/\*[\s\S]*?\*\//g, "").replace(/[\u0000-\u001f\u007f]/g, "");
++}
++/** Reject document-owned configuration and resource directives before Mermaid touches live DOM. */
++export function validateMermaidSource(source: string): void {
++  if (source.length > MAX_MERMAID_SOURCE || (source.match(/[;\n]/g)?.length ?? 0) > 500) throw new Error("图表过大，请拆分为较小的图表");
++  if (/%%\s*\{|^\s*---/m.test(source)) throw new Error("暂不支持图表内配置，请使用普通 Mermaid 语法");
++  const clean = normalizedCss(source);
++  if (/\burl\s*\(|@(?:import|font-face)|(?:https?|data|javascript|file|mdasset)\s*:|\bimg\s*:|<\s*(?:script|img|iframe|image|style|link)\b/i.test(clean)) {
++    throw new Error("图表中的外部资源或嵌入内容不受支持");
++  }
++}
++
++const SVG_TAGS = new Set("svg g path line rect circle ellipse polygon polyline text tspan defs marker clippath title desc style lineargradient radialgradient stop pattern use".split(" "));
++const SVG_ATTRS = new Set("id class xmlns role aria-label aria-labelledby aria-roledescription viewbox width height preserveaspectratio x y x1 y1 x2 y2 cx cy rx ry r d points transform dx dy fill stroke stroke-width stroke-dasharray stroke-dashoffset stroke-linecap stroke-linejoin stroke-miterlimit fill-rule clip-rule opacity fill-opacity stroke-opacity font-family font-size font-weight font-style text-anchor dominant-baseline alignment-baseline marker-start marker-mid marker-end markerwidth markerheight markerunits refx refy orient clip-path gradientunits gradienttransform offset stop-color stop-opacity patternunits patterntransform href xlink:href style".split(" "));
++const CSS_PROPERTIES = new Set("font font-family font-size font-weight font-style color fill fill-rule fill-opacity stroke stroke-width stroke-dasharray stroke-dashoffset stroke-linecap stroke-linejoin stroke-miterlimit stroke-opacity opacity text-anchor dominant-baseline alignment-baseline display visibility white-space text-align overflow paint-order vector-effect marker-start marker-mid marker-end clip-path".split(" "));
++function localResourcesOnly(value: string): boolean {
++  const clean = normalizedCss(value);
++  if (/(?:https?|data|javascript|file|mdasset)\s*:|@|expression\s*\(/i.test(clean)) return false;
++  return !/url\s*\(/i.test(clean.replace(/url\(\s*["']?#[\w-]+["']?\s*\)/gi, ""));
++}
++function sanitizeDeclarations(raw: string): string {
++  const style = document.createElement("span").style;
++  style.cssText = raw;
++  const declarations: string[] = [];
++  for (let i = 0; i < style.length; i++) {
++    const property = style.item(i), value = style.getPropertyValue(property);
++    if (CSS_PROPERTIES.has(property.toLowerCase()) && localResourcesOnly(value)) declarations.push(`${property}:${value}`);
++  }
++  return declarations.join(";");
++}
++/** This applies only to app-generated Mermaid SVG; Markdown's sanitizer remains unchanged. */
++export function sanitizeMermaidSvg(raw: string, scope: string): string {
++  if (raw.length > 4_194_304 || !/^mdr-mermaid-[\w-]+$/.test(scope)) throw new Error("图表输出超出限制");
++  const parsed = new DOMParser().parseFromString(raw, "image/svg+xml");
++  const svg = parsed.documentElement;
++  if (svg.localName !== "svg" || parsed.querySelector("parsererror")) throw new Error("图表输出无效");
++  for (const element of Array.from(svg.querySelectorAll("*"))) if (!SVG_TAGS.has(element.localName.toLowerCase())) element.remove();
++  const nodes = [svg, ...Array.from(svg.querySelectorAll("*"))];
++  const ids = new Map<string, string>();
++  if (svg.id) ids.set(svg.id, scope);
++  svg.id = scope;
++  for (const node of nodes.slice(1)) if (node.id) {
++    const next = `${scope}-${node.id.replace(/[^\w-]/g, "_")}-${ids.size}`;
++    ids.set(node.id, next); node.id = next;
++  }
++  const rewrite = (value: string): string => value.replace(/url\(\s*["']?#([^\s)'";]+)["']?\s*\)/gi, (_all, id: string) => `url(#${ids.get(id) ?? `${scope}-missing`})`);
++  for (const node of nodes) {
++    for (const attr of Array.from(node.attributes)) {
++      const name = attr.name.toLowerCase();
++      if (!SVG_ATTRS.has(name) || name.startsWith("on") || !localResourcesOnly(attr.value)) { node.removeAttribute(attr.name); continue; }
++      if (name === "href" || name === "xlink:href") {
++        if (!attr.value.startsWith("#") || !ids.has(attr.value.slice(1))) node.removeAttribute(attr.name);
++        else node.setAttribute(attr.name, `#${ids.get(attr.value.slice(1))}`);
++      } else if (name === "aria-labelledby") node.setAttribute(attr.name, attr.value.split(/\s+/).map(id => ids.get(id) ?? "").filter(Boolean).join(" "));
++      else if (name === "style") node.setAttribute(attr.name, sanitizeDeclarations(rewrite(attr.value)));
++      else if (name !== "id") node.setAttribute(attr.name, rewrite(attr.value));
++    }
++    if (node.localName === "style") {
++      const rules: string[] = [];
++      const css = normalizedCss(node.textContent ?? "");
++      for (const match of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
++        if (match[1].includes("@")) continue;
++        const declarations = sanitizeDeclarations(rewrite(match[2]));
++        if (!declarations) continue;
++        const selectors = match[1].split(",").map(selector => {
++          const mapped = selector.trim().replace(/#([\w-]+)/g, (_all, id: string) => `#${ids.get(id) ?? id}`);
++          return new RegExp(`^#${scope}(?=[\\s.:#>+~\\[]|$)`).test(mapped) ? mapped : `#${scope} ${mapped}`;
++        });
++        rules.push(`${selectors.join(",")}{${declarations}}`);
++      }
++      node.textContent = rules.join("\n");
++    }
++  }
++  svg.setAttribute("xmlns", "http://www.w3.org/2000/svg");
++  svg.setAttribute("role", "img");
++  svg.setAttribute("aria-label", "Mermaid 图表");
++  return new XMLSerializer().serializeToString(svg);
++}
++
++async function renderOne(source: string, signal: AbortSignal | undefined, loader: () => Promise<MermaidApi>): Promise<string> {
++  validateMermaidSource(source);
++  const id = `mdr-mermaid-${++sequence}`;
++  const task = renderQueue.then(async () => {
++    if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
++    const api = await loader();
++    if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
++    const { svg } = await api.render(id, source);
++    if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
++    return sanitizeMermaidSvg(svg, id);
++  });
++  renderQueue = task.catch(() => {});
++  return task;
++}
++export interface MermaidResult { rendered: number; failed: number }
++export async function renderMermaidBlocks(container: HTMLElement, { signal, loader = loadMermaid }: { signal?: AbortSignal; loader?: () => Promise<MermaidApi> } = {}): Promise<MermaidResult> {
++  const result = { rendered: 0, failed: 0 };
++  const blocks = Array.from(container.querySelectorAll<HTMLElement>("pre > code.language-mermaid"));
++  for (let index = 0; index < blocks.length; index++) {
++    if (signal?.aborted) break;
++    const code = blocks[index], pre = code.parentElement!;
++    const source = code.textContent ?? "";
++    // React StrictMode can restart an effect on the same DOM. Clear any owned
++    // feedback/visual before beginning so each fence has a single representation.
++    pre.querySelectorAll(":scope > .mermaid-status, :scope > .mermaid-diagram").forEach(node => node.remove());
++    code.hidden = false; pre.classList.remove("mermaid-block--error");
++    pre.classList.add("mermaid-block");
++    const blockStart = pre.getAttribute("data-block-start"), blockEnd = pre.getAttribute("data-block-end");
++    if (blockStart !== null && blockEnd !== null) {
++      pre.dataset.editable = "true"; pre.dataset.editKind = "code";
++      pre.dataset.editStart = blockStart; pre.dataset.editEnd = blockEnd;
++    }
++    const visual = document.createElement("div"); visual.className = "mermaid-diagram";
++    visual.dataset.sourceKind = "token";
++    for (const attr of ["data-source-start", "data-source-end"]) if (code.hasAttribute(attr)) visual.setAttribute(attr, code.getAttribute(attr)!);
++    const status = document.createElement("span"); status.className = "mermaid-status"; status.setAttribute("role", "status"); status.textContent = "正在渲染图表…";
++    pre.append(status);
++    try {
++      if (index >= MAX_MERMAID_DIAGRAMS) throw new Error(`每篇文档最多渲染 ${MAX_MERMAID_DIAGRAMS} 个图表`);
++      const svg = await renderOne(source, signal, loader);
++      if (signal?.aborted || !container.contains(pre)) { status.remove(); break; }
++      visual.innerHTML = svg; code.hidden = true; pre.append(visual); status.remove(); result.rendered++;
++    } catch (error) {
++      if (signal?.aborted || !container.contains(pre)) { status.remove(); break; }
++      code.hidden = false; pre.classList.add("mermaid-block--error"); status.className = "mermaid-status mermaid-error";
++      status.textContent = `图表未渲染：${error instanceof Error ? error.message.slice(0, 500) : "语法错误"}`;
++      result.failed++;
++    }
++  }
++  return result;
++}
+diff --git a/src/reading-studio.css b/src/reading-studio.css
+index 75c7dea..bb1590d 100644
+--- a/src/reading-studio.css
++++ b/src/reading-studio.css
+@@ -430,6 +430,13 @@
+ }
+ /* Feedback remains legible with no animation, including a live OS preference change. */
+ .workspace-search { width: min(760px, calc(100vw - 32px)); }
++.markdown-body pre.mermaid-block { white-space: normal; }
++.markdown-body pre.mermaid-block > code[hidden] { display: none; }
++.mermaid-diagram { display: flex; justify-content: center; overflow: auto; padding: 12px 0; }
++.mermaid-diagram svg { max-width: 100%; height: auto; flex-shrink: 0; }
++.mermaid-status { display: block; color: var(--fg-secondary); font: 12px/1.5 var(--font-ui); padding-block: 6px; }
++.mermaid-error { color: light-dark(#9d3c2b, #ffb6a7); }
++.markdown-body pre.mermaid-block--error > code { white-space: pre; }
+ .workspace-search-options { display: flex; align-items: center; gap: 16px; padding: 10px 18px; font-size: 12px; color: var(--fg-secondary); }
+ .workspace-search-options label { display: flex; align-items: center; gap: 6px; color: var(--fg); cursor: pointer; }
+ .workspace-search-options > span { margin-left: auto; }

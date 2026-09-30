@@ -1,0 +1,14 @@
+[WebServer] (node:13444) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+
+Running 3 tests using 2 workers
+
+(node:35452) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:65668) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ok 1 [edge] › e2e\export.spec.ts:25:1 › missing image refuses export with a clear error and no abandoned snapshot (6.9s)
+  ok 2 [edge] › e2e\export.spec.ts:8:1 › exports latest draft as standalone HTML with local image, fonts, math and Mermaid (10.9s)
+  ok 3 [edge] › e2e\export.spec.ts:29:1 › print CSS displays only the current snapshot and native PDF is explicit in browser mode (5.7s)
+
+  3 passed (23.3s)

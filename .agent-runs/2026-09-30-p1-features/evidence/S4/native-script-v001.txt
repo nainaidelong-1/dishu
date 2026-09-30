@@ -1,0 +1,6 @@
+{
+  "ChecksPassed": 17,
+  "DesktopInputSent": false,
+  "ApplicationLaunched": false,
+  "Scope": "PowerShell syntax and extracted cleanup helpers with mocked UIA elements"
+}
