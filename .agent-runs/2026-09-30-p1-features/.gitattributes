@@ -1,0 +1,3 @@
+# Immutable audit bytes must survive Git storage and checkout unchanged.
+* -text
+
