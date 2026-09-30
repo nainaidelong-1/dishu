@@ -27,6 +27,7 @@ import { classifyLink, openExternalUrl } from "../markdown/links";
 import { normalizeAnchor, resolveAnchor } from "../markdown/render";
 import { useRenderedMarkdown } from "../markdown/useRenderedMarkdown";
 import { useDebouncedValue } from "../markdown/useDebouncedValue";
+import { renderMermaidBlocks } from "../markdown/mermaid";
 import { sourceRangeForPreviewSelection, syncPreviewToSource, type SourceRange } from "../markdown/sourceRanges";
 import { CodeCopyButton } from "./CodeCopyButton";
 import { isContextMenuKey, useContextMenu, type ContextMenuItem, type ContextMenuTrigger } from "./ContextMenu";
@@ -436,6 +437,14 @@ export function PreviewPane({
   }, [html, containerRef, onHeadings]);
 
   // Controls live outside editable code so labels never become document text.
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+    const request = new AbortController();
+    void renderMermaidBlocks(container, { signal: request.signal });
+    return () => request.abort();
+  }, [html, containerRef]);
+
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;

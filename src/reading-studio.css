@@ -430,6 +430,13 @@
 }
 /* Feedback remains legible with no animation, including a live OS preference change. */
 .workspace-search { width: min(760px, calc(100vw - 32px)); }
+.markdown-body pre.mermaid-block { white-space: normal; }
+.markdown-body pre.mermaid-block > code[hidden] { display: none; }
+.mermaid-diagram { display: flex; justify-content: center; overflow: auto; padding: 12px 0; }
+.mermaid-diagram svg { max-width: 100%; height: auto; flex-shrink: 0; }
+.mermaid-status { display: block; color: var(--fg-secondary); font: 12px/1.5 var(--font-ui); padding-block: 6px; }
+.mermaid-error { color: light-dark(#9d3c2b, #ffb6a7); }
+.markdown-body pre.mermaid-block--error > code { white-space: pre; }
 .workspace-search-options { display: flex; align-items: center; gap: 16px; padding: 10px 18px; font-size: 12px; color: var(--fg-secondary); }
 .workspace-search-options label { display: flex; align-items: center; gap: 6px; color: var(--fg); cursor: pointer; }
 .workspace-search-options > span { margin-left: auto; }
