@@ -18,6 +18,8 @@ import { describe, expect, it } from "vitest";
 import requirements from "../docs/requirements.md?raw";
 import spec from "../docs/spec.md?raw";
 import readme from "../README.md?raw";
+import p1Features from "../docs/p1-features.md?raw";
+import p1Release from "../docs/p1-release.md?raw";
 import cargoManifest from "../src-tauri/Cargo.toml?raw";
 import packageManifest from "../package.json?raw";
 import releaseBuildGuard from "../src-tauri/build.rs?raw";
@@ -49,9 +51,9 @@ describe("docs/requirements.md", () => {
     expect(requirements, `变更记录里没有 ${version} 的条目`).toContain(`### ${version}（`);
   });
 
-  it("需求编号无缺号（R-01~R-44、NFR-01~NFR-10）", () => {
+  it("需求编号无缺号（R-01~R-47、NFR-01~NFR-10）", () => {
     const missing: string[] = [];
-    for (let index = 1; index <= 44; index += 1) {
+    for (let index = 1; index <= 47; index += 1) {
       const id = `R-${String(index).padStart(2, "0")}`;
       if (!requirements.includes(id)) missing.push(id);
     }
@@ -116,21 +118,20 @@ describe("docs/spec.md", () => {
   });
 
   it("保留缺口披露 —— 未完成的事不能被悄悄删掉", () => {
-    // 这几条是当前最重要的诚实性约束，删掉它们等于把未完成说成已完成。
-    // 缺口会随进度变化，因此这份清单也必须跟着改——但**不能为了让测试变绿而删条目**，
-    // 只有在对应的缺口真的被解决、且 spec 第 7 节同步更新之后，才允许替换。
-    //
-    // 2026-09-15 的替换记录：原先断言「应用窗口从未启动过」与「Tauri 通路从未在运行时被验证过」。
-    // 应用窗口已首次启动并渲染（spec 7.2 有证据），因此这两条被替换为下面两条**仍然成立**的缺口：
-    // 渲染通路已验证，但 IPC 通路仍未被调用过；原生对话框仍未实测。
+    // D34 已在真实应用中验证存储与文件主链路；不能继续断言早期的「从未调用」。
+    // 只检查当前缺口章节，避免历史日志中的旧句子掩盖当前披露的遗漏。
+    const gaps = spec.slice(spec.indexOf("## 7. "), spec.indexOf("## 8. "));
     const required = [
       "## 7. 未完成与已知缺口",
-      // 渲染通路与 IPC 通道都已验证；未验证的是本项目自己那 12 个命令
-      "storage command 从未在运行时被调用过",
-      // 对话框弹出与取消分支已实测；只差"选中并确认"那一次
-      "选中目录后的成功路径",
+      "目录选择器的确认分支尚未实机验证",
+      "修正后的前台整脚本尚未重跑",
+      "原生导出保存对话框与实际 WebView2 PDF 打印回调尚未实机验证",
+      "完整 WCAG AA 审计",
+      "Windows 10",
+      "跨机器性能",
     ];
-    expect(missingAnchors(spec, required)).toEqual([]);
+    expect(missingAnchors(gaps, required)).toEqual([]);
+    expect(gaps).not.toContain("storage command 从未在运行时被调用过");
   });
 
   it("与需求文档互相关联", () => {
@@ -140,6 +141,23 @@ describe("docs/spec.md", () => {
 });
 
 describe("README.md", () => {
+  it("记录 P1 使用入口、限制与原生导出授权边界", () => {
+    expect(readme).toContain("docs/p1-features.md");
+    for (const anchor of ["R-45", "R-46", "R-47"]) expect(requirements).toContain(anchor);
+    for (const anchor of ["1 MiB", "8 MiB", "32 MiB", "WebView2", "grant"]) {
+      expect(p1Features).toContain(anchor);
+    }
+    expect(requirements).toContain("原生保存对话框");
+    expect(requirements).toContain("单次授权");
+    const remaining = requirements.slice(requirements.indexOf("## 12. "), requirements.indexOf("## 13. "));
+    expect(remaining).not.toContain("跨文件全文搜索");
+    expect(remaining).not.toContain("Mermaid");
+    expect(remaining).toContain("长图导出");
+    expect(p1Release).not.toContain("正在运行最终检查");
+    expect(p1Release).not.toContain("最终构建后记录");
+    expect(p1Release).toMatch(/SHA-256[^\n]*[a-f0-9]{64}/);
+    expect(p1Release).toContain("实际 WebView2 PDF 回调本轮尚未实机验证");
+  });
   it("指向需求文档与 spec", () => {
     expect(readme).toContain("docs/requirements.md");
     expect(readme).toContain("docs/spec.md");

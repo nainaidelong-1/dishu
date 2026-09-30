@@ -2,9 +2,9 @@
 
 日期：2026-09-27。需求来源：`requirements.md` 第 5、6 节。历史实现记录保留在 `spec.md`；当前功能状态以此表为准。
 
-2026-09-30 补充 R-43 右键快捷菜单与 R-44 动态界面改版；最新外观与鼠标反馈见 [动态界面](expressive-ui-acceptance.md)，菜单见 [右键菜单](context-menus-acceptance.md)。
+2026-10-01 当前完整回归及根目录 EXE 身份见 [P1 发布记录](p1-release.md)；新增检索/图表/导出用法见 [P1 功能](p1-features.md)。最新工作台外观见 [工作台验收](workbench-ui-acceptance.md)，前序动态反馈见 [动态界面](expressive-ui-acceptance.md)，菜单见 [右键菜单](context-menus-acceptance.md)。
 
-2026-09-30 继续更新编码、视图切换和保存区；换行信息移到底部，空面板不再残留上一份文档状态。最新发布与验证见 [文档控制区验收](document-controls-acceptance.md)。
+2026-09-30 继续更新编码、视图切换和保存区；换行信息移到底部，空面板不再残留上一份文档状态。当时发布与验证见 [文档控制区验收](document-controls-acceptance.md)。
 
 ## 功能范围
 
@@ -52,19 +52,19 @@
 npm run verify
 npm run test:e2e -- --workers=2
 npm run build:exe
-npx playwright test --config playwright.release.config.ts --workers=1
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts/verify-release.ps1
+npx playwright test --config playwright.release.config.ts --workers=2
+pwsh -NoProfile -File scripts/test-native-verification.ps1
 ```
 
-发布检查脚本要求先正常关闭应用。它通过 Explorer 启动根目录 EXE，在 Windows UI Automation 中寻找真实的「快速打开」控件，等待 10 秒检查响应，再重复启动检查单实例；不修改已有文档。
+以上自动检查无头/后台进行，不弹原生窗口。verify-release.ps1 会启动应用并操作前台，只有明确允许占用桌面时运行；先保存并正常关闭用户应用，不强行结束进程。本轮未运行该前台脚本。
 
 ## 验证边界
 
 - 5000 行文档的 Edge 预览样本：完整 E2E 约 1.526 秒（2 个工作进程），生产资源检查约 1.468 秒（1 个工作进程）。这是本机样本，不是所有 Markdown 内容与设备的性能承诺。
-- 发布包约 6.2 MiB，开发目录包含 node_modules、Rust target 和测试输出，不能用开发目录大小代表交付包；本次没有清理缓存。
+- 根目录 EXE 的当前字节数/哈希见 p1-release.md；历史约 6.2 MiB 不是当前测量。开发目录含 node_modules、Rust target 和测试输出，不能代表交付包；本次没有清理缓存。
 - NFR-01 的所有硬件冷启动、2000 文件树滚动阈值，以及 NFR-06 的完整 WCAG AA 审计尚未全面认证；功能通过不等同于这些非功能指标已经全部达标。
 - Windows 10、其他 WebView2 版本和多显示器组合仍需要相应机器上的兼容性验证。
-- Worker 和公式字体均随 EXE 本地打包，保持离线使用；浏览器内存模式不替代原生文件系统测试。
+- Worker、Mermaid 和公式字体随 EXE 本地打包；浏览器内存模式不替代原生文件系统/打印检查。目录选择确认及原生导出对话框/实际 PDF 回调尚未实机验证。
 
 ## 2026-09-27 自动测试结果（历史记录）
 
