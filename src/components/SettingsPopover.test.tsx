@@ -20,6 +20,14 @@ function setup(overrides: Partial<Parameters<typeof SettingsPopover>[0]> = {}) {
 }
 
 describe("SettingsPopover", () => {
+  it("设置分区与缩略图可访问，滑杆颜色进度对应实际数值", () => {
+    const { view, handlers } = setup({ settings: { ...DEFAULT_SETTINGS, readingZoom: 200, readingSize: 20, readingWidthMode: "fixed", readingMeasure: 160 } });
+    for (const name of ["界面风格", "阅读排版", "编辑偏好"]) expect(screen.getByRole("region", { name })).toBeInTheDocument();
+    for (const id of ["reading-zoom", "reading-size", "reading-measure"]) expect(screen.getByTestId(id).style.getPropertyValue("--range-progress")).toBe("100%");
+    view.rerender(<SettingsPopover settings={{ ...DEFAULT_SETTINGS, readingZoom: 50, readingSize: 14, readingWidthMode: "fixed", readingMeasure: 48 }} {...handlers} />);
+    for (const id of ["reading-zoom", "reading-size", "reading-measure"]) expect(screen.getByTestId(id).style.getPropertyValue("--range-progress")).toBe("0%");
+    expect(screen.getByTestId("theme-dark")).toHaveAccessibleName("深色");
+  });
   it("主题预设、缩放、字号和宽度控件都可访问", () => {
     setup();
     expect(screen.getByTestId("theme-system")).toBeInTheDocument();

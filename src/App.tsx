@@ -22,6 +22,7 @@ import { StatusBar } from "./components/StatusBar";
 import { Icon } from "./components/Icon";
 import { ContextMenuProvider, isContextMenuKey, useContextMenu, type ContextMenuItem, type ContextMenuTrigger } from "./components/ContextMenu";
 import { copyText, fullDocumentPath } from "./runtime/clipboard";
+import { useSurfaceMotion } from "./runtime/surfaceMotion";
 import type { DirEntry } from "./storage/types";
 import { createEnvironment } from "./storage/environment";
 import { basenameOf, dirnameOf, isUnderPath, isMarkdownPath, joinRelPath } from "./storage/paths";
@@ -135,6 +136,7 @@ interface DocumentTabTransferResult {
 }
 
 function ReaderApp() {
+  useSurfaceMotion();
   const openContextMenu = useContextMenu();
   const environment = useMemo(() => createEnvironment(), []);
   // 确认一律走应用内模态（R-06 / R-11）：不依赖原生对话框的行为，
@@ -1359,7 +1361,7 @@ function ReaderApp() {
           if (documentLayoutRef.current.focusedPane !== paneId) focusDocumentPane(paneId);
         }}
       >
-        <div className="document-panel-header" onContextMenu={(event) => showPaneMenu(event, paneId)}
+        <div className="document-panel-header" data-motion-surface onContextMenu={(event) => showPaneMenu(event, paneId)}
           onKeyDown={(event) => { if (isContextMenuKey(event)) showPaneMenu(event, paneId); }}>
         <div
           className="document-tabs"
@@ -1446,6 +1448,8 @@ function ReaderApp() {
         <EditorPane
           key={activeReference?.id ?? paneId}
           file={file}
+          onQuickOpen={() => { focusDocumentPane(paneId); setQuickOpen(true); }}
+          onOpenWorkspace={() => void workspace.openWorkspace()}
           documentId={activeReference?.id ?? "empty"}
           editorState={activeReference ? editorStatesRef.current.get(activeReference.id) : undefined}
           onEditorStateChange={(state) => {
@@ -1533,12 +1537,13 @@ function ReaderApp() {
           <button
             ref={viewMenuTriggerRef}
             type="button"
-            className="btn btn-ghost"
+            className="btn btn-ghost app-utility"
             onClick={() => setViewMenuOpen((open) => !open)}
             aria-expanded={viewMenuOpen}
             aria-haspopup="menu"
             aria-controls="app-view-menu"
             aria-label="视图"
+            title="显示面板与专注模式"
             data-testid="view-menu-trigger"
           ><Icon name="panels" /><span className="app-action-label">视图</span></button>
           <div id="app-view-menu" className="view-menu" role="menu" aria-label="视图" hidden={!viewMenuOpen}>
@@ -1557,7 +1562,7 @@ function ReaderApp() {
         <div className="settings-anchor">
           <button
             type="button"
-            className="btn btn-ghost"
+            className="btn btn-ghost app-utility"
             onClick={() => setSettingsOpen((open) => !open)}
             aria-expanded={settingsOpen}
             aria-haspopup="dialog"
@@ -1611,8 +1616,13 @@ function ReaderApp() {
           {workspace.workspaces.length > 0 ? (
             <>
               <nav className="tree-pane" aria-label="文件树" hidden={!settings.showTree}>
-                <div className="sidebar-section-title"><Icon name="folder" /><span>文件库</span>
-                  <span className="sidebar-section-count">{workspace.workspaces.length} 个目录</span>
+                <div className="sidebar-section-title library-heading" data-motion-surface>
+                  <span className="library-symbol" aria-hidden="true"><Icon name="folder-open" size={20} /></span>
+                  <span className="library-heading-copy"><span>文件库</span>
+                    <span className="sidebar-section-count">{workspace.workspaces.length} 个目录</span>
+                  </span>
+                  <button type="button" className="tree-action library-search" aria-label="在文件库中搜索" title="搜索文件 · Ctrl+P"
+                    onClick={() => setQuickOpen(true)}><Icon name="search" size={17} /></button>
                 </div>
                 <div className="tree-toolbar">
                   <label>排序 <select aria-label="文件排序" value={settings.treeSort} onChange={e => updateSettings({ treeSort: e.target.value as "name" | "modified" })}>

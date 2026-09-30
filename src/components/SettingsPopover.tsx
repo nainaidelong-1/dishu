@@ -4,7 +4,9 @@
  * 主题预设和页面大小即时应用；面板在小窗口中可滚动。
  */
 
+import type { CSSProperties } from "react";
 import type { Settings, ThemeMode } from "../settings/settings";
+import { Icon } from "./Icon";
 import {
   READING_MEASURE_RANGE,
   READING_SIZE_RANGE,
@@ -25,14 +27,20 @@ const THEME_OPTIONS: Array<[ThemeMode, string]> = [
   ["dark", "深色"],
 ];
 
+function sliderStyle(value: number, range: { min: number; max: number }): CSSProperties {
+  return { "--range-progress": `${(value - range.min) / (range.max - range.min) * 100}%` } as CSSProperties;
+}
+
 export function SettingsPopover({ settings, onChange, onClose }: SettingsPopoverProps) {
   return (
     <div className="settings-popover" role="dialog" aria-label="设置" data-testid="settings-popover"
       onKeyDown={(event) => { if (event.key === "Escape") { event.stopPropagation(); onClose(); } }}>
       <div className="settings-heading">
-        <strong>外观与页面</strong>
-        <button type="button" className="btn btn-ghost" aria-label="关闭设置" onClick={onClose}>×</button>
+        <span className="settings-title-icon" aria-hidden="true"><Icon name="settings" size={20} /></span>
+        <div><strong>外观与页面</strong><p>让阅读空间更适合你</p></div>
+        <button type="button" className="btn btn-ghost" aria-label="关闭设置" onClick={onClose}><Icon name="close" /></button>
       </div>
+      <section className="settings-section" aria-label="界面风格">
       <div className="settings-row">
         <span className="settings-label" id="settings-theme-label">
           主题
@@ -47,13 +55,15 @@ export function SettingsPopover({ settings, onChange, onClose }: SettingsPopover
               onClick={() => onChange({ theme: value })}
               data-testid={`theme-${value}`}
             >
-              <span className={`theme-swatch theme-swatch--${value}`} aria-hidden="true"><span /></span>
-              <span>{label}</span>
+              <span className={`theme-swatch theme-swatch--${value}`} aria-hidden="true"><span><i /><i /><i /></span></span>
+              <span className="theme-choice-label">{label}<Icon name="check" size={13} /></span>
             </button>
           ))}
         </div>
       </div>
-
+      </section>
+      <section className="settings-section" aria-label="阅读排版">
+      <div className="settings-section-title"><Icon name="book" size={15} />阅读排版</div>
       <div className="settings-row">
         <span className="settings-label">
           页面缩放
@@ -63,6 +73,7 @@ export function SettingsPopover({ settings, onChange, onClose }: SettingsPopover
           <button type="button" className="btn" aria-label="缩小页面" disabled={settings.readingZoom <= READING_ZOOM_RANGE.min}
             onClick={() => onChange({ readingZoom: Math.max(READING_ZOOM_RANGE.min, settings.readingZoom - 10) })}>−</button>
           <input className="settings-slider" type="range" min={READING_ZOOM_RANGE.min} max={READING_ZOOM_RANGE.max} step={5}
+            style={sliderStyle(settings.readingZoom, READING_ZOOM_RANGE)}
             value={settings.readingZoom} onChange={(event) => onChange({ readingZoom: Number(event.target.value) })}
             aria-label="页面缩放" data-testid="reading-zoom" />
           <button type="button" className="btn" aria-label="放大页面" disabled={settings.readingZoom >= READING_ZOOM_RANGE.max}
@@ -84,6 +95,7 @@ export function SettingsPopover({ settings, onChange, onClose }: SettingsPopover
           max={READING_SIZE_RANGE.max}
           step={1}
           value={settings.readingSize}
+          style={sliderStyle(settings.readingSize, READING_SIZE_RANGE)}
           onChange={(event) => onChange({ readingSize: Number(event.target.value) })}
           aria-label="正文字号"
           data-testid="reading-size"
@@ -130,13 +142,16 @@ export function SettingsPopover({ settings, onChange, onClose }: SettingsPopover
           max={READING_MEASURE_RANGE.max}
           step={2}
           value={settings.readingMeasure}
+          style={sliderStyle(settings.readingMeasure, READING_MEASURE_RANGE)}
           disabled={settings.readingWidthMode !== "fixed"}
           onChange={(event) => onChange({ readingMeasure: Number(event.target.value) })}
           aria-label="自定义页面宽度"
           data-testid="reading-measure"
         />
       </div>
-
+      </section>
+      <section className="settings-section settings-editor-section" aria-label="编辑偏好">
+      <div className="settings-section-title"><Icon name="code" size={15} />编辑偏好</div>
       <div className="settings-pair">
       <label className="settings-row">正文行高
         <input aria-label="正文行高" type="number" min="1.2" max="2.4" step="0.1" value={settings.lineHeight}
@@ -148,9 +163,11 @@ export function SettingsPopover({ settings, onChange, onClose }: SettingsPopover
         </select>
       </label>
       </div>
-      <div className="settings-row">
-        <button type="button" className="btn" onClick={onClose} data-testid="settings-done">
-          完成
+      </section>
+      <div className="settings-footer">
+        <span><Icon name="check" size={12} />更改自动保存</span>
+        <button type="button" className="btn btn-primary" onClick={onClose} data-testid="settings-done">
+          完成<Icon name="check" size={14} />
         </button>
       </div>
     </div>

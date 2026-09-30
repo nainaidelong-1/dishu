@@ -72,6 +72,8 @@ describe("ContextMenu", () => {
     expect(screen.queryByRole("menu")).toBeNull();
   });
   it("clamps the menu inside the window and dismisses after outside scrolling", () => {
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(240);
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(180);
     vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ width: 240, height: 180, left: 0, top: 0, right: 240, bottom: 180, x: 0, y: 0, toJSON: () => ({}) });
     setup();
     fireEvent.contextMenu(screen.getByRole("button", { name: "目标" }), { clientX: window.innerWidth, clientY: window.innerHeight });
@@ -80,5 +82,13 @@ describe("ContextMenu", () => {
     expect(screen.getByRole("menu")).toBeInTheDocument();
     fireEvent.scroll(document);
     expect(screen.queryByRole("menu")).toBeNull();
+  });
+  it("使用最终尺寸定位，不受进入动画的缩放边界影响", () => {
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(240);
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(180);
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ width: 230, height: 172, left: 0, top: 0, right: 230, bottom: 172, x: 0, y: 0, toJSON: () => ({}) });
+    setup();
+    fireEvent.contextMenu(screen.getByRole("button", { name: "目标" }), { clientX: window.innerWidth, clientY: window.innerHeight });
+    expect(screen.getByRole("menu")).toHaveStyle({ left: `${window.innerWidth - 248}px`, top: `${window.innerHeight - 188}px` });
   });
 });

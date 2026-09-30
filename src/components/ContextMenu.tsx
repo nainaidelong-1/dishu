@@ -58,9 +58,9 @@ function ContextMenu({ request, onClose }: { request: MenuRequest; onClose(resto
   useLayoutEffect(() => {
     const menu = menuRef.current;
     if (!menu) return;
-    const bounds = menu.getBoundingClientRect();
-    setPosition({ left: Math.max(8, Math.min(request.x, window.innerWidth - bounds.width - 8)),
-      top: Math.max(8, Math.min(request.y, window.innerHeight - bounds.height - 8)) });
+    // Entry scaling changes visual bounds. Clamp using the final, untransformed box.
+    setPosition({ left: Math.max(8, Math.min(request.x, window.innerWidth - menu.offsetWidth - 8)),
+      top: Math.max(8, Math.min(request.y, window.innerHeight - menu.offsetHeight - 8)) });
     enabledButtons()[0]?.focus({ preventScroll: true });
   }, [request]);
   useEffect(() => {

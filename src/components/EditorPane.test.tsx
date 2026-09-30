@@ -71,6 +71,15 @@ function renderPane(
 }
 
 describe("isMarkdownPath", () => {
+  it("空面板的可见按钮调用对应入口，装饰不进入可访问名称", () => {
+    const onQuickOpen = vi.fn(); const onOpenWorkspace = vi.fn();
+    renderPane({ file: null, onQuickOpen, onOpenWorkspace });
+    expect(screen.getByText("还没有打开文档")).toBeInTheDocument();
+    expect(screen.getByTestId("empty-quick-open")).toHaveAccessibleName("快速打开文件");
+    fireEvent.click(screen.getByTestId("empty-quick-open")); fireEvent.click(screen.getByTestId("empty-open-workspace"));
+    expect(onQuickOpen).toHaveBeenCalledTimes(1); expect(onOpenWorkspace).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId("document-toolbar")).toBeNull();
+  });
   it("compares disk content without replacing the current draft", async () => {
     const { handlers } = renderPane({ externallyChanged: true, readDisk: async () => "disk text" });
     fireEvent.click(screen.getByRole("button", { name: "并排对比" }));

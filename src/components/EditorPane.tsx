@@ -37,6 +37,8 @@ export function isMarkdownPath(path: string): boolean {
 }
 
 export interface EditorPaneProps {
+  onQuickOpen?(): void;
+  onOpenWorkspace?(): void;
   tabSize?: number;
   verticalSplit?: boolean;
   onVerticalSplitChange?(): void;
@@ -78,6 +80,8 @@ export interface EditorPaneProps {
 }
 
 export function EditorPane({
+  onQuickOpen,
+  onOpenWorkspace,
   tabSize = 2,
   verticalSplit = false,
   onVerticalSplitChange,
@@ -189,9 +193,20 @@ export function EditorPane({
       <section className="document" aria-label="文档区">
         {/* 空状态要给一个视觉锚点与一句可执行的下一步，不然只是一大片空白 */}
         <div className="document-empty">
-          <span className="empty-glyph" aria-hidden="true"><Icon name="document" size={28} /></span>
+          <div className="empty-start-card" data-motion-surface>
+          <div className="empty-illustration" aria-hidden="true">
+            <span className="empty-page empty-page--back" />
+            <span className="empty-page empty-page--front"><span /><span /><span /><span /></span>
+            <span className="empty-glyph"><Icon name="document" size={28} /></span>
+            <span className="empty-code-badge"><Icon name="code" size={17} />Markdown</span>
+          </div>
           <p className="empty-title">还没有打开文档</p>
           <p className="empty-hint">从左侧文件树选择文件，或用 Ctrl+P 搜索。</p>
+          <div className="empty-actions">
+            {onQuickOpen ? <button className="btn btn-primary" type="button" onClick={onQuickOpen} data-testid="empty-quick-open"><Icon name="search" />快速打开文件<kbd aria-hidden="true">Ctrl P</kbd></button> : null}
+            {onOpenWorkspace ? <button className="btn btn-ghost" type="button" onClick={onOpenWorkspace} data-testid="empty-open-workspace"><Icon name="new-folder" />选择文件夹</button> : null}
+          </div>
+          </div>
         </div>
       </section>
     );
