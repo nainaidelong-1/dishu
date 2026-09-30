@@ -198,72 +198,76 @@ export function EditorPane({
 
   return (
     <section className="document" aria-label="文档区">
-      <div className="doc-toolbar">
-        <span className="doc-path" data-testid="current-path" title={file.path}>
-          {file.path}
-          {isDirty ? (
-            <span className="dot-dirty" data-testid="dirty-dot" title="有未保存的改动">
-              ●
+      <div className="doc-toolbar" data-testid="document-toolbar">
+        <EditorToolbar
+          headingLevel={headingLevelOfLine(currentLine)}
+          compact={mode === "preview"}
+          embedded
+          onCommand={(command: EditorCommand) => {
+            const done = editorRef.current?.runCommand(command);
+            if (done === false) onNotice?.("当前位置不支持该格式（例如围栏代码块内）");
+          }}
+        />
+
+        <div className="doc-controls" role="group" aria-label="文档操作">
+          <span className="doc-meta">
+            <span className="chip" data-testid="eol-chip">
+              行尾 {file.eol === "crlf" ? "CRLF" : "LF"}
             </span>
-          ) : null}
-        </span>
-
-        <span className="doc-meta">
-          <span className="chip" data-testid="eol-chip">
-            行尾 {file.eol === "crlf" ? "CRLF" : "LF"}
+            <span className={`chip encoding-chip${notUtf8 ? " chip-warn" : ""}`}>
+              <select
+                className="encoding-select"
+                aria-label="文件编码"
+                data-testid="encoding-chip"
+                value={file.encoding}
+                disabled={busy}
+                onChange={(event) => onEncodingChange(event.target.value as TextEncoding)}
+              >
+                {TEXT_ENCODING_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </span>
           </span>
-          <span className={`chip encoding-chip${notUtf8 ? " chip-warn" : ""}`}>
-            <select
-              className="encoding-select"
-              aria-label="文件编码"
-              data-testid="encoding-chip"
-              value={file.encoding}
-              disabled={busy}
-              onChange={(event) => onEncodingChange(event.target.value as TextEncoding)}
-            >
-              {TEXT_ENCODING_OPTIONS.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-          </span>
-        </span>
 
-        {/* 视图切换：用分段控件而不是三个按钮，视觉上是一个整体的"开关" */}
-        {mode === "split" ? <button className="btn" onClick={onVerticalSplitChange} aria-label="切换分屏方向">{verticalSplit ? "左右分屏" : "上下分屏"}</button> : null}
-        <div className="segmented" role="group" aria-label="视图模式">
-          {(
-            [
-              ["source", "源码"],
-              ["split", "分屏"],
-              ["preview", "预览"],
-            ] as const
-          ).map(([value, label]) => (
-            <button
-              key={value}
-              type="button"
-              className={`segmented-item${mode === value ? " is-active" : ""}`}
-              aria-pressed={mode === value}
-              onClick={() => onModeChange(value)}
-              disabled={!markdown && value !== "source"}
-              title={!markdown && value !== "source" ? "只有 Markdown 文件有渲染预览" : undefined}
-              data-testid={`view-${value}`}
-            >
-              {label}
-            </button>
-          ))}
+          {/* 视图切换：用分段控件而不是三个按钮，视觉上是一个整体的"开关" */}
+          {mode === "split" ? <button className="btn" onClick={onVerticalSplitChange} aria-label="切换分屏方向">{verticalSplit ? "左右分屏" : "上下分屏"}</button> : null}
+          <div className="segmented" role="group" aria-label="视图模式">
+            {(
+              [
+                ["source", "源码"],
+                ["split", "分屏"],
+                ["preview", "预览"],
+              ] as const
+            ).map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                className={`segmented-item${mode === value ? " is-active" : ""}`}
+                aria-pressed={mode === value}
+                onClick={() => onModeChange(value)}
+                disabled={!markdown && value !== "source"}
+                title={!markdown && value !== "source" ? "只有 Markdown 文件有渲染预览" : undefined}
+                data-testid={`view-${value}`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={onSave}
+            disabled={busy || !isDirty}
+            title={isDirty ? "保存（有未保存的改动）" : "已保存"}
+            data-testid="save"
+          >
+            保存
+          </button>
         </div>
-
-        <button
-          type="button"
-          className="btn btn-primary"
-          onClick={onSave}
-          disabled={busy || !isDirty}
-          data-testid="save"
-        >
-          保存
-        </button>
       </div>
 
       {notUtf8 ? (
@@ -300,16 +304,6 @@ export function EditorPane({
         <header>版本对比（只读）<button className="btn" onClick={() => setDiskText(null)}>关闭对比</button></header>
         <div><label>我的版本<textarea readOnly value={file.text} aria-label="我的版本" /></label><label>磁盘版本<textarea readOnly value={diskText} aria-label="磁盘版本" /></label></div>
       </section> : null}
-
-      <EditorToolbar
-        headingLevel={headingLevelOfLine(currentLine)}
-        compact={mode === "preview"}
-        onCommand={(command: EditorCommand) => {
-          const done = editorRef.current?.runCommand(command);
-          // 代码块里改标题这类"位置不合适"的命令要给出反馈，不能静默无事发生
-          if (done === false) onNotice?.("当前位置不支持该格式（例如围栏代码块内）");
-        }}
-      />
 
       <div
         className={`doc-body doc-body-${mode}${verticalSplit && mode === "split" ? " doc-body-vertical" : ""}`}

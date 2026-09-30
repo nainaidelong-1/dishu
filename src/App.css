@@ -1295,25 +1295,6 @@ body {
   border-bottom: 1px solid var(--separator);
 }
 
-.doc-path {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  min-width: 0;
-  overflow: hidden;
-  font-family: var(--font-mono);
-  font-size: var(--text-sm);
-  color: var(--fg-secondary);
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.dot-dirty {
-  color: var(--accent);
-  font-size: 9px;
-  line-height: 1;
-}
-
 .doc-meta {
   display: inline-flex;
   flex: none;
@@ -2731,12 +2712,6 @@ body {
   backdrop-filter: none;
 }
 
-@media (max-width: 900px) {
-  .doc-toolbar > .btn-primary {
-    margin-left: auto;
-  }
-}
-
 .doc-body {
   background: var(--bg-document);
 }
@@ -2859,6 +2834,7 @@ body {
 
 .toolbar-color-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }
@@ -3245,20 +3221,40 @@ body {
 }
 
 .doc-toolbar {
-  min-height: 48px;
-  gap: var(--space-3);
-  padding-inline: 14px;
+  flex: none;
+  min-height: 42px;
+  gap: 6px 12px;
+  padding: 5px 10px;
   background: var(--bg-toolbar);
   border-bottom-color: var(--separator-strong);
 }
 
-.doc-path {
-  min-height: 27px;
-  padding: 4px 10px;
-  color: var(--fg);
-  background: color-mix(in srgb, var(--bg-toolbar) 70%, var(--bg-solid));
-  border: 1px solid var(--separator);
-  border-radius: 8px;
+.doc-controls {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  margin-left: auto;
+}
+
+.doc-controls .doc-meta {
+  margin-left: 0;
+}
+
+.doc-toolbar > .editor-toolbar--embedded {
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 0;
+  padding: 0;
+  background: transparent;
+  border: 0;
 }
 
 .doc-meta .chip {
@@ -3267,7 +3263,7 @@ body {
 }
 
 .doc-toolbar .segmented {
-  padding: 3px;
+  padding: 2px;
   background: color-mix(in srgb, var(--bg-toolbar) 56%, var(--bg-app));
   border: 1px solid var(--separator-strong);
   border-radius: 9px;

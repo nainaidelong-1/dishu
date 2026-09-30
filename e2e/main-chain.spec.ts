@@ -40,7 +40,7 @@ test("打开工作区后能看到文件树，且默认只显示 Markdown", async
 test("CodeMirror 编辑器就位：行号槽、可编辑内容区、Markdown 语法着色", async ({ page }) => {
   await page.getByTestId("open-workspace").click();
   await page.getByTestId("tree-item-README.md").click();
-  await expect(page.getByTestId("current-path")).toContainText("README.md");
+  await expect(page.getByRole("tab", { name: /README\.md/ })).toHaveAttribute("aria-selected", "true");
 
   const editor = page.getByTestId("editor");
   // CodeMirror 的结构：行号槽 + 可编辑内容区
@@ -69,7 +69,9 @@ test("展开嵌套目录并打开其中的文件", async ({ page }) => {
 
   await page.getByTestId("tree-item-docs/advanced/tips.md").click();
 
-  await expect(page.getByTestId("current-path")).toContainText("docs/advanced/tips.md");
+  const selectedTab = page.getByRole("tab", { name: /tips\.md/ });
+  await expect(selectedTab).toHaveAttribute("aria-selected", "true");
+  await expect(selectedTab).toHaveAttribute("title", /docs\/advanced\/tips\.md$/);
   await expectEditorContains(page, "小技巧");
 });
 
@@ -97,7 +99,7 @@ test("编辑后保存，再次打开能看到改动确实写回", async ({ page 
   await page.getByTestId("tree-item-README.md").click();
   await page.getByTestId("tree-item-docs").click();
   await page.getByTestId("tree-item-docs/guide.md").click();
-  await expect(page.getByTestId("current-path")).toContainText("guide.md");
+  await expect(page.getByRole("tab", { name: /guide\.md/ })).toHaveAttribute("aria-selected", "true");
 
   await page.getByTestId("tree-item-README.md").click();
   await expectEditorContains(page, "端到端改过的标题");

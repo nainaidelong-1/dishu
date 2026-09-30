@@ -99,6 +99,18 @@ describe("isMarkdownPath", () => {
 });
 
 describe("EditorPane · 视图模式", () => {
+  it.each(["preview", "source", "split"] as const)("%s 模式将格式和文档操作合并，不再重复显示文件名", (mode) => {
+    renderPane({ initialMode: mode });
+    const toolbar = screen.getByTestId("document-toolbar");
+    for (const id of ["format-bold", "format-italic", "format-underline", "text-style-menu", "encoding-chip", "view-preview", "save"]) {
+      expect(screen.getByTestId(id).closest(".doc-toolbar")).toBe(toolbar);
+    }
+    expect(screen.getByTestId("editor-toolbar")).toHaveClass("editor-toolbar--embedded");
+    expect(screen.queryByTestId("current-path")).toBeNull();
+    expect(toolbar.querySelector(".doc-path")).toBeNull();
+    expect(screen.getByTestId("doc-body").previousElementSibling).toBe(toolbar);
+  });
+
   it("打开 Markdown 文件时默认是分屏：源码与渲染结果同时在", () => {
     renderPane();
     expect(screen.getByTestId("editor")).toBeInTheDocument();
@@ -215,10 +227,10 @@ describe("EditorPane · 视图模式", () => {
 });
 
 describe("EditorPane · 既有行为不能被视觉改动破坏", () => {
-  it("脏标记与保存按钮的可用性", () => {
+  it("有未保存改动时，保存按钮可用且有明确提示", () => {
     renderPane({ isDirty: true });
-    expect(screen.getByTestId("dirty-dot")).toBeInTheDocument();
     expect(screen.getByTestId("save")).toBeEnabled();
+    expect(screen.getByTestId("save")).toHaveAttribute("title", "保存（有未保存的改动）");
   });
 
   it("未改动时保存按钮不可用", () => {

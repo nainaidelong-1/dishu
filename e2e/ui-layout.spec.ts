@@ -103,7 +103,8 @@ test.describe("UI-03 responsive navigation and document actions", () => {
     expect(layers.sidebar.background).not.toBe(layers.panel.background);
     expect(layers.panelHeader.background).not.toBe(layers.readingSurface.background);
     expect(layers.documentToolbar.background).not.toBe(layers.panelHeader.background);
-    expect(layers.formatToolbar.background).not.toBe(layers.documentToolbar.background);
+    expect(layers.formatToolbar.backgroundAlpha).toBe(0);
+    expect(await page.getByTestId("editor-toolbar").evaluate((toolbar) => toolbar.closest(".doc-toolbar") !== null)).toBe(true);
     expect(layers.readingSurface.background).not.toBe(layers.readingPaper.background);
     expect(layers.panel.borderRadius).toBe("18px");
     expect(layers.panel.boxShadow).not.toBe("none");

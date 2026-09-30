@@ -1289,7 +1289,7 @@ function App() {
                 >
                   <span className="document-tab-visual">
                     <span className="document-tab-label">{basenameOf(reference.path)}</span>
-                    {tabDirty ? <span className="document-tab-dirty" aria-label="未保存">●</span> : null}
+                    {tabDirty ? <span className="document-tab-dirty" data-testid="dirty-dot" aria-label="未保存">●</span> : null}
                   </span>
                 </button>
                 <button

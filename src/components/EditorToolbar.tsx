@@ -4,11 +4,10 @@
  * 刻意不做成"所见即所得的工具栏"：本产品的编辑器是源码编辑器（需求 2.2 非目标明确排除 WYSIWYG），
  * 所以这里的每个按钮都是一条**插入/格式命令**，改动直接落到源码上，预览随后更新。
  *
- * 结构上只有两个下拉：「格式」（正文 / H1–H6）与「插入」（公式、表格、代码块…）。
- * 按钮文字显示当前行的实际格式，让人知道"现在按下去会发生什么"。
+ * 「格式」显示当前行级别，「插入」添加模块，「文字样式」调整选中文字。
  */
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import type { EditorCommand, HeadingLevel } from "../editor/commands";
 
@@ -17,6 +16,8 @@ export interface EditorToolbarProps {
   headingLevel: HeadingLevel;
   /** 预览模式只显示适用于所选文本的行内格式 */
   compact?: boolean;
+  /** 与视图、编码和保存操作共用一行，不再显示单独的快捷键提示行。 */
+  embedded?: boolean;
   /** 命令被调用；返回 false 表示该位置不支持（例如代码块里改标题） */
   onCommand(command: EditorCommand): void;
 }
@@ -56,10 +57,39 @@ const TEXT_COLORS = [
   ["pink", "粉色", "light-dark(#9c4146, #ffb2b7)"],
 ] as const;
 
-export function EditorToolbar({ headingLevel, onCommand, compact = false }: EditorToolbarProps) {
+export function EditorToolbar({ headingLevel, onCommand, compact = false, embedded = false }: EditorToolbarProps) {
   const [openMenu, setOpenMenu] = useState<MenuName | null>(null);
   const [fontSizeValue, setFontSizeValue] = useState("");
   const rootRef = useRef<HTMLDivElement>(null);
+
+  // 合并后工具栏会在窄面板中换行，弹窗仍应贴着触发按钮并完整留在该面板内。
+  useLayoutEffect(() => {
+    if (!embedded || openMenu === null) return;
+    const root = rootRef.current;
+    const boundary = root?.closest<HTMLElement>(".doc-toolbar");
+    const popup = root?.querySelector<HTMLElement>(".toolbar-menu, .toolbar-format-popover");
+    const anchor = popup?.parentElement;
+    if (!boundary || !popup || !anchor) return;
+
+    const position = (): void => {
+      const bounds = boundary.getBoundingClientRect();
+      const anchorBounds = anchor.getBoundingClientRect();
+      popup.style.maxWidth = `${Math.max(0, boundary.clientWidth - 16)}px`;
+      const width = popup.offsetWidth;
+      const preferredLeft = openMenu === "text-style" ? anchorBounds.right - width : anchorBounds.left;
+      const left = Math.max(bounds.left + 8, Math.min(preferredLeft, bounds.right - width - 8));
+      popup.style.right = "auto";
+      popup.style.left = `${left - anchorBounds.left}px`;
+    };
+    position();
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(position);
+    observer?.observe(boundary);
+    window.addEventListener("resize", position);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", position);
+    };
+  }, [compact, embedded, openMenu]);
 
   // 点击别处 / 按 Esc 收起菜单
   useEffect(() => {
@@ -86,7 +116,8 @@ export function EditorToolbar({ headingLevel, onCommand, compact = false }: Edit
   };
 
   return (
-    <div className="editor-toolbar" ref={rootRef} data-compact={compact} data-testid="editor-toolbar">
+    <div className={`editor-toolbar${embedded ? " editor-toolbar--embedded" : ""}`} ref={rootRef}
+      role="toolbar" aria-label="文字格式" data-compact={compact} data-testid="editor-toolbar">
       {!compact ? <>
       <div className="toolbar-menu-anchor">
         <button
@@ -280,7 +311,7 @@ export function EditorToolbar({ headingLevel, onCommand, compact = false }: Edit
         ) : null}
       </div>
 
-      {!compact ? (
+      {!compact && !embedded ? (
         <span className="editor-toolbar-hint">
           公式块 <kbd>Ctrl+Alt+M</kbd> · 标题 <kbd>Ctrl+1…6</kbd>
         </span>

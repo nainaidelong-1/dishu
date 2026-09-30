@@ -10,13 +10,22 @@ import { describe, expect, it, vi } from "vitest";
 
 import { EditorToolbar } from "./EditorToolbar";
 
-function setup(headingLevel: Parameters<typeof EditorToolbar>[0]["headingLevel"] = 0, compact = false) {
+function setup(headingLevel: Parameters<typeof EditorToolbar>[0]["headingLevel"] = 0, compact = false, embedded = false) {
   const onCommand = vi.fn();
-  render(<EditorToolbar headingLevel={headingLevel} compact={compact} onCommand={onCommand} />);
+  render(<EditorToolbar headingLevel={headingLevel} compact={compact} embedded={embedded} onCommand={onCommand} />);
   return { onCommand };
 }
 
 describe("EditorToolbar", () => {
+  it("合并工具栏时保留格式按钮并省去额外的快捷键提示", () => {
+    setup(0, false, true);
+    expect(screen.getByRole("toolbar", { name: "文字格式" })).toHaveClass("editor-toolbar--embedded");
+    expect(screen.getByTestId("format-menu")).toBeInTheDocument();
+    expect(screen.getByTestId("insert-menu")).toBeInTheDocument();
+    expect(screen.getByTestId("format-bold")).toBeInTheDocument();
+    expect(screen.queryByText("Ctrl+Alt+M")).toBeNull();
+  });
+
   it("按钮上显示当前行的格式", () => {
     setup(2);
     expect(screen.getByTestId("format-menu")).toHaveTextContent("格式：标题 2");

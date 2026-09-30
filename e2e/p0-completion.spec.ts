@@ -120,7 +120,7 @@ test("cross-file anchors and modified-time sorting", async ({ page }) => {
   await page.keyboard.insertText("[jump](target%20page.md#destination)");
   await page.keyboard.press("Control+s");
   await page.getByTestId("preview").getByRole("link", { name: "jump" }).click();
-  await expect(page.getByTestId("current-path")).toHaveText("target page.md");
+  await expect(page.getByRole("tab", { name: /target page\.md/ })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByTestId("outline-item-1")).toHaveAttribute("aria-current", "location");
   await page.getByLabel("文件排序").selectOption("modified");
   const names = await page.locator('[data-testid^="tree-item-"]').allTextContents();

@@ -123,6 +123,7 @@ describe("App", () => {
     // 编辑后出现脏标记
     fireEvent.change(screen.getByTestId("editor"), { target: { value: "# 改过了\n" } });
     expect(screen.getByTestId("dirty-dot")).toBeInTheDocument();
+    expect(screen.getByTestId("dirty-dot").closest('[role="tab"]')).toBe(screen.getByRole("tab", { name: /README\.md/ }));
     expect(screen.getByTestId("status-save-state")).toHaveTextContent("未保存");
 
     // 保存后脏标记消失、状态更新
@@ -228,7 +229,7 @@ describe("App", () => {
     fireEvent.click(screen.getByTestId("tree-item-docs"));
     await waitFor(() => expect(screen.getByTestId("tree-item-docs/guide.md")).toBeInTheDocument());
     fireEvent.click(screen.getByTestId("tree-item-docs/guide.md"));
-    await waitFor(() => expect(screen.getByTestId("current-path")).toHaveTextContent("docs/guide.md"));
+    await waitFor(() => expect(screen.getByRole("tab", { name: /guide\.md/ })).toHaveAttribute("aria-selected", "true"));
 
     expect(screen.getAllByRole("tab")).toHaveLength(2);
     fireEvent.click(screen.getAllByRole("tab").find((tab) => tab.textContent?.includes("README.md"))!);
