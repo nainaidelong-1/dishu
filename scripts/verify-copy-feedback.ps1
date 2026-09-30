@@ -51,7 +51,7 @@ New-Item -ItemType Directory -Path $fixtureFolder -Force | Out-Null
 $fixturePath = Join-Path (Resolve-Path -LiteralPath $fixtureFolder).Path $fixtureName
 $expected = "mdreader-copy-check-20260930`n新能源与算力需求时空错配`n    ↓`nbits-watts 异质资源映射`n`n  保留缩进与空行`n"
 $markdown = '# 原生复制检查' + "`n`n" + '```text' + "`n" + $expected + '```' + "`n"
-[IO.File]::WriteAllText($fixturePath, $markdown, [Text.UTF8Encoding]::new($false))
+[IO.File]::WriteAllText($fixturePath, $markdown.Replace("`n", "`r`n"), [Text.UTF8Encoding]::new($false))
 $removeName = "从程序中移除 $fixtureFolderName"
 $workspaceWasPresent = $null -ne (Find-NamedControl $root $removeName)
 $fixtureTab = $null
@@ -68,6 +68,10 @@ try {
         $panel = $walker.GetParent($panel)
     }
     if (-not $panel) { throw '找不到检查文档所属的面板。' }
+    $eolStatus = Wait-NamedControl $root '换行：CRLF'
+    if ($eolStatus.Current.IsOffscreen) { throw '换行格式状态不可见。' }
+    Wait-NamedControl $panel '文件编码' | Out-Null
+    Wait-NamedControl $panel '已保存' | Out-Null
     Invoke-Control (Wait-NamedControl $panel '预览')
     $preview = Wait-NamedControl $panel '渲染预览'
     $button = Wait-NamedControl $preview '复制代码'
@@ -97,6 +101,8 @@ try {
         Executable = $Executable
         Sha256 = (Get-FileHash -LiteralPath $Executable -Algorithm SHA256).Hash
         NativeClipboardMatches = $true
+        CrLfStatusVisible = $true
+        EncodingAndSavedControlsPresent = $true
         LocalCopiedConfirmation = $true
         PermanentPreviewTipAbsent = $true
         AdaptiveAndCustomWidthPresent = $true

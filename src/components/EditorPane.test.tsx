@@ -239,15 +239,31 @@ describe("EditorPane · 视图模式", () => {
 });
 
 describe("EditorPane · 既有行为不能被视觉改动破坏", () => {
+  it("文档工具栏不再显示难理解的行尾标签", () => {
+    renderPane({ file: { ...file("windows.md"), eol: "crlf" } });
+    expect(screen.queryByTestId("eol-chip")).toBeNull();
+    expect(screen.getByTestId("document-toolbar")).not.toHaveTextContent("行尾");
+  });
+  it("忙碌时保留原生编码选择器并禁用整块悬停反馈", () => {
+    renderPane({ busy: true });
+    const encoding = screen.getByRole("combobox", { name: "文件编码" });
+    expect(encoding).toBeDisabled();
+    expect(encoding.closest(".encoding-chip")).toHaveAttribute("aria-disabled", "true");
+    expect(encoding.closest(".encoding-chip")).toHaveAttribute("title", expect.stringContaining("保存时使用"));
+  });
   it("有未保存改动时，保存按钮可用且有明确提示", () => {
     renderPane({ isDirty: true });
     expect(screen.getByTestId("save")).toBeEnabled();
     expect(screen.getByTestId("save")).toHaveAttribute("title", "保存（有未保存的改动）");
+    expect(screen.getByTestId("save")).toHaveAttribute("data-save-state", "modified");
+    expect(screen.getByTestId("save")).toHaveTextContent("保存");
   });
 
   it("未改动时保存按钮不可用", () => {
     renderPane({ isDirty: false });
     expect(screen.getByTestId("save")).toBeDisabled();
+    expect(screen.getByTestId("save")).toHaveTextContent("已保存");
+    expect(screen.getByTestId("save")).toHaveAttribute("data-save-state", "saved");
   });
 
   it("非 UTF-8 文件给出编码提示", () => {

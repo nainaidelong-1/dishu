@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 
 const artifacts = resolve(process.cwd(), "output/playwright/expressive-ui");
+const controlArtifacts = resolve(process.cwd(), "output/playwright/document-controls");
 const report = String.raw`# 电力与算力协同阅读报告
 
 把复杂信息，放在一个清晰的阅读空间里。让文档、公式和代码自然地融入思考。
@@ -135,6 +136,9 @@ test("live reduced motion stops the hover light and movement while static focus 
   await expect(settings).not.toHaveAttribute("data-motion-hover", "true");
   expect(await settings.evaluate(element => getComputedStyle(element).transform)).toBe("none");
   expect(await settings.locator(".ui-icon").evaluate(element => getComputedStyle(element).transform)).toBe("none");
+  await page.getByTestId("view-preview").hover();
+  expect(await page.getByTestId("view-preview").locator(".ui-icon").evaluate(element => getComputedStyle(element).transform)).toBe("none");
+  expect(await page.getByTestId("view-preview").locator(".ui-icon").evaluate(element => getComputedStyle(element).transitionDuration)).toBe("0s");
   await settings.click(); const card = page.getByTestId("theme-dark"); await card.hover();
   expect(await card.evaluate(element => getComputedStyle(element).transform)).toBe("none");
   expect(await page.getByTestId("settings-popover").evaluate(element => getComputedStyle(element).animationName)).toBe("none");
@@ -167,3 +171,87 @@ for (const width of [800, 480]) {
     await shot(page, `compact-${width}.png`);
   });
 }
+
+function controlContrast(foreground: string, background: string): number {
+  const luminance = (color: string) => {
+    const values = color.match(/[\d.]+/g)!.slice(0, 3).map(Number).map(value => {
+      const channel = value / 255;
+      return channel <= .04045 ? channel / 12.92 : ((channel + .055) / 1.055) ** 2.4;
+    });
+    return values[0] * .2126 + values[1] * .7152 + values[2] * .0722;
+  };
+  const first = luminance(foreground), second = luminance(background);
+  return (Math.max(first, second) + .05) / (Math.min(first, second) + .05);
+}
+
+for (const theme of ["white", "light", "dark"] as const) {
+  test(`${theme} document controls use a filled moving view indicator with readable text`, async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await page.addInitScript(theme => localStorage.setItem("mdreader.settings.v1", JSON.stringify({ theme })), theme);
+    await openReport(page);
+    const selector = page.locator(".doc-view-switch");
+    for (const [index, mode] of ["source", "split", "preview"].entries()) {
+      await page.getByTestId(`view-${mode}`).click();
+      await expect.poll(() => selector.evaluate(element => {
+        const indicator = getComputedStyle(element, "::before");
+        return Math.round(new DOMMatrixReadOnly(indicator.transform).m41 / parseFloat(indicator.width));
+      })).toBe(index);
+      await expect.poll(async () => {
+        const foreground = await page.getByTestId(`view-${mode}`).evaluate(element => getComputedStyle(element).color);
+        const background = await selector.evaluate(element => getComputedStyle(element, "::before").backgroundColor);
+        return controlContrast(foreground, background);
+      }).toBeGreaterThanOrEqual(4.5);
+      expect((await page.getByTestId("document-toolbar").boundingBox())!.height).toBeLessThanOrEqual(44);
+    }
+    await expect(page.getByTestId("eol-chip")).toHaveCount(0);
+    await expect(page.getByTestId("status-eol")).toHaveText("换行：LF");
+    await mkdir(controlArtifacts, { recursive: true });
+    await page.locator(".doc-controls").screenshot({ path: resolve(controlArtifacts, `controls-${theme}.png`), animations: "disabled" });
+    await page.screenshot({ path: resolve(controlArtifacts, `workspace-${theme}.png`), animations: "disabled" });
+  });
+}
+
+test("line-ending metadata follows the focused pane and disappears for empty panes", async ({ page }) => {
+  await page.goto("/"); await page.getByTestId("open-workspace").click();
+  await page.getByTestId("tree-item-README.md").click();
+  await expect(page.getByTestId("status-eol")).toHaveText("换行：LF");
+  await expect(page.getByTestId("status-eol")).toHaveAttribute("title", /保存时保留原格式/);
+  await page.getByTestId("split-documents").click();
+  await expect(page.getByTestId("status-eol")).toHaveCount(0);
+  await page.getByTestId("document-panel-primary").getByRole("tab").click();
+  await expect(page.getByTestId("status-eol")).toHaveText("换行：LF");
+  await page.getByTestId("close-document-split").click();
+  await page.getByRole("button", { name: "关闭 README.md", exact: true }).click();
+  await expect(page.getByTestId("status-eol")).toHaveCount(0);
+});
+
+test("encoding remains a native keyboard selector and saving preserves the chosen encoding", async ({ page }) => {
+  await page.goto("/"); await page.getByTestId("open-workspace").click();
+  await page.getByTestId("tree-item-README.md").click();
+  const encoding = page.getByRole("combobox", { name: "文件编码" });
+  await encoding.focus(); await encoding.press("Home"); await encoding.press("ArrowDown");
+  await expect(encoding).toHaveValue("utf-8-bom");
+  await expect(page.getByTestId("save")).toHaveText("保存");
+  await page.getByTestId("save").click();
+  await expect(page.getByTestId("save")).toHaveText("已保存");
+  await expect(page.getByTestId("save")).toBeDisabled();
+  await page.getByRole("button", { name: "关闭 README.md", exact: true }).click();
+  await page.getByTestId("tree-item-README.md").click();
+  await expect(encoding).toHaveValue("utf-8-bom");
+  await expect(page.getByTestId("status-eol")).toHaveText("换行：LF");
+});
+
+test("save action shows modified and saved states without shifting adjacent controls", async ({ page }) => {
+  await page.goto("/"); await page.getByTestId("open-workspace").click();
+  await page.getByTestId("tree-item-README.md").click(); await page.getByTestId("view-source").click();
+  const save = page.getByTestId("save");
+  await expect(save).toHaveText("已保存"); await expect(save).toHaveAttribute("data-save-state", "saved");
+  const width = (await save.boundingBox())!.width;
+  await page.getByTestId("editor").locator(".cm-content").click();
+  await page.keyboard.press("Control+a"); await page.keyboard.insertText("# 控件状态检查\n");
+  await expect(save).toHaveText("保存"); await expect(save).toBeEnabled();
+  await expect(save).toHaveAttribute("data-save-state", "modified");
+  expect((await save.boundingBox())!.width).toBeCloseTo(width, 3);
+  await save.click(); await expect(save).toHaveText("已保存"); await expect(save).toBeDisabled();
+  expect((await save.boundingBox())!.width).toBeCloseTo(width, 3);
+});

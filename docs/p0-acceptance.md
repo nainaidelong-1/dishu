@@ -4,6 +4,8 @@
 
 2026-09-30 补充 R-43 右键快捷菜单与 R-44 动态界面改版；最新外观与鼠标反馈见 [动态界面](expressive-ui-acceptance.md)，菜单见 [右键菜单](context-menus-acceptance.md)。
 
+2026-09-30 继续更新编码、视图切换和保存区；换行信息移到底部，空面板不再残留上一份文档状态。最新发布与验证见 [文档控制区验收](document-controls-acceptance.md)。
+
 ## 功能范围
 
 | 需求 | 实现与验收入口 |

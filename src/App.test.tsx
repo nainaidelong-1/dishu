@@ -30,6 +30,7 @@ describe("App", () => {
     expect(screen.getByRole("main")).toBeInTheDocument();
     expect(screen.getByTestId("open-workspace")).toBeInTheDocument();
     expect(screen.getByTestId("statusbar")).toBeInTheDocument();
+    expect(screen.queryByTestId("status-eol")).toBeNull();
     expect(container.querySelector(".app-body")).not.toHaveClass("app-body--workspace");
     // 没有 __TAURI_INTERNALS__ 时必须显式告知用户处于预览形态
     expect(screen.getByTestId("browser-badge")).toBeInTheDocument();
@@ -308,6 +309,29 @@ describe("App", () => {
     expect(screen.getAllByTestId("close-document-split")).toHaveLength(1);
     fireEvent.click(within(secondaryPanel).getByTestId("toggle-document-layout"));
     expect(window.localStorage.getItem(DOCUMENT_LAYOUT_KEY)).toContain('"direction":"vertical"');
+  });
+
+  it("状态栏跟随聚焦的文档，空面板不显示上一份文件或换行格式", async () => {
+    render(<App />);
+    fireEvent.click(screen.getByTestId("open-workspace"));
+    await screen.findByTestId("tree-item-README.md");
+    fireEvent.click(screen.getByTestId("tree-item-README.md"));
+    await waitFor(() => expect(screen.getByTestId("status-path")).toHaveTextContent("README.md"));
+    expect(screen.getByTestId("status-eol")).toHaveTextContent("换行：LF");
+    fireEvent.change(screen.getByTestId("editor"), { target: { value: "# 未保存草稿" } });
+    expect(screen.getByTestId("status-save-state")).toHaveTextContent("未保存");
+
+    fireEvent.click(screen.getByTestId("split-documents"));
+    expect(screen.getByTestId("status-path")).toHaveTextContent("—");
+    expect(screen.queryByTestId("status-eol")).toBeNull();
+    expect(screen.getByTestId("status-save-state")).toHaveTextContent("—");
+    expect(screen.getByTestId("status-save-state")).not.toHaveClass("is-dirty", "is-warn");
+    expect(screen.getByTestId("status-words")).toHaveTextContent("0 字");
+
+    fireEvent.click(within(screen.getByTestId("document-panel-primary")).getByRole("tab"));
+    expect(screen.getByTestId("status-path")).toHaveTextContent("README.md");
+    expect(screen.getByTestId("status-eol")).toHaveTextContent("换行：LF");
+    expect(screen.getByTestId("status-save-state")).toHaveTextContent("未保存");
   });
 
   it("关闭分屏时确认丢弃第二面板的脏文档", async () => {

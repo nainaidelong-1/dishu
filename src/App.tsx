@@ -398,7 +398,7 @@ function ReaderApp() {
   const focusedDocumentId = focusedReference?.id ?? null;
   const focusedFile = focusedReference
     ? workspace.fileFor(focusedReference.root, focusedReference.path)
-    : workspace.file;
+    : null;
   const focusedView = focusedDocumentId ? documentLayout.views[focusedDocumentId] ?? DEFAULT_DOCUMENT_VIEW : DEFAULT_DOCUMENT_VIEW;
   // 每个文档保存独立视图模式，大纲操作只修改当前文档。
   const mode: ViewMode = focusedView.mode;
@@ -1802,8 +1802,9 @@ function ReaderApp() {
       <StatusBar
         workspaceName={workspace.workspace?.name ?? null}
         filePath={focusedFile?.path ?? null}
-        isDirty={focusedReference ? workspace.isDocumentDirty(focusedReference.root, focusedReference.path) : workspace.isDirty}
-        externallyChanged={focusedReference ? workspace.isDocumentExternallyChanged(focusedReference.root, focusedReference.path) : workspace.externallyChanged}
+        eol={focusedFile?.eol ?? null}
+        isDirty={focusedReference ? workspace.isDocumentDirty(focusedReference.root, focusedReference.path) : false}
+        externallyChanged={focusedReference ? workspace.isDocumentExternallyChanged(focusedReference.root, focusedReference.path) : false}
         text={focusedFile?.text ?? ""}
         caret={caret}
         status={workspace.status}

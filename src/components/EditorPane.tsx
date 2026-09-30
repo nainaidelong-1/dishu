@@ -259,10 +259,8 @@ export function EditorPane({
 
         <div className="doc-controls" role="group" aria-label="文档操作">
           <span className="doc-meta">
-            <span className="chip" data-testid="eol-chip">
-              行尾 {file.eol === "crlf" ? "CRLF" : "LF"}
-            </span>
-            <span className={`chip encoding-chip${notUtf8 ? " chip-warn" : ""}`}>
+            <span className={`chip encoding-chip${notUtf8 ? " chip-warn" : ""}`} data-motion-surface
+              aria-disabled={busy || undefined} title="选择保存时使用的文件编码（UTF-8、GBK 等）">
               <select
                 className="encoding-select"
                 aria-label="文件编码"
@@ -277,6 +275,7 @@ export function EditorPane({
                   </option>
                 ))}
               </select>
+              <Icon name="chevron" size={12} className="encoding-chevron" />
             </span>
           </span>
 
@@ -299,6 +298,7 @@ export function EditorPane({
                 disabled={!markdown && value !== "source"}
                 title={!markdown && value !== "source" ? "只有 Markdown 文件有渲染预览" : undefined}
                 data-testid={`view-${value}`}
+                data-motion-surface
               >
                 <Icon name={({ source: "code", split: "split", preview: "preview" } as Record<ViewMode, IconName>)[value]} size={14} />
                 <span>{label}</span>
@@ -308,13 +308,14 @@ export function EditorPane({
 
           <button
             type="button"
-            className="btn btn-primary"
+            className="btn btn-primary doc-save-button"
             onClick={onSave}
             disabled={busy || !isDirty}
-            title={isDirty ? "保存（有未保存的改动）" : "已保存"}
+            title={externallyChanged ? "磁盘文件已变化，请先处理冲突提示" : isDirty ? "保存（有未保存的改动）" : "已保存"}
             data-testid="save"
+            data-save-state={externallyChanged ? "conflict" : isDirty ? "modified" : "saved"}
           >
-            <Icon name={isDirty ? "save" : "check"} size={14} />保存
+            <Icon name={externallyChanged ? "alert" : isDirty ? "save" : "check"} size={14} />{isDirty || externallyChanged ? "保存" : "已保存"}
           </button>
         </div>
       </div>

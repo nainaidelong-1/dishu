@@ -162,29 +162,44 @@
 .editor-toolbar .btn-ghost:hover:not(:disabled) { color: var(--accent); background: var(--accent-soft); }
 .editor-toolbar .toolbar-icon-button { justify-content: center; width: 30px; padding-inline: 0; }
 .editor-toolbar .toolbar-style-trigger { padding-inline: 9px; border: 1px solid var(--separator); background: var(--bg-subtle); border-radius: 8px; }
-.doc-meta .chip { border: 0; background: transparent; font-size: 10px; }
-.doc-meta .encoding-chip { border: 1px solid var(--separator); background: transparent; border-radius: 7px; }
+.doc-meta .encoding-chip { height: 30px; padding: 0; color: var(--accent); background: var(--accent-soft); border: 1px solid transparent; border-radius: 9px; transition: background 140ms, box-shadow 180ms; }
+.doc-meta .encoding-chip.chip-warn { color: var(--warn-fg); background: var(--warn-bg); }
+.encoding-chip:not([aria-disabled="true"]):hover, .encoding-chip:focus-within { box-shadow: 0 0 0 3px var(--accent-soft); }
+.encoding-chip:focus-within { border-color: var(--accent-ring); }
+.encoding-chip[aria-disabled="true"] { opacity: .5; }
+.encoding-chip .encoding-select { appearance: none; height: 28px; min-width: 94px; max-width: 126px; padding: 0 29px 0 11px; outline: none; font-size: 11px; }
+.encoding-select option { color: var(--fg); background: var(--bg-solid); }
+.encoding-chip .encoding-chevron { position: absolute; right: 9px; top: 8px; transform: rotate(90deg); pointer-events: none; }
 .doc-toolbar .btn-primary:disabled { opacity: 1; color: var(--fg-secondary); background: var(--bg-subtle); border-color: transparent; }
+.doc-toolbar .doc-save-button { height: 30px; width: 78px; flex: none; padding-inline: 11px; border-radius: 9px; font-size: 12px; }
+.doc-toolbar .doc-save-button[data-save-state="saved"] { color: var(--success); background: color-mix(in srgb, var(--success) 8%, var(--bg-solid)); border-color: transparent; box-shadow: none; }
+.doc-toolbar .doc-save-button[data-save-state="conflict"] { color: var(--warn-fg); background: var(--warn-bg); border-color: transparent; box-shadow: none; }
 .doc-toolbar .doc-view-switch {
-  position: relative; display: grid; grid-template-columns: repeat(3, 1fr); isolation: isolate;
-  padding: 2px; background: var(--bg-subtle); border: 1px solid transparent; border-radius: 9px;
+  position: relative; display: grid; grid-template-columns: repeat(3, minmax(64px, 1fr)); isolation: isolate; gap: 0;
+  padding: 2px; background: var(--bg-subtle); border: 1px solid var(--separator); border-radius: 10px;
 }
 .doc-view-switch::before {
-  content: ""; position: absolute; z-index: -1; inset: 2px auto 2px 2px;
-  width: calc((100% - 4px) / 3); background: var(--bg-solid); border-radius: 6px;
-  box-shadow: 0 1px 4px light-dark(rgb(31 51 83 / 10%), rgb(0 0 0 / 20%));
+  content: ""; position: absolute; z-index: 0; inset: 2px auto 2px 2px;
+  width: calc((100% - 4px) / 3); background: var(--accent); border-radius: 7px;
+  box-shadow: 0 2px 7px var(--accent-ring);
   transform: translateX(0); transition: transform 280ms var(--ease-spatial);
 }
 .doc-view-switch[data-view="split"]::before { transform: translateX(100%); }
 .doc-view-switch[data-view="preview"]::before { transform: translateX(200%); }
 .doc-toolbar .doc-view-switch .segmented-item {
-  display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 25px;
-  padding-inline: 9px; background: transparent; border: 0; box-shadow: none; transform: none;
+  position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 26px;
+  padding-inline: 8px; border-radius: 7px; background: transparent; border: 0; box-shadow: none; transform: none; font-size: 12px;
+  transition: color 140ms, background 140ms;
 }
-.doc-toolbar .doc-view-switch .segmented-item.is-active { color: var(--accent); background: transparent; box-shadow: none; }
-.doc-toolbar .doc-view-switch .segmented-item:hover { color: var(--accent); background: color-mix(in srgb, var(--bg-solid) 30%, transparent); }
+.doc-toolbar .doc-view-switch .segmented-item.is-active { --motion-glow: rgb(255 255 255 / 18%); color: var(--fg-on-accent); background: transparent; box-shadow: none; }
+.doc-toolbar .doc-view-switch .segmented-item:hover:not(.is-active):not(:disabled) { color: var(--accent); background: var(--accent-soft); }
+.doc-view-switch .ui-icon { transition: transform 220ms var(--ease-spatial); }
+.doc-view-switch .segmented-item:not(:disabled):hover .ui-icon { transform: translateY(-1px); }
+.doc-view-switch .segmented-item:not(:disabled):active .ui-icon { transform: scale(.9); }
+.doc-view-switch .segmented-item:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .statusbar { color: var(--fg-secondary); background: var(--bg-header); border-top-color: var(--separator); }
 .status-item { display: inline-flex; align-items: center; gap: 5px; }
+.status-eol { padding-inline-start: 9px; border-inline-start: 1px solid var(--separator-strong); cursor: help; }
 .status-item[data-testid="status-save-state"]:not(.is-dirty):not(.is-warn) .ui-icon { color: var(--success); }
 .status-item.is-dirty { color: var(--accent); }
 .status-item.is-dirty::before { content: ""; width: 5px; height: 5px; background: currentColor; border-radius: 50%; }
@@ -387,6 +402,8 @@
   .document-tab-visual::before { animation: none !important; }
   :where(.btn, .btn .ui-icon, .tree-item, .tree-glyph, .tree-action, .tree-action .ui-icon, .outline-item, .workspace-chevron, .workspace-group-actions, .library-symbol, .document-tab-visual, .document-tab-icon, .document-tab-close, .document-panel-action, .document-panel-action .ui-icon, .quick-results button, .theme-choice, .theme-choice-label .ui-icon, .context-menu-item, .context-menu-icon .ui-icon, .empty-page, .empty-glyph, .empty-code-badge, .markdown-body > [data-editable]) { transition: none !important; }
   .doc-view-switch::before { transition: none !important; }
+  .doc-view-switch .segmented-item, .doc-view-switch .ui-icon, .encoding-chip { transition: none !important; }
+  .doc-view-switch .segmented-item .ui-icon { transform: none !important; }
   .btn:not(:disabled), .btn:not(:disabled) .ui-icon, .tree-item, .tree-glyph, .tree-action,
   .tree-action .ui-icon, .outline-item, .library-symbol, .document-tab-visual,
   .document-tab-icon, .document-tab-close, .document-panel-action, .document-panel-action .ui-icon,
