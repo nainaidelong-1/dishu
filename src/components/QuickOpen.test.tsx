@@ -22,10 +22,10 @@ describe("P0 navigation and settings", () => {
     const onOpen = vi.fn();
     const onClose = vi.fn();
     render(<QuickOpen roots={[{ root: "a", name: "A" }]} providerFor={() => provider} onlyMarkdown onOpen={onOpen} onClose={onClose} />);
-    await screen.findByText("A/docs/ReadMe.md");
+    await screen.findByRole("button", { name: "A/docs/ReadMe.md" });
     const input = screen.getByRole("textbox");
     fireEvent.change(input, { target: { value: "rdm" } });
-    expect(screen.queryByText("A/ReadMe.txt")).toBeNull();
+    expect(screen.queryByRole("button", { name: "A/ReadMe.txt" })).toBeNull();
     fireEvent.keyDown(input, { key: "Enter" });
     expect(onOpen).toHaveBeenCalledWith({ root: "a", path: "docs/ReadMe.md", label: "A/docs/ReadMe.md" });
     fireEvent.keyDown(input, { key: "Escape" });
@@ -35,7 +35,7 @@ describe("P0 navigation and settings", () => {
     const provider = new MemoryStorageProvider({ "a.md": "a" });
     const onOpen = vi.fn();
     render(<QuickOpen roots={[{ root: "a", name: "A" }]} providerFor={() => provider} onlyMarkdown onOpen={onOpen} onClose={vi.fn()} />);
-    await screen.findByText("A/a.md");
+    await screen.findByRole("button", { name: "A/a.md" });
     const input = screen.getByRole("textbox", { name: "搜索文件名" });
     fireEvent.change(input, { target: { value: "missing" } });
     expect(screen.getByTestId("quick-empty")).toHaveTextContent("没有找到匹配的文件");
@@ -63,5 +63,18 @@ describe("P0 navigation and settings", () => {
     expect(parseSettings({})).toEqual(DEFAULT_SETTINGS);
     expect(parseSettings({ tabSize: 999, lineHeight: -4, verticalSplit: true, showTree: false, treeSort: "modified" })).toMatchObject({ tabSize: 8, lineHeight: 1.2, verticalSplit: true, showTree: false, treeSort: "modified" });
     expect(parseSettings({ lineHeight: NaN, tabSize: null, showOutline: "false" })).toMatchObject({ lineHeight: 1.8, tabSize: 2, showOutline: true });
+  });
+  it("鼠标移动和键盘选择保持同步，Enter打开当前高亮文件", async () => {
+    const provider = new MemoryStorageProvider({ "docs/a.md": "a", "b.md": "b" });
+    const onOpen = vi.fn();
+    render(<QuickOpen roots={[{ root: "a", name: "A" }]} providerFor={() => provider} onlyMarkdown onOpen={onOpen} onClose={vi.fn()} />);
+    const target = await screen.findByRole("button", { name: "A/docs/a.md" });
+    expect(target.querySelector(".quick-file-name")).toHaveTextContent("a.md");
+    expect(target.querySelector(".quick-file-location")).toHaveTextContent("A/docs");
+    const event = new MouseEvent("pointermove", { bubbles: true });
+    Object.defineProperty(event, "pointerType", { value: "mouse" }); fireEvent(target, event);
+    expect(target).toHaveAttribute("aria-current", "true");
+    fireEvent.keyDown(screen.getByRole("textbox"), { key: "Enter" });
+    expect(onOpen).toHaveBeenCalledWith({ root: "a", path: "docs/a.md", label: "A/docs/a.md" });
   });
 });

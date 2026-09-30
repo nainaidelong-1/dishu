@@ -172,9 +172,9 @@ for (const width of [800, 480]) {
   });
 }
 
-function controlContrast(foreground: string, background: string): number {
-  const luminance = (color: string) => {
-    const values = color.match(/[\d.]+/g)!.slice(0, 3).map(Number).map(value => {
+function controlContrast(foreground: number[], background: number[]): number {
+  const luminance = (color: number[]) => {
+    const values = color.slice(0, 3).map(value => {
       const channel = value / 255;
       return channel <= .04045 ? channel / 12.92 : ((channel + .055) / 1.055) ** 2.4;
     });
@@ -196,9 +196,22 @@ for (const theme of ["white", "light", "dark"] as const) {
       await expect(page.getByTestId("view-mode-select")).toHaveValue(mode);
       expect((await selector.boundingBox())!.width).toBeLessThanOrEqual(110);
       await expect.poll(async () => {
-        const foreground = await page.getByTestId("view-mode-select").evaluate(element => getComputedStyle(element).color);
-        const background = await selector.evaluate(element => getComputedStyle(element).backgroundColor);
-        return controlContrast(foreground, background);
+        const colors = await page.getByTestId("view-mode-select").evaluate(element => {
+          // Composite translucent surfaces and normalize color-mix(), rather than
+          // treating an 8% blue state layer as if it were an opaque blue button.
+          const canvas = document.createElement("canvas"); canvas.width = canvas.height = 1;
+          const context = canvas.getContext("2d")!;
+          context.fillStyle = "#fff"; context.fillRect(0, 0, 1, 1);
+          const ancestors: Element[] = [];
+          for (let current: Element | null = element; current; current = current.parentElement) ancestors.push(current);
+          for (const current of ancestors.reverse()) {
+            context.fillStyle = getComputedStyle(current).backgroundColor; context.fillRect(0, 0, 1, 1);
+          }
+          const background = [...context.getImageData(0, 0, 1, 1).data];
+          context.fillStyle = getComputedStyle(element).color; context.fillRect(0, 0, 1, 1);
+          return { foreground: [...context.getImageData(0, 0, 1, 1).data], background };
+        });
+        return controlContrast(colors.foreground, colors.background);
       }).toBeGreaterThanOrEqual(4.5);
       expect((await page.getByTestId("document-toolbar").boundingBox())!.height).toBeLessThanOrEqual(44);
     }

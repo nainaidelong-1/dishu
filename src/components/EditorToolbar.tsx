@@ -129,6 +129,7 @@ export function EditorToolbar({ headingLevel, onCommand, compact = false, embedd
           onClick={() => setOpenMenu((open) => (open === "heading" ? null : "heading"))}
           data-testid="format-menu"
           title="设置标题格式（Ctrl+1…6 设标题，Ctrl+0 还原为正文）"
+          data-ui-hint="设置标题级别或正文格式"
         >
           <Icon name="outline" size={14} />
           格式：{HEADING_OPTIONS.find(([level]) => level === headingLevel)?.[1] ?? "正文"}
@@ -162,6 +163,7 @@ export function EditorToolbar({ headingLevel, onCommand, compact = false, embedd
           onClick={() => setOpenMenu((open) => (open === "insert" ? null : "insert"))}
           data-testid="insert-menu"
           title="插入模块"
+          data-ui-hint="插入公式、表格或代码块"
         >
           <Icon name="plus" size={14} />
           插入
@@ -195,6 +197,7 @@ export function EditorToolbar({ headingLevel, onCommand, compact = false, embedd
         onClick={() => run({ type: "wrap", marker: "**" })}
         aria-label="加粗"
         title="加粗选中文本"
+        data-ui-hint="加粗选中文字"
         data-testid="format-bold"
       >
         <Icon name="bold" size={17} />
@@ -205,6 +208,7 @@ export function EditorToolbar({ headingLevel, onCommand, compact = false, embedd
         onClick={() => run({ type: "wrap", marker: "*" })}
         aria-label="斜体"
         title="斜体"
+        data-ui-hint="将选中文字设为斜体"
         data-testid="format-italic"
       >
         <Icon name="italic" size={17} />
@@ -215,6 +219,7 @@ export function EditorToolbar({ headingLevel, onCommand, compact = false, embedd
         onClick={() => run({ type: "wrapTag", tag: "u" })}
         aria-label="下划线"
         title="为选中文本添加或移除下划线"
+        data-ui-hint="添加或移除下划线"
         data-testid="format-underline"
       >
         <Icon name="underline" size={17} />
@@ -225,6 +230,7 @@ export function EditorToolbar({ headingLevel, onCommand, compact = false, embedd
         onClick={() => run({ type: "link" })}
         aria-label="链接"
         title="插入链接"
+        data-ui-hint="插入链接"
         data-testid="format-link"
       >
         <Icon name="link" size={16} />
@@ -239,6 +245,7 @@ export function EditorToolbar({ headingLevel, onCommand, compact = false, embedd
           onClick={() => setOpenMenu((open) => (open === "text-style" ? null : "text-style"))}
           data-testid="text-style-menu"
           title="修改字号、文字颜色或高亮"
+          data-ui-hint="字号 · 颜色 · 高亮"
         >
           <span className="toolbar-style-trigger-mark" aria-hidden="true">A</span>
           <span>文字样式</span>

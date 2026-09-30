@@ -7,9 +7,16 @@ $Executable = (Resolve-Path -LiteralPath $Executable).Path
 Add-Type -AssemblyName UIAutomationClient
 Add-Type -AssemblyName UIAutomationTypes
 Add-Type -AssemblyName System.Windows.Forms
-$process = Get-Process mdreader -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $Executable -and $_.MainWindowHandle -ne 0 } | Select-Object -First 1
+$process = Get-Process mdreader -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $Executable } | Select-Object -First 1
 if (-not $process) { throw '请先运行 verify-release.ps1，确保发布 EXE 的界面已启动。' }
-$root = [Windows.Automation.AutomationElement]::FromHandle($process.MainWindowHandle)
+# Tao/single-instance helper windows may be returned as Process.MainWindowHandle.
+# Select the actual reader by a visible application control, just like menu checks.
+$processCondition = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ProcessIdProperty, $process.Id)
+$quickCondition = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty, '快速打开')
+$root = [Windows.Automation.AutomationElement]::RootElement.FindAll([Windows.Automation.TreeScope]::Children, $processCondition) |
+    Where-Object { $_.Current.Name -eq 'mdreader' -and $_.FindFirst([Windows.Automation.TreeScope]::Descendants, $quickCondition) } |
+    Select-Object -First 1
+if (-not $root) { throw '未找到包含快速打开控件的实际 mdreader 窗口。' }
 
 function Find-NamedControl($Parent, [string]$Name, [Windows.Automation.ControlType]$Type = $null) {
     $condition = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty, $Name)
@@ -109,7 +116,7 @@ try {
     Invoke-Control (Wait-NamedControl $settings '完成')
     $settings = $null
 
-    [pscustomobject]@{
+    $nativeResult = [pscustomobject]@{
         Executable = $Executable
         Sha256 = (Get-FileHash -LiteralPath $Executable -Algorithm SHA256).Hash
         NativeClipboardMatches = $true
@@ -121,7 +128,7 @@ try {
         PermanentPreviewTipAbsent = $true
         AdaptiveAndCustomWidthPresent = $true
         FullWidthOptionAbsent = $true
-    } | ConvertTo-Json
+    }
 } finally {
     if ($settings) {
         $done = Find-NamedControl $settings '完成'
@@ -130,7 +137,7 @@ try {
     # Close only the unmodified fixture tab; leave other documents untouched.
     if ($fixtureTab) {
         $nameCondition = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ControlTypeProperty, [Windows.Automation.ControlType]::Button)
-        $close = $root.FindAll([Windows.Automation.TreeScope]::Descendants, $nameCondition) | Where-Object { $_.Current.Name -like "关闭 *$fixtureName" } | Select-Object -First 1
+        $close = $root.FindAll([Windows.Automation.TreeScope]::Descendants, $nameCondition) | Where-Object { $_.Current.Name -ceq "关闭 $fixtureName" } | Select-Object -First 1
         if ($close) { Invoke-Control $close; $fixtureClosed = $true; Start-Sleep -Milliseconds 250 }
     }
     if ($fixtureClosed -and -not $workspaceWasPresent) {
@@ -138,3 +145,6 @@ try {
         if ($remove) { Invoke-Control $remove }
     }
 }
+
+# Cleanup must finish before the result can be recorded as a successful check.
+$nativeResult | ConvertTo-Json

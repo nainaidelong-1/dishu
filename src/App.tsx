@@ -20,6 +20,7 @@ import { Outline, type HeadingInfo } from "./components/Outline";
 import { SettingsPopover } from "./components/SettingsPopover";
 import { StatusBar } from "./components/StatusBar";
 import { Icon } from "./components/Icon";
+import { InterfaceHints } from "./components/InterfaceHints";
 import { ContextMenuProvider, isContextMenuKey, useContextMenu, type ContextMenuItem, type ContextMenuTrigger } from "./components/ContextMenu";
 import { copyText, fullDocumentPath } from "./runtime/clipboard";
 import { useSurfaceMotion } from "./runtime/surfaceMotion";
@@ -1514,6 +1515,7 @@ function ReaderApp() {
 
   return (
     <>
+    <InterfaceHints />
     <main className="app">
       <header className="app-header" onContextMenu={showNavigationMenu}
         onKeyDown={(event) => { if (isContextMenuKey(event)) showNavigationMenu(event); }}>
@@ -1530,7 +1532,7 @@ function ReaderApp() {
 
         <span className="app-spacer" />
         <button className="btn command-trigger" onClick={() => setQuickOpen(true)} title="Ctrl+P · 搜索并打开文档"
-          aria-label="快速打开" data-testid="command-trigger">
+          aria-label="快速打开" data-testid="command-trigger" data-ui-hint="搜索并打开文档" data-ui-shortcut="Ctrl P">
           <Icon name="search" size={17} /><span>快速打开…</span><kbd aria-hidden="true">Ctrl P</kbd>
         </button>
         <div className="view-menu-anchor" ref={viewMenuRef}>
@@ -1544,6 +1546,7 @@ function ReaderApp() {
             aria-controls="app-view-menu"
             aria-label="视图"
             title="显示面板与专注模式"
+            data-ui-hint="显示面板与专注模式"
             data-testid="view-menu-trigger"
           ><Icon name="panels" /><span className="app-action-label">视图</span></button>
           <div id="app-view-menu" className="view-menu" role="menu" aria-label="视图" hidden={!viewMenuOpen}>
@@ -1569,6 +1572,7 @@ function ReaderApp() {
             data-testid="open-settings"
             title="主题、页面宽度和缩放"
             aria-label="设置"
+            data-ui-hint="主题 · 页面宽度 · 缩放"
           >
             <Icon name="settings" /><span className="app-action-label">设置</span>
           </button>
@@ -1622,6 +1626,7 @@ function ReaderApp() {
                     <span className="sidebar-section-count">{workspace.workspaces.length} 个目录</span>
                   </span>
                   <button type="button" className="tree-action library-search" aria-label="在文件库中搜索" title="搜索文件 · Ctrl+P"
+                    data-ui-hint="搜索文件库" data-ui-shortcut="Ctrl P"
                     onClick={() => setQuickOpen(true)}><Icon name="search" size={17} /></button>
                 </div>
                 <div className="tree-toolbar">
@@ -1667,6 +1672,7 @@ function ReaderApp() {
                             className="tree-action"
                             title={`新建文件（位置：${groupDirectory || "工作区根目录"}）`}
                             aria-label={`在 ${info.name} 中新建文件`}
+                            data-ui-hint="新建文件"
                             data-testid={workspace.workspaces.length === 1 ? "new-file" : `new-file-${info.name}`}
                             onClick={() => {
                               workspace.expandDirectory(groupDirectory, info.root);
@@ -1678,6 +1684,7 @@ function ReaderApp() {
                             className="tree-action"
                             title={`新建文件夹（位置：${groupDirectory || "工作区根目录"}）`}
                             aria-label={`在 ${info.name} 中新建文件夹`}
+                            data-ui-hint="新建文件夹"
                             data-testid={workspace.workspaces.length === 1 ? "new-directory" : `new-directory-${info.name}`}
                             onClick={() => {
                               workspace.expandDirectory(groupDirectory, info.root);
@@ -1689,6 +1696,7 @@ function ReaderApp() {
                             className="tree-action tree-action-danger workspace-remove"
                             title={`从程序中移除 ${info.name}`}
                             aria-label={`从程序中移除 ${info.name}`}
+                            data-ui-hint="从程序中移除此文件夹（保留磁盘文件）"
                             data-testid={`remove-workspace-${info.name}`}
                             onClick={() => void closeWorkspace(info.root)}
                           ><Icon name="remove" size={14} /></button>

@@ -203,6 +203,7 @@ export function FileTree({
                       className="tree-action"
                       title={`重命名 ${entry.name}`}
                       aria-label={`重命名 ${entry.name}`}
+                      data-ui-hint={`重命名 ${entry.name}`}
                       data-testid={`tree-rename-${entry.path}`}
                       onClick={(event) => {
                         event.stopPropagation();
@@ -218,6 +219,7 @@ export function FileTree({
                       className="tree-action tree-action-danger"
                       title={`删除 ${entry.name}`}
                       aria-label={`删除 ${entry.name}`}
+                      data-ui-hint={`删除 ${entry.name}`}
                       data-testid={`tree-remove-${entry.path}`}
                       onClick={(event) => {
                         event.stopPropagation();

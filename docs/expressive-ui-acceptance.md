@@ -2,6 +2,13 @@
 
 日期：2026-09-30。
 
+本文记录前序动态界面版本的实际结果。后续已将深蓝导航卡片、独立标签选中表面和嵌套正文卡片
+改为连续工作台；当前外观、测试数量、最终 EXE 与原生检查限制见
+[`workbench-ui-acceptance.md`](workbench-ui-acceptance.md)。下文保留历史证据，不代表当前发布版本。
+
+当前后台检查另有 `pwsh -NoProfile -File scripts/test-native-verification.ps1`，17 项通过，
+不启动应用、不发送桌面输入；修正后原生前台整脚本的重跑限制见工作台验收。
+
 ## 调研与采用方式
 
 | 官方资料 | 本轮实现 |

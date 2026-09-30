@@ -286,6 +286,7 @@ export function EditorPane({
             title={markdown ? "切换文档视图（Ctrl+\\）" : "只有 Markdown 文件支持分屏和渲染预览"}>
             <Icon name={effectiveMode === "source" ? "code" : effectiveMode === "split" ? "split" : "preview"} size={14} className="view-current-icon" />
             <select className="view-mode-select" aria-label="视图模式" data-testid="view-mode-select"
+              data-ui-hint={markdown ? "切换源码、分屏或预览" : "此文件仅支持源码视图"} data-ui-shortcut={markdown ? "Ctrl \\" : undefined}
               value={effectiveMode} onChange={(event) => {
                 const next = event.target.value as ViewMode;
                 if (next === "source" || (markdown && (next === "split" || next === "preview"))) onModeChange(next);
@@ -314,6 +315,7 @@ export function EditorPane({
             title={externallyChanged ? "磁盘文件已变化，请先处理冲突提示" : isDirty ? "保存（有未保存的改动）" : "已保存"}
             data-testid="save"
             data-save-state={externallyChanged ? "conflict" : isDirty ? "modified" : "saved"}
+            data-ui-hint={externallyChanged ? "请先处理磁盘文件冲突" : "保存文档"} data-ui-shortcut="Ctrl S"
           >
             <Icon name={externallyChanged ? "alert" : isDirty ? "save" : "check"} size={14} />{isDirty || externallyChanged ? "保存" : "已保存"}
           </button>

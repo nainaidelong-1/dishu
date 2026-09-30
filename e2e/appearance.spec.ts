@@ -106,7 +106,9 @@ test("theme presets change the entire workspace and persist with page sizing", a
     colors.push(await page.locator(".app-header").evaluate((element) => getComputedStyle(element).backgroundColor));
     if (theme === "white") {
       await expect(page.locator("html")).toHaveClass(/theme-light/);
-      expect(await page.locator(".markdown-body").evaluate((element) => getComputedStyle(element).backgroundColor)).toBe("rgb(255, 255, 255)");
+      // The reading surface now lives on the preview instead of a nested paper card.
+      expect(await page.getByTestId("preview").evaluate((element) => getComputedStyle(element).backgroundColor)).toBe("rgb(255, 255, 255)");
+      expect(await page.locator(".markdown-body").evaluate((element) => getComputedStyle(element).backgroundColor)).toBe("rgba(0, 0, 0, 0)");
       expect(colors.at(-1)).toBe("rgb(255, 255, 255)");
     }
   }

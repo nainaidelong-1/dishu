@@ -44,6 +44,11 @@ function Wait-Control($Parent, [string]$Name, [Windows.Automation.ControlType]$T
 }
 function Invoke-Control($Element) {
     if (-not $Element.Current.IsEnabled) { throw '验收操作不可用。' }
+    $scrollPattern = $null
+    if ($Element.Current.IsOffscreen -and $Element.TryGetCurrentPattern([Windows.Automation.ScrollItemPattern]::Pattern, [ref]$scrollPattern)) {
+        $scrollPattern.ScrollIntoView()
+        Start-Sleep -Milliseconds 150
+    }
     $bounds = $Element.Current.BoundingRectangle
     if ($bounds.Width -le 0 -or $bounds.Height -le 0 -or $Element.Current.IsOffscreen) { throw '验收操作不可见。' }
     if ([MdreaderContextNativeFocus]::GetForegroundWindow() -ne $script:taskMenuWindow) { throw '验收窗口已失去前台焦点，未点击。' }
@@ -51,6 +56,33 @@ function Invoke-Control($Element) {
     [MdreaderContextNativeFocus]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)
     [MdreaderContextNativeFocus]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
     Start-Sleep -Milliseconds 250
+}
+function Invoke-CleanupControl($Element, [string]$ExpectedName) {
+    if ($Element.Current.Name -cne $ExpectedName) { throw '验收清理控件名称不匹配。' }
+    if (-not $Element.Current.IsEnabled) { throw '验收清理控件不可用。' }
+    $pattern = $null
+    if (-not $Element.TryGetCurrentPattern([Windows.Automation.InvokePattern]::Pattern, [ref]$pattern)) {
+        throw '验收清理控件不支持后台调用。'
+    }
+    $pattern.Invoke()
+}
+function Close-FixtureWindow($Window, [string]$FixtureName, [int]$SourceHandle) {
+    if ($Window.Current.NativeWindowHandle -eq $SourceHandle) { throw '不能通过验收清理关闭源窗口。' }
+    if (-not (Find-Control $Window $FixtureName ([Windows.Automation.ControlType]::TabItem))) { return }
+    $condition = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ControlTypeProperty, [Windows.Automation.ControlType]::TabItem)
+    $tabs = $Window.FindAll([Windows.Automation.TreeScope]::Descendants, $condition)
+    if ($tabs.Count -ne 1) {
+        # A user may have opened another document during the check. Close only our fixture tab.
+        $close = Find-Control $Window "关闭 $FixtureName"
+        if (-not $close) { throw '混合子窗口找不到验收标签关闭按钮。' }
+        Invoke-CleanupControl $close "关闭 $FixtureName"
+        return
+    }
+    $pattern = $null
+    if (-not $Window.TryGetCurrentPattern([Windows.Automation.WindowPattern]::Pattern, [ref]$pattern)) {
+        throw '验收子窗口不支持正常关闭。'
+    }
+    $pattern.Close()
 }
 function Open-ContextMenu($Window, $Target, [string]$Name) {
     $script:taskPhase = "打开 $Name"
@@ -81,7 +113,7 @@ function Assert-Clipboard([string]$Expected) {
     if ([Windows.Forms.Clipboard]::GetText() -cne $Expected) { throw '原生菜单复制结果与预期不同。' }
 }
 
-$root = (Application-Windows | Select-Object -First 1)
+$root = (Application-Windows | Where-Object { Find-Control $_ '快速打开' } | Select-Object -First 1)
 if (-not $root) { throw '找不到 mdreader 正式窗口。' }
 $fixtureFolderName = '__mdreader_context_check__'
 $fixtureName = '__mdreader_context_check__.md'
@@ -150,8 +182,10 @@ try {
     Invoke-Control (Wait-Control $menu '移到新窗口')
     $timer = [Diagnostics.Stopwatch]::StartNew()
     do {
-        $child = Application-Windows | Where-Object { $_.Current.NativeWindowHandle -notin $beforeHandles } | Select-Object -First 1
-        if ($child -and (Find-Control $child $fixtureName ([Windows.Automation.ControlType]::TabItem))) { break }
+        foreach ($candidate in (Application-Windows | Where-Object { $_.Current.NativeWindowHandle -notin $beforeHandles })) {
+            if (Find-Control $candidate $fixtureName ([Windows.Automation.ControlType]::TabItem)) { $child = $candidate; break }
+        }
+        if ($child) { break }
         Start-Sleep -Milliseconds 150
     } while ($timer.ElapsedMilliseconds -lt 20000)
     if (-not $child) { throw '菜单未创建分离窗口。' }
@@ -163,7 +197,7 @@ try {
     Invoke-Control (Wait-Control $menu '复制文件路径')
     Assert-Clipboard $fixturePath
 
-    [pscustomobject]@{
+    $nativeResult = [pscustomobject]@{
         Executable = $Executable
         Sha256 = (Get-FileHash -LiteralPath $Executable -Algorithm SHA256).Hash
         NativeMouseContextMenus = $true
@@ -174,24 +208,22 @@ try {
         NativeWindowDetachmentWorks = $true
         SourceDuplicateTabAbsent = $true
         FixturesOnly = $true
-    } | ConvertTo-Json
+    }
 } catch {
     throw "原生菜单验证失败（$taskPhase）：$($_.Exception.Message)"
 } finally {
     Close-Menu
     # Only the saved fixture is closed. Other windows and documents remain intact.
-    if ($child) {
-        $pattern = $null
-        if ($child.TryGetCurrentPattern([Windows.Automation.WindowPattern]::Pattern, [ref]$pattern)) { $pattern.Close(); Start-Sleep -Milliseconds 250 }
-    }
+    if ($child) { Close-FixtureWindow $child $fixtureName $root.Current.NativeWindowHandle; Start-Sleep -Milliseconds 250 }
     if ($fixtureOpened) {
-        $script:taskMenuWindow = [IntPtr]$root.Current.NativeWindowHandle
-        [MdreaderContextNativeFocus]::SetForegroundWindow($script:taskMenuWindow) | Out-Null
         $close = Find-Control $root "关闭 $fixtureName"
-        if ($close) { Invoke-Control $close; Start-Sleep -Milliseconds 250 }
+        if ($close) { Invoke-CleanupControl $close "关闭 $fixtureName"; Start-Sleep -Milliseconds 250 }
         if (-not $workspaceWasPresent -and -not (Find-Control $root $fixtureName ([Windows.Automation.ControlType]::TabItem))) {
             $remove = Find-Control $root $removeName
-            if ($remove) { Invoke-Control $remove }
+            if ($remove) { Invoke-CleanupControl $remove $removeName }
         }
     }
 }
+
+# Only report success after the fixture windows/tabs/loading state have been closed.
+$nativeResult | ConvertTo-Json

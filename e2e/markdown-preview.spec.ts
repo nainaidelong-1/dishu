@@ -136,9 +136,11 @@ test("设计系统：关键结构具备预期样式，而不是一页裸 HTML", 
   });
   await expect(preview).toBeVisible();
   await expect(readingPaper).toBeVisible();
-  expect(readingStyle.canvas).not.toBe(readingStyle.paper);
-  expect(readingStyle.radius).toBe("14px");
-  expect(readingStyle.shadow).not.toBe("none");
+  // Content shares the continuous workspace surface; only code/table modules have cards.
+  expect(readingStyle.canvas).not.toBe("rgba(0, 0, 0, 0)");
+  expect(readingStyle.paper).toBe("rgba(0, 0, 0, 0)");
+  expect(readingStyle.radius).toBe("0px");
+  expect(readingStyle.shadow).toBe("none");
   expect(readingStyle.marginTop).toBeGreaterThanOrEqual(8);
 
   // 预览正文使用阅读字号，而不是网格里的默认字号

@@ -62,7 +62,7 @@ async function layoutMetrics(page: import("@playwright/test").Page) {
 }
 
 test.describe("UI-03 responsive navigation and document actions", () => {
-  test("1024px light workspace has distinct surfaces and keeps the app header to one row", async ({ page }) => {
+  test("1024px light workspace joins document surfaces and keeps the app header to one row", async ({ page }) => {
     await page.setViewportSize({ width: 1024, height: 900 });
     await openSampleDocument(page);
     await waitForScreenshotContent(page);
@@ -84,6 +84,7 @@ test.describe("UI-03 responsive navigation and document actions", () => {
           backgroundAlpha: backgroundChannels.length === 4 ? backgroundChannels[3] : 1,
           backdropFilter: computed.backdropFilter,
           borderRadius: computed.borderRadius,
+          borderWidth: computed.borderTopWidth,
           boxShadow: computed.boxShadow,
         };
       };
@@ -105,13 +106,20 @@ test.describe("UI-03 responsive navigation and document actions", () => {
     expect(layers.documentToolbar.background).not.toBe(layers.panelHeader.background);
     expect(layers.formatToolbar.backgroundAlpha).toBe(0);
     expect(await page.getByTestId("editor-toolbar").evaluate((toolbar) => toolbar.closest(".doc-toolbar") !== null)).toBe(true);
-    expect(layers.readingSurface.background).not.toBe(layers.readingPaper.background);
-    expect(layers.panel.borderRadius).toBe("18px");
-    expect(layers.panel.boxShadow).not.toBe("none");
+    expect(layers.panel.background).toBe(layers.readingSurface.background);
+    expect(layers.readingSurface.backgroundAlpha).toBe(1);
+    expect(layers.readingPaper.backgroundAlpha).toBe(0);
+    expect(layers.panel.borderRadius).toBe("0px");
+    expect(layers.panel.borderWidth).toBe("0px");
+    expect(layers.panel.boxShadow).toBe("none");
+    expect(layers.sidebar.borderRadius).toBe("0px");
+    expect(layers.sidebar.borderWidth).toBe("0px");
+    expect(layers.sidebar.boxShadow).toBe("none");
     expect(layers.header.backgroundAlpha).toBe(1);
     expect(layers.header.backdropFilter).toBe("none");
-    expect(layers.readingPaper.borderRadius).toBe("14px");
-    expect(layers.readingPaper.boxShadow).not.toBe("none");
+    expect(layers.readingPaper.borderRadius).toBe("0px");
+    expect(layers.readingPaper.borderWidth).toBe("0px");
+    expect(layers.readingPaper.boxShadow).toBe("none");
 
     const statusAlpha = await page.locator(".statusbar").evaluate((element) => {
       const channels = getComputedStyle(element).backgroundColor.match(/[\d.]+/g)?.map(Number) ?? [];
@@ -126,10 +134,24 @@ test.describe("UI-03 responsive navigation and document actions", () => {
     expect(tabBounds).not.toBeNull();
     expect(pillBounds).not.toBeNull();
     expect(tabBounds!.height - pillBounds!.height).toBeGreaterThanOrEqual(6);
+    const selectedTabSurface = await selectedTab.evaluate((tab) => {
+      const wrapper = tab.closest(".document-tab-wrap")!;
+      const style = getComputedStyle(wrapper);
+      return {
+        background: style.backgroundColor,
+        bottomLeftRadius: style.borderBottomLeftRadius,
+        bottomRightRadius: style.borderBottomRightRadius,
+        visualBackground: getComputedStyle(tab.querySelector(".document-tab-visual")!).backgroundColor,
+      };
+    });
+    expect(selectedTabSurface.background).toBe(layers.documentToolbar.background);
+    expect(selectedTabSurface.bottomLeftRadius).toBe("0px");
+    expect(selectedTabSurface.bottomRightRadius).toBe("0px");
+    expect(selectedTabSurface.visualBackground).toBe("rgba(0, 0, 0, 0)");
 
     await mkdir(screenshots, { recursive: true });
     await page.screenshot({
-      path: resolve(screenshots, "desktop-1024x900-v004.png"),
+      path: resolve(screenshots, "desktop-1024x900-v005.png"),
       fullPage: false,
       animations: "disabled",
     });
@@ -173,7 +195,7 @@ test.describe("UI-03 responsive navigation and document actions", () => {
 
     await mkdir(screenshots, { recursive: true });
     await page.screenshot({
-      path: resolve(screenshots, "compact-800x900-v004.png"),
+      path: resolve(screenshots, "compact-800x900-v005.png"),
       fullPage: false,
       animations: "disabled",
     });
@@ -212,25 +234,44 @@ test.describe("UI-03 responsive navigation and document actions", () => {
         })(),
       };
     });
-    expect(colors.shell).not.toBe(colors.sidebar);
+    expect(colors.shell).toBe(colors.sidebar);
     expect(colors.sidebar).not.toBe(colors.panel);
     expect(colors.panelHeader).not.toBe(colors.canvas);
-    expect(colors.canvas).not.toBe(colors.paper);
+    expect(colors.panel).toBe(colors.canvas);
+    expect(colors.paper).toBe("rgba(0, 0, 0, 0)");
     expect(colors.shellAlpha).toBe(1);
     expect(colors.backdropFilter).toBe("none");
     expect(colors.statusbarAlpha).toBe(1);
 
     const primaryColors = await page.getByRole("button", { name: "添加文件夹" }).evaluate((button) => {
-      const style = getComputedStyle(button);
-      return { foreground: style.color, background: style.backgroundColor };
+      // Composite translucent state layers over their actual parents before checking AA.
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 1;
+      const context = canvas.getContext("2d")!;
+      context.fillStyle = "#fff";
+      context.fillRect(0, 0, 1, 1);
+      const chain: Element[] = [];
+      for (let parent: Element | null = button; parent; parent = parent.parentElement) chain.push(parent);
+      for (const element of chain.reverse()) {
+        context.fillStyle = getComputedStyle(element).backgroundColor;
+        context.fillRect(0, 0, 1, 1);
+      }
+      const background = `rgb(${[...context.getImageData(0, 0, 1, 1).data].slice(0, 3).join(", ")})`;
+      context.fillStyle = getComputedStyle(button).color;
+      context.fillRect(0, 0, 1, 1);
+      const foreground = `rgb(${[...context.getImageData(0, 0, 1, 1).data].slice(0, 3).join(", ")})`;
+      return { foreground, background };
     });
     expect(contrastRatio(primaryColors.foreground, primaryColors.background)).toBeGreaterThanOrEqual(4.5);
 
-    await expect(page.getByRole("tab", { name: /README\.md/ })).toHaveAttribute("aria-selected", "true");
+    const selectedTab = page.getByRole("tab", { name: /README\.md/ });
+    await expect(selectedTab).toHaveAttribute("aria-selected", "true");
+    const selectedBackground = await selectedTab.evaluate(tab => getComputedStyle(tab.closest(".document-tab-wrap")!).backgroundColor);
+    expect(selectedBackground).toBe(await page.locator(".doc-toolbar").evaluate(element => getComputedStyle(element).backgroundColor));
 
     await mkdir(screenshots, { recursive: true });
     await page.screenshot({
-      path: resolve(screenshots, "desktop-dark-1024x900-v004.png"),
+      path: resolve(screenshots, "desktop-dark-1024x900-v005.png"),
       fullPage: false,
       animations: "disabled",
     });
@@ -243,11 +284,15 @@ test.describe("UI-03 responsive navigation and document actions", () => {
     const motion = await page.getByRole("tab", { name: /README\.md/ }).evaluate((tab) => ({
       tabTransition: getComputedStyle(tab).transitionDuration,
       pillTransition: getComputedStyle(tab.querySelector(".document-tab-visual")!).transitionDuration,
-      pillBackground: getComputedStyle(tab.querySelector(".document-tab-visual")!).backgroundColor,
+      wrapperTransition: getComputedStyle(tab.closest(".document-tab-wrap")!).transitionDuration,
+      selectedBackground: getComputedStyle(tab.closest(".document-tab-wrap")!).backgroundColor,
+      toolbarBackground: getComputedStyle(document.querySelector(".doc-toolbar")!).backgroundColor,
     }));
     expect(maxTransitionSeconds(motion.tabTransition)).toBeLessThanOrEqual(0.001);
     expect(maxTransitionSeconds(motion.pillTransition)).toBeLessThanOrEqual(0.001);
-    expect(motion.pillBackground).not.toBe("rgba(0, 0, 0, 0)");
+    expect(maxTransitionSeconds(motion.wrapperTransition)).toBeLessThanOrEqual(0.001);
+    expect(motion.selectedBackground).not.toBe("rgba(0, 0, 0, 0)");
+    expect(motion.selectedBackground).toBe(motion.toolbarBackground);
 
     await page.getByTestId("open-settings").click();
     const settings = page.getByTestId("settings-popover");

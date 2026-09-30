@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { StorageProvider, WorkspaceInfo } from "../storage/types";
-import { isMarkdownPath } from "../storage/paths";
+import { basenameOf, isMarkdownPath } from "../storage/paths";
 import { Icon } from "./Icon";
 
 export interface IndexedFile { root: string; path: string; label: string }
@@ -72,8 +72,12 @@ export function QuickOpen({ roots, providerFor, onlyMarkdown, onOpen, onClose }:
       </div>
       <p className="quick-results-meta" role="status">{message || `工作区文件 · ${matches.length} 个文件`}</p>
       <div className="quick-results" ref={results}>{matches.slice(0, 100).map((file, index) => <button type="button" key={`${file.root}/${file.path}`}
-        className={index === selected ? "is-active" : ""} aria-current={index === selected ? "true" : undefined} onClick={() => onOpen(file)}>
-        <Icon name="document" size={17} /><span>{file.label}</span>{index === selected ? <Icon name="enter" size={15} /> : null}
+        className={index === selected ? "is-active" : ""} aria-label={file.label} aria-current={index === selected ? "true" : undefined}
+        onPointerMove={event => { if (event.pointerType === "mouse" && event.buttons === 0) setSelected(index); }} onClick={() => onOpen(file)}>
+        <span className="quick-file-symbol" aria-hidden="true"><Icon name="document" size={17} /></span>
+        <span className="quick-file-copy"><span className="quick-file-name">{basenameOf(file.path)}</span>
+          <span className="quick-file-location">{file.label.slice(0, file.label.lastIndexOf("/"))}</span></span>
+        {index === selected ? <Icon name="enter" size={15} className="quick-result-enter" /> : null}
       </button>)}</div>
       {!message && matches.length === 0 ? <div className="quick-empty" data-testid="quick-empty"><Icon name="search" size={26} /><p>没有找到匹配的文件</p><span>换一个关键词试试</span></div> : null}
       <footer className="quick-footer"><span><kbd>↑</kbd><kbd>↓</kbd> 选择</span><span><kbd>Enter</kbd> 打开</span><span><kbd>Esc</kbd> 关闭</span></footer>
