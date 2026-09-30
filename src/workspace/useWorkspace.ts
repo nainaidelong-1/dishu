@@ -499,7 +499,7 @@ export function useWorkspace(
   openFileRef.current = openFile;
 
   const fileFor = useCallback((root: string, path: RelPath): OpenFileState | null => {
-    return documents[documentId(root, path)] ?? null;
+    return documentsRef.current[documentId(root, path)] ?? null;
   }, [documents]);
 
   const isDocumentDirty = useCallback((root: string, path: RelPath): boolean => {

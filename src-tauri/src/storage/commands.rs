@@ -205,6 +205,16 @@ pub fn read_file(
 }
 
 #[tauri::command]
+pub fn list_directory_limited(state: State<'_, WorkspaceState>, root: String, path: String, limit: usize) -> Result<fsops::DirectoryBatch, StorageError> {
+    fsops::list_directory_limited(&state.root(&root)?, &path, limit)
+}
+
+#[tauri::command]
+pub fn read_file_limited(state: State<'_, WorkspaceState>, root: String, path: String, max_bytes: u64) -> Result<FileContent, StorageError> {
+    fsops::read_file_limited(&state.root(&root)?, &path, max_bytes)
+}
+
+#[tauri::command]
 #[allow(clippy::too_many_arguments)]
 pub fn write_file(
     state: State<'_, WorkspaceState>,

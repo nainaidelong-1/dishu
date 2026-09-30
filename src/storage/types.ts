@@ -49,6 +49,9 @@ export interface FileContent {
   mtimeMs: number;
 }
 
+/** Search-only bounded listing. Tree browsing continues to use listDirectory. */
+export interface DirectoryBatch { entries: DirEntry[]; truncated: boolean }
+
 export interface WriteOptions {
   /** 写回时使用的行尾风格；缺省沿用读取时的风格 */
   eol?: Eol;
@@ -100,6 +103,11 @@ export interface StorageProvider {
 
   /** 列出某目录的直接子项（不递归） */
   listDirectory(path: RelPath): Promise<DirEntry[]>;
+
+  listDirectoryLimited(path: RelPath, limit: number): Promise<DirectoryBatch>;
+
+  /** Enforce the read limit before allocating/decode, including file growth races. */
+  readFileLimited(path: RelPath, maxBytes: number): Promise<FileContent>;
 
   /** 读取文本文件 */
   readFile(path: RelPath): Promise<FileContent>;

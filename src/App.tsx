@@ -14,6 +14,9 @@ import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import "./App.css";
 import "./reading-studio.css";
 import { QuickOpen, indexFiles } from "./components/QuickOpen";
+import { WorkspaceSearch } from "./components/WorkspaceSearch";
+import { relocateSearchHit, type SearchHit } from "./search/workspaceSearch";
+import type { SourceRange } from "./markdown/sourceRanges";
 import { EditorPane, type ViewMode } from "./components/EditorPane";
 import { FileTree, type TreeEdit } from "./components/FileTree";
 import { Outline, type HeadingInfo } from "./components/Outline";
@@ -226,6 +229,9 @@ function ReaderApp() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [viewMenuOpen, setViewMenuOpen] = useState(false);
   const [quickOpen, setQuickOpen] = useState(false);
+  const [fullTextSearch, setFullTextSearch] = useState(false);
+  const [searchNavigation, setSearchNavigation] = useState<{ documentId: string; requestId: number; range: SourceRange } | null>(null);
+  const searchNavigationId = useRef(0);
   const [focusMode, setFocusMode] = useState(false);
   const viewMenuRef = useRef<HTMLDivElement>(null);
   const viewMenuTriggerRef = useRef<HTMLButtonElement>(null);
@@ -324,6 +330,20 @@ function ReaderApp() {
     const reference = documentReference(target.root, target.filePath);
     commitDocumentLayout((current) => addOpenedDocument(current, reference, current.focusedPane));
   }, [addOpenedDocument, commitDocumentLayout, workspace.openExternalPath]);
+
+  const openSearchHit = useCallback(async (hit: SearchHit, query: string, caseSensitive: boolean): Promise<void> => {
+    setFullTextSearch(false);
+    if (!await workspace.openFile(hit.path, hit.root)) return;
+    const file = workspace.fileFor(hit.root, hit.path);
+    const range = file ? relocateSearchHit(file.text, hit, query, caseSensitive) : null;
+    if (!range) { workspace.notice("文档已变化，匹配内容已不存在，请重新搜索"); return; }
+    const reference = documentReference(hit.root, hit.path);
+    commitDocumentLayout(current => {
+      const next = addOpenedDocument(current, reference, current.focusedPane);
+      return { ...next, views: { ...next.views, [reference.id]: { ...(next.views[reference.id] ?? DEFAULT_DOCUMENT_VIEW), mode: "source", selection: range } } };
+    });
+    setSearchNavigation({ documentId: reference.id, range, requestId: ++searchNavigationId.current });
+  }, [workspace.openFile, workspace.fileFor, workspace.notice, addOpenedDocument, commitDocumentLayout]);
 
   const settleUnsavedChoice = useCallback(async (choice: UnsavedDocumentsChoice): Promise<void> => {
     const pending = unsavedDocuments;
@@ -611,6 +631,16 @@ function ReaderApp() {
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
   }, [workspace.workspaces, workspace.providerFor, workspace.onlyMarkdown, workspace.notice, focusedFile, mode, setMode, openDocument]);
+
+  useEffect(() => {
+    const handler = (event: KeyboardEvent): void => {
+      if ((event.ctrlKey || event.metaKey) && event.shiftKey && event.key.toLowerCase() === "f") {
+        event.preventDefault(); event.stopPropagation(); setQuickOpen(false); setFullTextSearch(true);
+      }
+    };
+    window.addEventListener("keydown", handler, true);
+    return () => window.removeEventListener("keydown", handler, true);
+  }, []);
 
   const activateTab = useCallback((id: string, paneId?: DocumentPaneId): void => {
     const current = documentLayoutRef.current;
@@ -1452,6 +1482,8 @@ function ReaderApp() {
           onQuickOpen={() => { focusDocumentPane(paneId); setQuickOpen(true); }}
           onOpenWorkspace={() => void workspace.openWorkspace()}
           documentId={activeReference?.id ?? "empty"}
+          navigation={activeReference?.id === searchNavigation?.documentId ? searchNavigation ?? undefined : undefined}
+          onNavigationHandled={requestId => setSearchNavigation(current => current?.requestId === requestId ? null : current)}
           editorState={activeReference ? editorStatesRef.current.get(activeReference.id) : undefined}
           onEditorStateChange={(state) => {
             if (activeReference) {
@@ -1625,6 +1657,8 @@ function ReaderApp() {
                   <span className="library-heading-copy"><span>文件库</span>
                     <span className="sidebar-section-count">{workspace.workspaces.length} 个目录</span>
                   </span>
+                  <button type="button" className="tree-action" aria-label="全文搜索" title="全文搜索 · Ctrl+Shift+F" data-ui-hint="搜索文件内容" data-ui-shortcut="Ctrl Shift F"
+                    onClick={() => { setQuickOpen(false); setFullTextSearch(true); }}><Icon name="text-search" size={17} /></button>
                   <button type="button" className="tree-action library-search" aria-label="在文件库中搜索" title="搜索文件 · Ctrl+P"
                     data-ui-hint="搜索文件库" data-ui-shortcut="Ctrl P"
                     onClick={() => setQuickOpen(true)}><Icon name="search" size={17} /></button>
@@ -1824,6 +1858,8 @@ function ReaderApp() {
       {transferConflictPath !== null ? <DocumentTransferConflictDialog path={transferConflictPath} onChoose={settleTransferConflict} /> : null}
       {quickOpen ? <QuickOpen roots={workspace.workspaces} providerFor={workspace.providerFor} onlyMarkdown={workspace.onlyMarkdown}
         onClose={() => setQuickOpen(false)} onOpen={item => { setQuickOpen(false); void openDocument(item.path, item.root); }} /> : null}
+      {fullTextSearch ? <WorkspaceSearch roots={workspace.workspaces} providerFor={workspace.providerFor} buffers={workspace.documents}
+        onClose={() => setFullTextSearch(false)} onOpen={(hit, query, caseSensitive) => { void openSearchHit(hit, query, caseSensitive); }} /> : null}
     </main>
     {documentTabDragGhost ? createPortal(
       <div

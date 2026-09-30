@@ -17,6 +17,7 @@ import {
   StorageError,
   WrongKindError,
   type DirEntry,
+  type DirectoryBatch,
   type Eol,
   type FileChange,
   type FileChangeKind,
@@ -181,6 +182,35 @@ export class MemoryStorageProvider implements StorageProvider {
       encoding: file.encoding,
       mtimeMs: file.mtimeMs,
     };
+  }
+
+  async listDirectoryLimited(path: RelPath, limit: number): Promise<DirectoryBatch> {
+    const target = assertInsideWorkspace(path);
+    this.requireDirectory(target);
+    if (!Number.isInteger(limit) || limit < 1 || limit > 1_000) throw new StorageError("目录搜索上限必须在 1–1000 之间");
+    const entries: DirEntry[] = [];
+    let truncated = false;
+    const add = (entry: DirEntry): boolean => {
+      if (entries.length === limit) { truncated = true; return false; }
+      entries.push(entry); return true;
+    };
+    for (const path of this.directories) {
+      if (!path || dirnameOf(path) !== target) continue;
+      if (!add({ name: basenameOf(path), path, kind: "directory" })) break;
+    }
+    if (!truncated) for (const [path, file] of this.files) {
+      if (dirnameOf(path) !== target) continue;
+      if (!add({ name: basenameOf(path), path, kind: "file", size: new TextEncoder().encode(file.text).length, mtimeMs: file.mtimeMs })) break;
+    }
+    entries.sort((a, b) => a.kind === b.kind ? a.name.localeCompare(b.name) : a.kind === "directory" ? -1 : 1);
+    return { entries, truncated };
+  }
+
+  async readFileLimited(path: RelPath, maxBytes: number): Promise<FileContent> {
+    if (!Number.isInteger(maxBytes) || maxBytes < 1 || maxBytes > 1_048_576) throw new StorageError("搜索文件上限必须在 1–1048576 字节之间");
+    const file = await this.readFile(path);
+    if (new TextEncoder().encode(file.text).length > maxBytes) throw new StorageError("文件超过搜索大小上限");
+    return file;
   }
 
   async writeFile(

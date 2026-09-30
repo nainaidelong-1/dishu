@@ -22,6 +22,7 @@ import {
   StorageError,
   WrongKindError,
   type DirEntry,
+  type DirectoryBatch,
   type FileChange,
   type FileContent,
   type ExternalPathTarget,
@@ -143,6 +144,14 @@ export class TauriStorageProvider implements StorageProvider {
 
   async listDirectory(path: RelPath): Promise<DirEntry[]> {
     return this.call<DirEntry[]>("list_directory", { root: this.root(), path });
+  }
+
+  async listDirectoryLimited(path: RelPath, limit: number): Promise<DirectoryBatch> {
+    return this.call<DirectoryBatch>("list_directory_limited", { root: this.root(), path, limit });
+  }
+
+  async readFileLimited(path: RelPath, maxBytes: number): Promise<FileContent> {
+    return this.call<FileContent>("read_file_limited", { root: this.root(), path, maxBytes });
   }
 
   async readFile(path: RelPath): Promise<FileContent> {

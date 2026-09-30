@@ -7,7 +7,7 @@
 //! - 所有路径先过 `paths::resolve` 的边界校验（NFR-03）。
 
 use std::fs;
-use std::io::{self, Write};
+use std::io::{self, Read, Write};
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -91,6 +91,25 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
 
 /// 列出目录的直接子项，目录排在文件之前，同类按名称排序
 pub fn list_directory(root: &Path, rel: &str) -> Result<Vec<DirEntry>, StorageError> {
+    Ok(list_directory_impl(root, rel, None)?.entries)
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DirectoryBatch {
+    pub entries: Vec<DirEntry>,
+    pub truncated: bool,
+}
+
+/// Search must bound collection before returning data across IPC.
+pub fn list_directory_limited(root: &Path, rel: &str, limit: usize) -> Result<DirectoryBatch, StorageError> {
+    if !(1..=1000).contains(&limit) {
+        return Err(StorageError::io(rel, "目录搜索上限必须在 1–1000 之间"));
+    }
+    list_directory_impl(root, rel, Some(limit))
+}
+
+fn list_directory_impl(root: &Path, rel: &str, limit: Option<usize>) -> Result<DirectoryBatch, StorageError> {
     let absolute = resolve(root, rel)?;
     let meta = fs::metadata(&absolute).map_err(|_| StorageError::not_found(rel))?;
     if !meta.is_dir() {
@@ -98,8 +117,13 @@ pub fn list_directory(root: &Path, rel: &str) -> Result<Vec<DirEntry>, StorageEr
     }
 
     let mut entries: Vec<DirEntry> = Vec::new();
+    let mut truncated = false;
     for item in fs::read_dir(&absolute).map_err(|e| StorageError::io(rel, e))? {
         let item = item.map_err(|e| StorageError::io(rel, e))?;
+        if limit.is_some_and(|limit| entries.len() >= limit) {
+            truncated = true;
+            break;
+        }
         let child_path = item.path();
         let file_type = item.file_type().map_err(|e| StorageError::io(rel, e))?;
         let child_meta = item.metadata().ok();
@@ -129,7 +153,7 @@ pub fn list_directory(root: &Path, rel: &str) -> Result<Vec<DirEntry>, StorageEr
         _ => a.name.cmp(&b.name),
     });
 
-    Ok(entries)
+    Ok(DirectoryBatch { entries, truncated })
 }
 
 fn read_file_with_limit(
@@ -149,7 +173,12 @@ fn read_file_with_limit(
         ));
     }
 
-    let bytes = fs::read(&absolute).map_err(|e| StorageError::io(rel, e))?;
+    let mut bytes = Vec::new();
+    fs::File::open(&absolute).map_err(|e| StorageError::io(rel, e))?
+        .take(limit + 1).read_to_end(&mut bytes).map_err(|e| StorageError::io(rel, e))?;
+    if bytes.len() as u64 > limit {
+        return Err(StorageError::io(rel, "文件在读取时超过大小上限"));
+    }
     let decoded = text::decode(&bytes);
 
     Ok(FileContent {
@@ -163,6 +192,13 @@ fn read_file_with_limit(
 
 pub fn read_file(root: &Path, rel: &str) -> Result<FileContent, StorageError> {
     read_file_with_limit(root, rel, MAX_TEXT_FILE_BYTES)
+}
+
+pub fn read_file_limited(root: &Path, rel: &str, max_bytes: u64) -> Result<FileContent, StorageError> {
+    if !(1..=1_048_576).contains(&max_bytes) {
+        return Err(StorageError::io(rel, "搜索文件上限必须在 1–1048576 字节之间"));
+    }
+    read_file_with_limit(root, rel, max_bytes)
 }
 
 /// 写入文本文件。`eol` / `encoding` 缺省时沿用磁盘上现有文件的取值。
@@ -581,5 +617,48 @@ mod tests {
         assert!(exists(&root, "docs").unwrap());
         assert!(exists(&root, "").unwrap());
         assert!(!exists(&root, "nope").unwrap());
+    }
+
+    #[test]
+    fn 搜索目录在收集时限制条目并报告截断() {
+        let (_guard, root) = workspace();
+        for index in 0..1005 { fs::write(root.join(format!("{index}.md")), b"test").unwrap(); }
+        let batch = list_directory_limited(&root, "", 1000).unwrap();
+        assert_eq!(batch.entries.len(), 1000);
+        assert!(batch.truncated);
+        assert_eq!(list_directory(&root, "").unwrap().len(), 1005);
+        assert!(list_directory_limited(&root, "", 0).is_err());
+        assert!(list_directory_limited(&root, "", 1001).is_err());
+    }
+
+    #[test]
+    fn 搜索读取限制大小并保留文本编码和行尾契约() {
+        let (_guard, root) = workspace();
+        fs::write(root.join("a.md"), b"hello\r\nworld").unwrap();
+        assert!(read_file_limited(&root, "a.md", 5).is_err());
+        let file = read_file_limited(&root, "a.md", 12).unwrap();
+        assert_eq!(file.text, "hello\nworld");
+        assert_eq!(file.eol, Eol::Crlf);
+        assert!(read_file_limited(&root, "a.md", 0).is_err());
+        assert!(read_file_limited(&root, "a.md", 1_048_577).is_err());
+        assert!(list_directory_limited(&root, "../outside", 1).is_err());
+        assert!(read_file_limited(&root, "../outside.md", 10).is_err());
+    }
+
+    #[test]
+    fn 搜索读取按原始编码字节限制而不按_utf8_解码后限制() {
+        let (_guard, root) = workspace();
+        let (bytes, _, _) = encoding_rs::GBK.encode("中文");
+        fs::write(root.join("gbk.md"), &bytes).unwrap();
+        assert_eq!(bytes.len(), 4);
+        let file = read_file_limited(&root, "gbk.md", 4).unwrap();
+        assert_eq!(file.encoding, "gbk");
+        assert_eq!(file.text.as_bytes().len(), 6);
+        let utf16 = text::encode("中文中文", Eol::Lf, "utf-16le").unwrap();
+        fs::write(root.join("utf16.md"), &utf16).unwrap();
+        assert!(utf16.len() < "中文中文".len());
+        let file = read_file_limited(&root, "utf16.md", utf16.len() as u64).unwrap();
+        assert_eq!(file.encoding, "utf-16le");
+        assert_eq!(file.text, "中文中文");
     }
 }

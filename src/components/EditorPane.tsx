@@ -47,6 +47,8 @@ export interface EditorPaneProps {
   documentId?: string;
   viewState?: DocumentViewState;
   onViewStateChange?(state: DocumentViewState): void;
+  navigation?: { requestId: number; range: SourceRange };
+  onNavigationHandled?(requestId: number): void;
   isDirty: boolean;
   /** 磁盘上的内容已被外部修改（R-12） */
   externallyChanged: boolean;
@@ -90,6 +92,8 @@ export function EditorPane({
   documentId = file?.path ?? "empty",
   viewState = DEFAULT_DOCUMENT_VIEW,
   onViewStateChange,
+  navigation,
+  onNavigationHandled,
   isDirty,
   externallyChanged,
   busy,
@@ -122,6 +126,7 @@ export function EditorPane({
   // 工具栏要知道"当前行是什么格式"：光标行由本组件维护（上层只关心行列号的展示）
   const editorRef = useRef<SourceEditorHandle>(null);
   const [sourceRange, setSourceRange] = useState<SourceRange>(viewState.selection);
+  const appliedNavigation = useRef<number | null>(null);
   const [caretLine, setCaretLine] = useState(viewState.caretLine);
   const viewStateRef = useRef(viewState);
   const onViewStateChangeRef = useRef(onViewStateChange);
@@ -158,6 +163,18 @@ export function EditorPane({
     setSourceRange(viewState.selection);
     onCaretChange({ line: viewState.caretLine, column: viewState.caretColumn });
   }, [documentId]);
+
+  useEffect(() => {
+    if (!navigation || appliedNavigation.current === navigation.requestId) return;
+    if (sourceRange.from !== navigation.range.from || sourceRange.to !== navigation.range.to) {
+      setSourceRange(navigation.range);
+      return;
+    }
+    appliedNavigation.current = navigation.requestId;
+    editorRef.current?.selectRange(navigation.range);
+    editorRef.current?.focus();
+    onNavigationHandled?.(navigation.requestId);
+  }, [navigation?.requestId, sourceRange.from, sourceRange.to, documentId, onNavigationHandled]);
 
   useEffect(() => {
     const container = previewRef?.current;
