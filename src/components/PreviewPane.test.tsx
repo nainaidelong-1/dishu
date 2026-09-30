@@ -30,6 +30,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
+  document.getSelection()?.removeAllRanges();
 });
 
 describe("PreviewPane · 渲染", () => {
@@ -53,6 +54,34 @@ describe("PreviewPane · 渲染", () => {
 
     const start = markdown.indexOf("半句话") + 1;
     expect(onSourceSelection).toHaveBeenCalledWith({ from: start, to: start + 2 });
+  });
+
+  it.each([
+    { name: "折叠光标", from: 3, to: 3 },
+    { name: "文字选区", from: 3, to: 10 },
+  ])("保留代码中的$name，不为同步定位重建点击目标", ({ from, to }) => {
+    const markdown = "```text\n你是一名 PyTorch 开发者。\n  保留缩进\n```";
+    function Harness() {
+      const [selection, setSelection] = useState<{ from: number; to: number } | null>(null);
+      return <PreviewPane markdown={markdown} debounceMs={0} sourceRange={selection ?? undefined} onSourceSelection={setSelection} />;
+    }
+    const { container } = render(<Harness />);
+    const code = container.querySelector("pre code")!;
+    const originalText = code.firstChild as Text;
+    const range = document.createRange();
+    range.setStart(originalText, from);
+    range.setEnd(originalText, to);
+    const selection = document.getSelection()!;
+    selection.removeAllRanges();
+    selection.addRange(range);
+    fireEvent.mouseUp(code);
+    expect(code.firstChild).toBe(originalText);
+    expect(selection.anchorNode).toBe(originalText);
+    expect(selection.focusNode).toBe(originalText);
+    expect(selection.toString()).toBe(originalText.textContent!.slice(from, to));
+    expect(code.querySelector(".md-source-selection")).toBeNull();
+    fireEvent.doubleClick(code);
+    expect(screen.getByTestId("preview-source-editor")).toHaveValue(markdown);
   });
 
   it("标题渲染为 h1/h2 而不是普通文字", () => {

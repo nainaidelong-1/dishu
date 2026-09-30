@@ -136,6 +136,10 @@ export function PreviewPane({
   useEffect(() => {
     const container = containerRef.current;
     if (!container || !sourceRange || settled !== markdown || editRef.current !== null) return;
+    // Keep a selection originating in preview intact. Rewrapping its code text
+    // between mouseup and click removes the click target and breaks double-click.
+    const selected = sourceRangeForPreviewSelection(container);
+    if (selected?.from === sourceRange.from && selected.to === sourceRange.to) return;
     syncPreviewToSource(container, sourceRange);
   }, [html, markdown, settled, sourceRange?.from, sourceRange?.to, containerRef, editingSession]);
 

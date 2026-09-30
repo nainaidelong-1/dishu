@@ -146,7 +146,7 @@ test("设计系统：关键结构具备预期样式，而不是一页裸 HTML", 
   const fontSize = await body.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
   expect(fontSize, "预览正文应当是可读的正文尺寸").toBeGreaterThanOrEqual(15);
 
-  // 代码块有圆角与底色
+  // The code toolbar owns the top corners; the body owns the bottom corners.
   await page.getByTestId("view-preview").click();
   await page.getByTestId("view-source").click();
   await replaceEditorText(page, "```ts\nconst a = 1;\n```\n");
@@ -156,12 +156,15 @@ test("设计系统：关键结构具备预期样式，而不是一页裸 HTML", 
   const style = await pre.evaluate((el) => {
     const computed = getComputedStyle(el);
     return {
-      radius: parseFloat(computed.borderTopLeftRadius),
+      topRadius: parseFloat(computed.borderTopLeftRadius),
+      bottomRadius: parseFloat(computed.borderBottomLeftRadius),
       background: computed.backgroundColor,
       padding: parseFloat(computed.paddingTop),
     };
   });
-  expect(style.radius).toBeGreaterThanOrEqual(8);
+  expect(style.topRadius).toBe(0);
+  expect(style.bottomRadius).toBeGreaterThanOrEqual(8);
+  expect(await page.locator(".code-controls").evaluate(el => parseFloat(getComputedStyle(el).borderTopLeftRadius))).toBeGreaterThanOrEqual(8);
   expect(style.padding).toBeGreaterThanOrEqual(8);
   expect(style.background).not.toBe("rgba(0, 0, 0, 0)");
 });

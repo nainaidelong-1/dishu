@@ -4,7 +4,7 @@ import base from "./playwright.config";
 // Exercise bundled worker/assets, not only Vite's development module graph.
 export default defineConfig({
   ...base,
-  testMatch: ["p0-completion.spec.ts", "math.spec.ts", "document-tabs.spec.ts", "appearance.spec.ts", "code-copy-feedback.spec.ts"],
+  testMatch: ["p0-completion.spec.ts", "math.spec.ts", "document-tabs.spec.ts", "appearance.spec.ts", "code-copy-feedback.spec.ts", "code-block-surfaces.spec.ts"],
   use: { ...base.use, baseURL: "http://localhost:14720" },
   webServer: {
     command: "npm run preview -- --port 14720 --strictPort",

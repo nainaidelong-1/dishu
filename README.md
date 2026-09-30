@@ -89,7 +89,7 @@ npm run tauri build -- --features custom-protocol  # 打包发布版安装包
 文档格式按钮与编码、视图切换、保存共用一条工具栏；文件名和未保存标记显示在上方标签页中。
 宽窗口仅占一行，窄面板自动换行，保留更多空间显示正文。
 
-复制代码按钮会就地显示复制中、已复制或失败重试；预览不再显示常驻双击编辑提示，双击编辑功能继续保留。最新验收见 [`docs/interaction-details-acceptance.md`](docs/interaction-details-acceptance.md)。
+复制代码按钮会就地显示复制中、已复制或失败重试；标题栏与代码正文使用连续圆角。预览不再显示常驻双击编辑提示，双击编辑功能继续保留。最新验收见 [`docs/code-block-surfaces-acceptance.md`](docs/code-block-surfaces-acceptance.md)。
 
 **首次构建耗时参考**（2026-09-14 实测）：`cargo` 需拉取并编译 Tauri 整棵依赖树，
 `cargo build` 约 **9 分 35 秒**；之后增量编译只需数秒。`src-tauri/target` 首次即约 **3 GB**（已被 git 忽略）。
@@ -117,13 +117,13 @@ npm run verify      # typecheck + 前端单元测试 + Rust 测试，交付前�
 | 类型 | 工具 | 用例数 | 结果 |
 |---|---|---|---|
 | 类型检查 | tsc | — | 通过 |
-| 前端单元测试 | Vitest + jsdom + Testing Library | **522**（38 个文件，含真 CodeMirror） | 全绿 |
+| 前端单元测试 | Vitest + jsdom + Testing Library | **524**（38 个文件，含真 CodeMirror） | 全绿 |
 | Rust 单元测试 | cargo test（lib + bin） | **68**（66 lib + 2 bin） | 全绿；有既有命名警告 |
 | Rust 集成测试 | cargo test --test real_fs | **9** | 全绿 |
-| 端到端 | Playwright（本机 Edge，无头） | **111** | 通过 |
-| 前端构建 | npm run build（tsc + vite build） | 主 JS 1,914.11 KB（gzip 610.33 KB） | 通过；Vite 提示主 chunk 超过 500 KB |
-| 生产资源验收 | Playwright release 配置 | **32** | 全部通过，含构建后的 Worker、公式、多文档恢复、复制反馈与页面外观 |
-| Windows 原生发布检查 | 辅助功能树 + 发布脚本 | — | 2.069 秒找到应用控件；10 秒后响应；重复启动保持 1 个实例；真实剪贴板、就地复制反馈和宽度选项检查通过 |
+| 端到端 | Playwright（本机 Edge，无头） | **119** | 通过 |
+| 前端构建 | npm run build（tsc + vite build） | 主 JS 1,914.17 KB（gzip 610.34 KB） | 通过；Vite 提示主 chunk 超过 500 KB |
+| 生产资源验收 | Playwright release 配置 | **40** | 全部通过，含构建后的 Worker、公式、多文档恢复、复制反馈、页面外观和连续代码块轮廓 |
+| Windows 原生发布检查 | 辅助功能树 + 发布脚本 | — | 2.227 秒找到应用控件；10 秒后响应；重复启动保持 1 个实例；真实剪贴板、就地复制反馈和宽度选项检查通过 |
 
 前端测试中，有 **14 例是文档一致性检查**（`src/docs.test.ts`）：它会验证文档自称的版本号与变更记录对应、
 需求编号无缺号、`spec.md` 的决策编号连续、**第 7 节的缺口披露未被删除**，以及 README 列出了测试命令。

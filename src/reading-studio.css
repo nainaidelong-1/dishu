@@ -144,7 +144,9 @@
 .markdown-body .md-source-active-block { position: relative; outline: none; }
 .markdown-body .md-source-active-block::before { content: ""; position: absolute; inset: 3px auto 3px -12px; width: 3px; border-radius: 3px; background: var(--accent-ring); pointer-events: none; }
 
-.code-controls { flex-wrap: wrap; gap: 6px 12px; padding: 6px 10px; border: 1px solid var(--separator); border-bottom: 0; border-radius: 10px 10px 0 0; }
+.code-controls { flex-wrap: wrap; gap: 6px 12px; padding: 6px 10px; border: 1px solid var(--separator); border-bottom: 0; border-radius: var(--radius-md) var(--radius-md) 0 0; }
+/* The toolbar and code share one outer contour and one separator at their seam. */
+.markdown-body .code-controls + pre { margin-top: 0; border-radius: 0 0 var(--radius-md) var(--radius-md); }
 .code-copy-control { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px 10px; min-width: 0; max-width: 100%; margin-left: auto; }
 .code-controls .code-copy-button {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: none;
