@@ -20,6 +20,8 @@ test-results/
 playwright-report/
 blob-report/
 coverage/
+.playwright-cli/
+output/playwright/
 
 # Editor directories and files
 .vscode/*

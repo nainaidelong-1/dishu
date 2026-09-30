@@ -31,6 +31,34 @@ describe("P0 navigation and settings", () => {
     fireEvent.keyDown(input, { key: "Escape" });
     expect(onClose).toHaveBeenCalled();
   });
+  it("shows a useful empty state and keyboard hints without opening a missing result", async () => {
+    const provider = new MemoryStorageProvider({ "a.md": "a" });
+    const onOpen = vi.fn();
+    render(<QuickOpen roots={[{ root: "a", name: "A" }]} providerFor={() => provider} onlyMarkdown onOpen={onOpen} onClose={vi.fn()} />);
+    await screen.findByText("A/a.md");
+    const input = screen.getByRole("textbox", { name: "搜索文件名" });
+    fireEvent.change(input, { target: { value: "missing" } });
+    expect(screen.getByTestId("quick-empty")).toHaveTextContent("没有找到匹配的文件");
+    expect(screen.getByRole("status")).toHaveTextContent("0 个文件");
+    expect(screen.getByText("打开", { exact: false, selector: ".quick-footer span" })).toBeInTheDocument();
+    fireEvent.keyDown(input, { key: "ArrowDown" });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(onOpen).not.toHaveBeenCalled();
+  });
+  it("marks exactly one keyboard-selected result and opens it", async () => {
+    const provider = new MemoryStorageProvider({ "a.md": "a", "b.md": "b" });
+    const onOpen = vi.fn();
+    render(<QuickOpen roots={[{ root: "a", name: "A" }]} providerFor={() => provider} onlyMarkdown onOpen={onOpen} onClose={vi.fn()} />);
+    const first = await screen.findByRole("button", { name: "A/a.md" });
+    const second = screen.getByRole("button", { name: "A/b.md" });
+    expect(first).toHaveAttribute("aria-current", "true");
+    fireEvent.keyDown(screen.getByRole("textbox"), { key: "ArrowDown" });
+    expect(first).not.toHaveAttribute("aria-current");
+    expect(second).toHaveAttribute("aria-current", "true");
+    expect(document.querySelectorAll(".quick-results [aria-current=true]")).toHaveLength(1);
+    fireEvent.keyDown(screen.getByRole("textbox"), { key: "Enter" });
+    expect(onOpen).toHaveBeenCalledWith({ root: "a", path: "b.md", label: "A/b.md" });
+  });
   it("migrates old settings and validates added values", () => {
     expect(parseSettings({})).toEqual(DEFAULT_SETTINGS);
     expect(parseSettings({ tabSize: 999, lineHeight: -4, verticalSplit: true, showTree: false, treeSort: "modified" })).toMatchObject({ tabSize: 8, lineHeight: 1.2, verticalSplit: true, showTree: false, treeSort: "modified" });

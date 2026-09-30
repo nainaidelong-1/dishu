@@ -222,7 +222,10 @@ describe("EditorPane · 视图模式", () => {
 
   it("没有打开文件时给出引导而不是空白", () => {
     renderPane({ file: null });
-    expect(screen.getByText("从左侧文件树里选一个文件开始。")).toBeInTheDocument();
+    expect(screen.getByText("还没有打开文档")).toBeInTheDocument();
+    expect(screen.getByText("从左侧文件树选择文件，或用 Ctrl+P 搜索。")).toBeInTheDocument();
+    expect(document.querySelector(".empty-glyph svg")).toHaveAttribute("data-icon", "document");
+    expect(document.querySelector(".empty-glyph svg")).toHaveAttribute("aria-hidden", "true");
   });
 });
 

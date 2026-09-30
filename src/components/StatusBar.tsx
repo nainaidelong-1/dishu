@@ -4,6 +4,7 @@
 
 import type { RelPath } from "../storage/types";
 import { countWords } from "../workspace/caret";
+import { Icon } from "./Icon";
 
 export interface StatusBarProps {
   workspaceName: string | null;
@@ -44,6 +45,7 @@ export function StatusBar({
         className={`status-item${isDirty ? " is-dirty" : ""}${externallyChanged ? " is-warn" : ""}`}
         data-testid="status-save-state"
       >
+        {filePath && !isDirty && !externallyChanged ? <Icon name="check" size={12} /> : null}
         {externallyChanged ? "磁盘已变更" : saveState}
       </span>
       <span className="status-item status-message" data-testid="status-message">

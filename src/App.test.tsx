@@ -35,6 +35,22 @@ describe("App", () => {
     expect(screen.getByTestId("browser-badge")).toBeInTheDocument();
   });
 
+  it("顶部搜索保留原生启动检查名称并展示快捷键，文件库显示实际目录数", async () => {
+    render(<App />);
+    const trigger = screen.getByRole("button", { name: "快速打开" });
+    expect(trigger).toHaveClass("command-trigger");
+    expect(trigger).toHaveTextContent("Ctrl P");
+    expect(trigger.querySelector("svg")).toHaveAttribute("data-icon", "search");
+    fireEvent.click(screen.getByTestId("open-workspace"));
+    await screen.findByTestId("tree-item-README.md");
+    expect(screen.getByText("文件库")).toBeInTheDocument();
+    expect(screen.getByText("1 个目录")).toBeInTheDocument();
+    fireEvent.click(trigger);
+    expect(screen.getByRole("dialog", { name: "快速打开文件" })).toBeInTheDocument();
+    fireEvent.keyDown(screen.getByRole("textbox", { name: "搜索文件名" }), { key: "Escape" });
+    expect(screen.queryByRole("dialog", { name: "快速打开文件" })).toBeNull();
+  });
+
   it("视图菜单公开各项状态，支持方向键、Escape 与外部点击关闭", async () => {
     render(<App />);
     fireEvent.click(screen.getByTestId("open-workspace"));

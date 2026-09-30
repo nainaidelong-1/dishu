@@ -10,6 +10,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import type { EditorCommand, HeadingLevel } from "../editor/commands";
+import { Icon } from "./Icon";
 
 export interface EditorToolbarProps {
   /** 当前光标所在行的标题级别（0 表示正文） */
@@ -129,6 +130,7 @@ export function EditorToolbar({ headingLevel, onCommand, compact = false, embedd
           data-testid="format-menu"
           title="设置标题格式（Ctrl+1…6 设标题，Ctrl+0 还原为正文）"
         >
+          <Icon name="outline" size={14} />
           格式：{HEADING_OPTIONS.find(([level]) => level === headingLevel)?.[1] ?? "正文"}
         </button>
 
@@ -161,6 +163,7 @@ export function EditorToolbar({ headingLevel, onCommand, compact = false, embedd
           data-testid="insert-menu"
           title="插入模块"
         >
+          <Icon name="plus" size={14} />
           插入
         </button>
 
@@ -188,39 +191,43 @@ export function EditorToolbar({ headingLevel, onCommand, compact = false, embedd
       {/* 行内格式放在工具栏而不是快捷键：见 SourceEditor 里关于 Ctrl+B/I 被浏览器占用的说明 */}
       <button
         type="button"
-        className="btn btn-ghost"
+        className="btn btn-ghost toolbar-icon-button"
         onClick={() => run({ type: "wrap", marker: "**" })}
+        aria-label="加粗"
         title="加粗选中文本"
         data-testid="format-bold"
       >
-        加粗
+        <Icon name="bold" size={17} />
       </button>
       <button
         type="button"
-        className="btn btn-ghost"
+        className="btn btn-ghost toolbar-icon-button"
         onClick={() => run({ type: "wrap", marker: "*" })}
+        aria-label="斜体"
         title="斜体"
         data-testid="format-italic"
       >
-        斜体
+        <Icon name="italic" size={17} />
       </button>
       <button
         type="button"
-        className="btn btn-ghost"
+        className="btn btn-ghost toolbar-icon-button"
         onClick={() => run({ type: "wrapTag", tag: "u" })}
+        aria-label="下划线"
         title="为选中文本添加或移除下划线"
         data-testid="format-underline"
       >
-        下划线
+        <Icon name="underline" size={17} />
       </button>
       <button
         type="button"
-        className="btn btn-ghost"
+        className="btn btn-ghost toolbar-icon-button"
         onClick={() => run({ type: "link" })}
+        aria-label="链接"
         title="插入链接"
         data-testid="format-link"
       >
-        链接
+        <Icon name="link" size={16} />
       </button>
 
       <div className="toolbar-menu-anchor toolbar-style-anchor">

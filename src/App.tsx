@@ -12,12 +12,14 @@ import { historyField } from "@codemirror/commands";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 
 import "./App.css";
+import "./reading-studio.css";
 import { QuickOpen, indexFiles } from "./components/QuickOpen";
 import { EditorPane, type ViewMode } from "./components/EditorPane";
 import { FileTree, type TreeEdit } from "./components/FileTree";
 import { Outline, type HeadingInfo } from "./components/Outline";
 import { SettingsPopover } from "./components/SettingsPopover";
 import { StatusBar } from "./components/StatusBar";
+import { Icon } from "./components/Icon";
 import { createEnvironment } from "./storage/environment";
 import { basenameOf, dirnameOf, isUnderPath, isMarkdownPath, joinRelPath } from "./storage/paths";
 import { resolveAnchor } from "./markdown/render";
@@ -1288,6 +1290,7 @@ function App() {
                   onPointerDown={(event) => beginDocumentTabPointerDrag(event, reference, paneId)}
                 >
                   <span className="document-tab-visual">
+                    <Icon name="document" size={14} className="document-tab-icon" />
                     <span className="document-tab-label">{basenameOf(reference.path)}</span>
                     {tabDirty ? <span className="document-tab-dirty" data-testid="dirty-dot" aria-label="未保存">●</span> : null}
                   </span>
@@ -1299,7 +1302,7 @@ function App() {
                   title={`关闭 ${reference.path}`}
                   data-testid="close-document-tab"
                   onClick={() => void closeTab(reference)}
-                >×</button>
+                ><Icon name="close" size={13} /></button>
               </div>
             );
           })}
@@ -1313,16 +1316,17 @@ function App() {
               disabled={documentLayout.split || documentLayout.primary.tabs.length === 0}
               data-testid="split-documents"
               title="在旁边创建一个空文档面板"
-            >创建分屏</button>
+            ><Icon name="split" /><span>创建分屏</span></button>
           </div>
         ) : null}
         {paneId === "secondary" && documentLayout.split ? (
           <div className="document-panel-actions" role="group" aria-label="第二文档面板操作">
             <button type="button" className="document-panel-action" onClick={toggleOuterDirection} data-testid="toggle-document-layout">
+              <Icon name={documentLayout.direction === "horizontal" ? "split-vertical" : "split"} />
               {documentLayout.direction === "horizontal" ? "上下排列" : "左右排列"}
             </button>
             <button type="button" className="document-panel-action" aria-label="关闭第二面板" title="关闭分屏" onClick={() => void closeSplitPane()} data-testid="close-document-split">
-              关闭面板
+              <Icon name="close" size={14} /><span>关闭面板</span>
             </button>
           </div>
         ) : null}
@@ -1396,19 +1400,22 @@ function App() {
     <>
     <main className="app">
       <header className="app-header">
-        <span className="app-mark" aria-hidden="true" />
+        <span className="app-mark" aria-hidden="true"><Icon name="book" size={20} /></span>
         {/* 刻意不用 h1：标题大纲应当由文档内容独占，
             否则外壳标题会和文档的一级标题挤在同一层，屏幕阅读器与查询都会变混乱 */}
         <span className="app-title">mdreader</span>
 
         {workspace.environmentKind === "browser" ? (
-          <span className="chip chip-warn" data-testid="browser-badge">
+          <span className="chip chip-warn" data-testid="browser-badge" title="浏览器预览模式 · 数据仅存于内存">
             浏览器预览模式 · 数据仅存于内存
           </span>
         ) : null}
 
         <span className="app-spacer" />
-        <button className="btn btn-ghost" onClick={() => setQuickOpen(true)} title="Ctrl+P">快速打开</button>
+        <button className="btn command-trigger" onClick={() => setQuickOpen(true)} title="Ctrl+P · 搜索并打开文档"
+          aria-label="快速打开" data-testid="command-trigger">
+          <Icon name="search" size={17} /><span>快速打开…</span><kbd aria-hidden="true">Ctrl P</kbd>
+        </button>
         <div className="view-menu-anchor" ref={viewMenuRef}>
           <button
             ref={viewMenuTriggerRef}
@@ -1418,17 +1425,18 @@ function App() {
             aria-expanded={viewMenuOpen}
             aria-haspopup="menu"
             aria-controls="app-view-menu"
+            aria-label="视图"
             data-testid="view-menu-trigger"
-          >视图</button>
+          ><Icon name="panels" /><span className="app-action-label">视图</span></button>
           <div id="app-view-menu" className="view-menu" role="menu" aria-label="视图" hidden={!viewMenuOpen}>
             <button type="button" role="menuitemcheckbox" aria-checked={settings.showTree} className="view-menu-item" onClick={() => updateSettings({ showTree: !settings.showTree })}>
-              文件树
+              <Icon name="folder" />文件树
             </button>
             <button type="button" role="menuitemcheckbox" aria-checked={settings.showOutline} className="view-menu-item" onClick={() => updateSettings({ showOutline: !settings.showOutline })}>
-              大纲
+              <Icon name="outline" />大纲
             </button>
             <button type="button" role="menuitemcheckbox" aria-checked={focusMode} className="view-menu-item" onClick={() => setFocusMode((value) => !value)} title="F8">
-              {focusMode ? "退出专注" : "专注"}
+              <Icon name="focus" />{focusMode ? "退出专注" : "专注"}
             </button>
           </div>
         </div>
@@ -1442,8 +1450,9 @@ function App() {
             aria-haspopup="dialog"
             data-testid="open-settings"
             title="主题、页面宽度和缩放"
+            aria-label="设置"
           >
-            设置
+            <Icon name="settings" /><span className="app-action-label">设置</span>
           </button>
           {settingsOpen ? (
             <SettingsPopover
@@ -1461,6 +1470,7 @@ function App() {
           disabled={workspace.busy}
           data-testid="open-workspace"
         >
+          <Icon name="new-folder" />
           {workspace.workspaces.length === 0 ? "打开工作区" : "添加文件夹"}
         </button>
       </header>
@@ -1487,6 +1497,9 @@ function App() {
           {workspace.workspaces.length > 0 ? (
             <>
               <nav className="tree-pane" aria-label="文件树" hidden={!settings.showTree}>
+                <div className="sidebar-section-title"><Icon name="folder" /><span>文件库</span>
+                  <span className="sidebar-section-count">{workspace.workspaces.length} 个目录</span>
+                </div>
                 <div className="tree-toolbar">
                   <label>排序 <select aria-label="文件排序" value={settings.treeSort} onChange={e => updateSettings({ treeSort: e.target.value as "name" | "modified" })}>
                     <option value="name">名称</option><option value="modified">修改时间</option>
@@ -1519,7 +1532,7 @@ function App() {
                           onClick={() => workspace.toggleWorkspace(info.root)}
                           data-testid={`workspace-toggle-${info.name}`}
                         >
-                          <span aria-hidden="true">{collapsed ? "▸" : "▾"}</span>
+                          <Icon name="chevron" size={12} className={collapsed ? "workspace-chevron" : "workspace-chevron is-expanded"} />
                           <span className="workspace-group-name" data-testid="workspace-name">{info.name}</span>
                         </button>
                         <div className="workspace-group-actions">
@@ -1533,7 +1546,7 @@ function App() {
                               workspace.expandDirectory(groupDirectory, info.root);
                               setTreeEdit({ kind: "create", parent: groupDirectory, entryKind: "file", workspaceRoot: info.root });
                             }}
-                          >＋</button>
+                          ><Icon name="plus" size={14} /></button>
                           <button
                             type="button"
                             className="tree-action"
@@ -1544,7 +1557,7 @@ function App() {
                               workspace.expandDirectory(groupDirectory, info.root);
                               setTreeEdit({ kind: "create", parent: groupDirectory, entryKind: "directory", workspaceRoot: info.root });
                             }}
-                          >＋▰</button>
+                          ><Icon name="new-folder" size={14} /></button>
                           <button
                             type="button"
                             className="tree-action tree-action-danger workspace-remove"
@@ -1552,7 +1565,7 @@ function App() {
                             aria-label={`从程序中移除 ${info.name}`}
                             data-testid={`remove-workspace-${info.name}`}
                             onClick={() => void closeWorkspace(info.root)}
-                          >移除</button>
+                          ><Icon name="remove" size={14} /></button>
                         </div>
                       </div>
                       {!collapsed ? (
@@ -1598,7 +1611,9 @@ function App() {
                     onCommit={(next) => updateSettings({ outlineHeight: next })}
                   />
                   <section className="outline-pane" aria-label="大纲">
-                    <div className="sidebar-head">大纲</div>
+                    <div className="sidebar-head"><Icon name="outline" size={14} />大纲
+                      <span className="sidebar-section-count">{headings.length}</span>
+                    </div>
                     <Outline activeId={activeHeading} headings={headings} onSelect={handleOutlineSelect} />
                   </section>
                 </>
@@ -1606,7 +1621,7 @@ function App() {
             </>
           ) : (
             <div className="sidebar-empty">
-              <span className="empty-glyph" aria-hidden="true" />
+              <span className="empty-glyph" aria-hidden="true"><Icon name="folder" size={26} /></span>
               <p className="empty-title">还没有打开工作区</p>
               <p className="empty-hint">点右上角「打开工作区」，选择一个文件夹。</p>
             </div>

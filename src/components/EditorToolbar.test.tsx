@@ -17,6 +17,17 @@ function setup(headingLevel: Parameters<typeof EditorToolbar>[0]["headingLevel"]
 }
 
 describe("EditorToolbar", () => {
+  it("紧凑图标按钮保留清楚的名称、提示和格式命令", () => {
+    setup(0, true, true);
+    for (const [label, glyph] of [["加粗", "bold"], ["斜体", "italic"], ["下划线", "underline"], ["链接", "link"]]) {
+      const button = screen.getByRole("button", { name: label });
+      expect(button).toHaveAttribute("title");
+      expect(button).toHaveClass("toolbar-icon-button");
+      expect(button.querySelector("svg")).toHaveAttribute("data-icon", glyph);
+      expect(button.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
+    }
+  });
+
   it("合并工具栏时保留格式按钮并省去额外的快捷键提示", () => {
     setup(0, false, true);
     expect(screen.getByRole("toolbar", { name: "文字格式" })).toHaveClass("editor-toolbar--embedded");

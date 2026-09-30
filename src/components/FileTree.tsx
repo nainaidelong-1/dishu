@@ -13,6 +13,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { validateEntryName } from "../storage/paths";
+import { Icon } from "./Icon";
 import type { DirEntry, RelPath } from "../storage/types";
 import type { TreeEntryKind } from "../workspace/useWorkspace";
 
@@ -183,7 +184,7 @@ export function FileTree({
                   data-testid={`tree-item-${entry.path}`}
                 >
                   <span className="tree-glyph" aria-hidden="true">
-                    {isDirectory ? (expanded ? "▾" : "▸") : "·"}
+                    <Icon name={isDirectory ? (expanded ? "folder-open" : "folder") : "document"} size={15} />
                   </span>
                   <span className="tree-label">{entry.name}</span>
                 </button>
@@ -203,7 +204,7 @@ export function FileTree({
                         onEditChange?.({ kind: "rename", path: entry.path, currentName: entry.name });
                       }}
                     >
-                      ✎
+                      <Icon name="edit" size={13} />
                     </button>
                   )}
                   {onRemove === undefined ? null : (
@@ -218,7 +219,7 @@ export function FileTree({
                         onRemove(entry.path);
                       }}
                     >
-                      🗑
+                      <Icon name="trash" size={13} />
                     </button>
                   )}
                 </span>

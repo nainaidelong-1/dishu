@@ -16,6 +16,7 @@ import type { OpenFileState } from "../workspace/useWorkspace";
 import { PreviewPane, type HeadingInfo } from "./PreviewPane";
 import { SourceEditor, type SourceEditorHandle } from "./SourceEditor";
 import { EditorToolbar } from "./EditorToolbar";
+import { Icon, type IconName } from "./Icon";
 import { headingLevelOfLine, type EditorCommand } from "../editor/commands";
 import { SplitHandle, splitColumns } from "./SplitHandle";
 import type { EditorState } from "@codemirror/state";
@@ -185,9 +186,9 @@ export function EditorPane({
       <section className="document" aria-label="文档区">
         {/* 空状态要给一个视觉锚点与一句可执行的下一步，不然只是一大片空白 */}
         <div className="document-empty">
-          <span className="empty-glyph" aria-hidden="true" />
+          <span className="empty-glyph" aria-hidden="true"><Icon name="document" size={28} /></span>
           <p className="empty-title">还没有打开文档</p>
-          <p className="empty-hint">从左侧文件树里选一个文件开始。</p>
+          <p className="empty-hint">从左侧文件树选择文件，或用 Ctrl+P 搜索。</p>
         </div>
       </section>
     );
@@ -234,7 +235,7 @@ export function EditorPane({
 
           {/* 视图切换：用分段控件而不是三个按钮，视觉上是一个整体的"开关" */}
           {mode === "split" ? <button className="btn" onClick={onVerticalSplitChange} aria-label="切换分屏方向">{verticalSplit ? "左右分屏" : "上下分屏"}</button> : null}
-          <div className="segmented" role="group" aria-label="视图模式">
+          <div className="segmented doc-view-switch" role="group" aria-label="视图模式" data-view={mode}>
             {(
               [
                 ["source", "源码"],
@@ -252,7 +253,8 @@ export function EditorPane({
                 title={!markdown && value !== "source" ? "只有 Markdown 文件有渲染预览" : undefined}
                 data-testid={`view-${value}`}
               >
-                {label}
+                <Icon name={({ source: "code", split: "split", preview: "preview" } as Record<ViewMode, IconName>)[value]} size={14} />
+                <span>{label}</span>
               </button>
             ))}
           </div>
@@ -265,7 +267,7 @@ export function EditorPane({
             title={isDirty ? "保存（有未保存的改动）" : "已保存"}
             data-testid="save"
           >
-            保存
+            <Icon name={isDirty ? "save" : "check"} size={14} />保存
           </button>
         </div>
       </div>
