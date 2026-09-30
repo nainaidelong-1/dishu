@@ -4,6 +4,7 @@
 //! `storage` 对外公开，便于将来在 `tests/` 下写集成测试直接调用其逻辑。
 
 pub mod assets;
+pub mod export;
 pub mod open_paths;
 pub mod storage;
 
@@ -52,6 +53,7 @@ pub fn run() {
         // 目录选择器（R-01 选择工作区）
         .plugin(tauri_plugin_dialog::init())
         .manage(WorkspaceState::default())
+        .manage(export::ExportState::default())
         .manage(WatcherState::default())
         // 工作区内图片：自定义协议（R-18）。边界校验与其它命令共用 storage::paths，
         // 只服务图片扩展名，不接受绝对路径。
@@ -88,6 +90,10 @@ pub fn run() {
             storage::commands::exists,
             storage::commands::watch_workspace,
             storage::commands::unwatch_workspace,
+            export::prepare_export_destination,
+            export::write_export_html,
+            export::read_export_asset,
+            export::print_export_pdf,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

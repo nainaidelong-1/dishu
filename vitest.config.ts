@@ -16,5 +16,6 @@ export default defineConfig({
     // 测试文件里一律显式 import { describe, it, expect } from "vitest"，
     // 不开启 globals，这样 strict 模式下也不需要额外声明全局类型
     globals: false,
+    css: { include: [/katex\.min\.css/, /export\.css/] },
   },
 });

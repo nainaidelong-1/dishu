@@ -230,6 +230,7 @@ function ReaderApp() {
   const [viewMenuOpen, setViewMenuOpen] = useState(false);
   const [quickOpen, setQuickOpen] = useState(false);
   const [fullTextSearch, setFullTextSearch] = useState(false);
+  const [exportBusy, setExportBusy] = useState(false);
   const [searchNavigation, setSearchNavigation] = useState<{ documentId: string; requestId: number; range: SourceRange } | null>(null);
   const searchNavigationId = useRef(0);
   const [focusMode, setFocusMode] = useState(false);
@@ -1477,6 +1478,17 @@ function ReaderApp() {
         ) : null}
         </div>
         <EditorPane
+          exportBusy={exportBusy}
+          onExport={activeReference && file ? format => {
+            const provider = workspace.providerFor(activeReference.root);
+            if (!provider) return;
+            const source = file.text;
+            setExportBusy(true);
+            void import("./export/exportDocument").then(async ({ exportDocument }) => {
+              const { createExportRuntime } = await import("./export/runtime");
+              await exportDocument(source, activeReference.path, format, createExportRuntime(environment.kind, activeReference.root, activeReference.path, provider), workspace.notice);
+            }).catch(error => workspace.notice(`导出失败：${String(error)}`)).finally(() => setExportBusy(false));
+          } : undefined}
           key={activeReference?.id ?? paneId}
           file={file}
           onQuickOpen={() => { focusDocumentPane(paneId); setQuickOpen(true); }}

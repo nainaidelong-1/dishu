@@ -37,6 +37,8 @@ export function isMarkdownPath(path: string): boolean {
 }
 
 export interface EditorPaneProps {
+  onExport?(format: "html" | "pdf"): void;
+  exportBusy?: boolean;
   onQuickOpen?(): void;
   onOpenWorkspace?(): void;
   tabSize?: number;
@@ -82,6 +84,8 @@ export interface EditorPaneProps {
 }
 
 export function EditorPane({
+  onExport,
+  exportBusy = false,
   onQuickOpen,
   onOpenWorkspace,
   tabSize = 2,
@@ -324,6 +328,13 @@ export function EditorPane({
             <Icon name="chevron" size={12} className="view-chevron" />
           </span>
 
+          {onExport && markdown ? <button type="button" className="btn doc-export-button" aria-label="导出当前文档" data-testid="export-document" disabled={exportBusy}
+            onClick={event => openContextMenu?.(event, "导出当前文档", [
+              { id: "html", label: "独立 HTML", icon: "document", onSelect: () => onExport("html") },
+              { id: "pdf", label: "PDF 文档", icon: "document", onSelect: () => onExport("pdf") },
+            ])}>
+            <Icon name="document" size={14}/><span>{exportBusy ? "导出中…" : "导出"}</span><Icon name="chevron" size={12}/>
+          </button> : null}
           <button
             type="button"
             className="btn btn-primary doc-save-button"

@@ -32,6 +32,8 @@ notify = "8"
 trash = "5"
 # 编码探测与转换，UTF-8 / UTF-16 / GBK 兜底（R-14）
 encoding_rs = "0.8"
+getrandom = "=0.3.4"
+tokio = { version = "=1.53.1", features = ["sync", "time"] }
 
 [target.'cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))'.dependencies]
 # Windows launch forwarding uses this version's WM_COPYDATA protocol before Tauri starts.
@@ -39,7 +41,9 @@ tauri-plugin-single-instance = "=2.4.5"
 tauri-plugin-window-state = "2"
 
 [target.'cfg(target_os = "windows")'.dependencies]
-windows-sys = { version = "0.60", features = ["Win32_Foundation", "Win32_System_DataExchange", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging"] }
+windows-sys = { version = "0.60", features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_DataExchange", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging"] }
+webview2-com = "=0.38.2"
+windows = "=0.61.3"
 
 [dev-dependencies]
 # Rust 侧测试用的临时目录
