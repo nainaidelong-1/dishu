@@ -54,6 +54,8 @@ afterEach(() => {
   mediaListeners.clear();
   systemPrefersDark = false;
   document.documentElement.className = "";
+  delete document.documentElement.dataset.theme;
+  document.documentElement.style.cssText = "";
   // 主题在用例之间会写 localStorage，不清掉会污染下一个用例的初始值
   window.localStorage.clear();
 });
@@ -63,6 +65,8 @@ describe("resolveTheme", () => {
     mockMatchMedia();
     expect(resolveTheme("light")).toBe("light");
     expect(resolveTheme("dark")).toBe("dark");
+    expect(resolveTheme("white")).toBe("light");
+    expect(resolveTheme("warm")).toBe("light");
   });
 
   it("跟随系统读 matchMedia", () => {
@@ -75,6 +79,19 @@ describe("resolveTheme", () => {
 });
 
 describe("applyTheme", () => {
+  it("浅色预设锁定亮色，切换时替换调色板并保留其它 html 类", () => {
+    systemPrefersDark = true;
+    document.documentElement.className = "app-test";
+    applyTheme("white");
+    expect(document.documentElement).toHaveClass("theme-light", "app-test");
+    expect(document.documentElement.dataset.theme).toBe("white");
+    applyTheme("warm");
+    expect(document.documentElement.dataset.theme).toBe("warm");
+    applyTheme("dark");
+    expect(document.documentElement).toHaveClass("theme-dark");
+    expect(document.documentElement).not.toHaveClass("theme-light");
+    expect(document.documentElement.dataset.theme).toBe("dark");
+  });
   it("在 html 上挂对应的主题类", () => {
     document.documentElement.className = "";
     applyTheme("dark");
@@ -87,6 +104,16 @@ describe("applyTheme", () => {
 });
 
 describe("useSettings", () => {
+  it("页面缩放与铺满即时应用、持久化，并与界面尺寸分离", () => {
+    mockMatchMedia();
+    const { result } = renderHook(() => useSettings());
+    act(() => { result.current.update({ readingZoom: 125, readingWidthMode: "full", theme: "white" }); });
+    expect(document.documentElement.style.getPropertyValue("--reading-zoom")).toBe("1.25");
+    expect(document.documentElement.style.getPropertyValue("--reading-measure")).toBe("100%");
+    expect(document.documentElement.style.getPropertyValue("--reading-size")).toBe("16px");
+    expect(JSON.parse(localStorage.getItem("mdreader.settings.v1")!)).toMatchObject({ readingZoom: 125, readingWidthMode: "full", theme: "white" });
+    expect(mediaListeners.size).toBe(0);
+  });
   it("update 合并字段并写回存储", () => {
     mockMatchMedia();
     const { result } = renderHook(() => useSettings());

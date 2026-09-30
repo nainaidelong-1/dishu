@@ -13,6 +13,7 @@ import {
   READING_MEASURE_RANGE,
   OUTLINE_HEIGHT_RANGE,
   READING_SIZE_RANGE,
+  READING_ZOOM_RANGE,
   SIDEBAR_WIDTH_RANGE,
   SPLIT_RATIO_RANGE,
   loadSettings,
@@ -45,8 +46,9 @@ describe("parseSettings", () => {
     });
   });
 
-  it("阅读宽度模式只接受 auto / fixed，其余回落默认（自适应）", () => {
+  it("页面宽度支持自适应、自定义和铺满，旧数据保持兼容", () => {
     expect(parseSettings({ readingWidthMode: "fixed" }).readingWidthMode).toBe("fixed");
+    expect(parseSettings({ readingWidthMode: "full" }).readingWidthMode).toBe("full");
     expect(parseSettings({ readingWidthMode: "自适应" }).readingWidthMode).toBe("auto");
     expect(parseSettings({ readingWidthMode: 1 }).readingWidthMode).toBe("auto");
     // 旧版本存的数据里没有这个字段 → 用默认值，不能算非法
@@ -59,6 +61,22 @@ describe("parseSettings", () => {
     expect(parseSettings({ theme: "高对比度" }).theme).toBe("system");
     expect(parseSettings({ theme: 123 }).theme).toBe("system");
     expect(parseSettings({}).theme).toBe("system");
+  });
+
+  it("主题预设与旧的亮暗主题都能保存读取", () => {
+    for (const theme of ["white", "warm", "light", "dark", "system"] as const) {
+      expect(parseSettings({ theme }).theme).toBe(theme);
+    }
+  });
+
+  it("页面缩放校验脏数据，旧设置默认为 100%", () => {
+    expect(parseSettings({ readingZoom: 125 }).readingZoom).toBe(125);
+    expect(parseSettings({ readingZoom: 999 }).readingZoom).toBe(READING_ZOOM_RANGE.max);
+    expect(parseSettings({ readingZoom: 1 }).readingZoom).toBe(READING_ZOOM_RANGE.min);
+    for (const readingZoom of [null, "", "abc", undefined]) {
+      expect(parseSettings({ readingZoom }).readingZoom).toBe(100);
+    }
+    expect(parseSettings({ theme: "light", readingMeasure: 74 })).toMatchObject({ theme: "light", readingZoom: 100, readingMeasure: 74 });
   });
 
   it("字号越界被夹回范围内，而不是照单全收", () => {

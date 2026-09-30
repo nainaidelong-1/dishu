@@ -1,15 +1,14 @@
 /**
  * 设置面板（R-26 主题 / R-27 排版）。
  *
- * 刻意做成轻量 popover 而不是独立设置页：这里只有三个可调项，
- * 为它们引入一个整页路由/抽屉不成比例。将来设置多了再升级成独立面板。
+ * 主题预设和页面大小即时应用；面板在小窗口中可滚动。
  */
 
 import type { Settings, ThemeMode } from "../settings/settings";
 import {
-  READING_AUTO_MAX_CH,
   READING_MEASURE_RANGE,
   READING_SIZE_RANGE,
+  READING_ZOOM_RANGE,
 } from "../settings/settings";
 
 export interface SettingsPopoverProps {
@@ -20,30 +19,56 @@ export interface SettingsPopoverProps {
 
 const THEME_OPTIONS: Array<[ThemeMode, string]> = [
   ["system", "跟随系统"],
-  ["light", "亮色"],
-  ["dark", "暗色"],
+  ["white", "纯白"],
+  ["light", "蓝白"],
+  ["warm", "暖纸"],
+  ["dark", "深色"],
 ];
 
 export function SettingsPopover({ settings, onChange, onClose }: SettingsPopoverProps) {
   return (
-    <div className="settings-popover" role="dialog" aria-label="设置" data-testid="settings-popover">
+    <div className="settings-popover" role="dialog" aria-label="设置" data-testid="settings-popover"
+      onKeyDown={(event) => { if (event.key === "Escape") { event.stopPropagation(); onClose(); } }}>
+      <div className="settings-heading">
+        <strong>外观与页面</strong>
+        <button type="button" className="btn btn-ghost" aria-label="关闭设置" onClick={onClose}>×</button>
+      </div>
       <div className="settings-row">
         <span className="settings-label" id="settings-theme-label">
           主题
         </span>
-        <div className="segmented" role="group" aria-labelledby="settings-theme-label">
+        <div className="theme-choices" role="group" aria-labelledby="settings-theme-label">
           {THEME_OPTIONS.map(([value, label]) => (
             <button
               key={value}
               type="button"
-              className={`segmented-item${settings.theme === value ? " is-active" : ""}`}
+              className={`theme-choice${settings.theme === value ? " is-active" : ""}`}
               aria-pressed={settings.theme === value}
               onClick={() => onChange({ theme: value })}
               data-testid={`theme-${value}`}
             >
-              {label}
+              <span className={`theme-swatch theme-swatch--${value}`} aria-hidden="true"><span /></span>
+              <span>{label}</span>
             </button>
           ))}
+        </div>
+      </div>
+
+      <div className="settings-row">
+        <span className="settings-label">
+          页面缩放
+          <output data-testid="reading-zoom-value">{settings.readingZoom}%</output>
+        </span>
+        <div className="settings-zoom-controls">
+          <button type="button" className="btn" aria-label="缩小页面" disabled={settings.readingZoom <= READING_ZOOM_RANGE.min}
+            onClick={() => onChange({ readingZoom: Math.max(READING_ZOOM_RANGE.min, settings.readingZoom - 10) })}>−</button>
+          <input className="settings-slider" type="range" min={READING_ZOOM_RANGE.min} max={READING_ZOOM_RANGE.max} step={5}
+            value={settings.readingZoom} onChange={(event) => onChange({ readingZoom: Number(event.target.value) })}
+            aria-label="页面缩放" data-testid="reading-zoom" />
+          <button type="button" className="btn" aria-label="放大页面" disabled={settings.readingZoom >= READING_ZOOM_RANGE.max}
+            onClick={() => onChange({ readingZoom: Math.min(READING_ZOOM_RANGE.max, settings.readingZoom + 10) })}>+</button>
+          <button type="button" className="btn" aria-label="恢复页面缩放为 100%" data-testid="reset-reading-zoom"
+            onClick={() => onChange({ readingZoom: 100 })}>100%</button>
         </div>
       </div>
 
@@ -67,11 +92,13 @@ export function SettingsPopover({ settings, onChange, onClose }: SettingsPopover
 
       <div className="settings-row">
         <span className="settings-label" id="settings-reading-width-label">
-          阅读宽度
+          页面宽度
           {settings.readingWidthMode === "auto" ? (
-            <output data-testid="reading-measure-value">自适应 · 最宽 {READING_AUTO_MAX_CH}ch</output>
+            <output data-testid="reading-measure-value">随窗口适配</output>
+          ) : settings.readingWidthMode === "full" ? (
+            <output data-testid="reading-measure-value">铺满窗口</output>
           ) : (
-            <output data-testid="reading-measure-value">{settings.readingMeasure}ch</output>
+            <output data-testid="reading-measure-value">{settings.readingMeasure} 字宽</output>
           )}
         </span>
 
@@ -92,7 +119,16 @@ export function SettingsPopover({ settings, onChange, onClose }: SettingsPopover
             onClick={() => onChange({ readingWidthMode: "fixed" })}
             data-testid="reading-width-fixed"
           >
-            固定
+            自定义
+          </button>
+          <button
+            type="button"
+            className={`segmented-item${settings.readingWidthMode === "full" ? " is-active" : ""}`}
+            aria-pressed={settings.readingWidthMode === "full"}
+            onClick={() => onChange({ readingWidthMode: "full" })}
+            data-testid="reading-width-full"
+          >
+            铺满
           </button>
         </div>
 
@@ -104,13 +140,14 @@ export function SettingsPopover({ settings, onChange, onClose }: SettingsPopover
           max={READING_MEASURE_RANGE.max}
           step={2}
           value={settings.readingMeasure}
-          disabled={settings.readingWidthMode === "auto"}
+          disabled={settings.readingWidthMode !== "fixed"}
           onChange={(event) => onChange({ readingMeasure: Number(event.target.value) })}
-          aria-label="固定阅读宽度"
+          aria-label="自定义页面宽度"
           data-testid="reading-measure"
         />
       </div>
 
+      <div className="settings-pair">
       <label className="settings-row">正文行高
         <input aria-label="正文行高" type="number" min="1.2" max="2.4" step="0.1" value={settings.lineHeight}
           onChange={(e) => onChange({ lineHeight: Math.max(1.2, Math.min(2.4, Number(e.target.value))) })} />
@@ -120,6 +157,7 @@ export function SettingsPopover({ settings, onChange, onClose }: SettingsPopover
           {[1,2,4,8].map(n => <option key={n} value={n}>{n} 空格</option>)}
         </select>
       </label>
+      </div>
       <div className="settings-row">
         <button type="button" className="btn" onClick={onClose} data-testid="settings-done">
           完成

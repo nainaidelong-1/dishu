@@ -20,11 +20,15 @@ function setup(overrides: Partial<Parameters<typeof SettingsPopover>[0]> = {}) {
 }
 
 describe("SettingsPopover", () => {
-  it("三个可调项都在：主题三选、字号滑杆、阅读宽度滑杆", () => {
+  it("主题预设、缩放、字号和宽度控件都可访问", () => {
     setup();
     expect(screen.getByTestId("theme-system")).toBeInTheDocument();
     expect(screen.getByTestId("theme-light")).toBeInTheDocument();
     expect(screen.getByTestId("theme-dark")).toBeInTheDocument();
+    expect(screen.getByTestId("theme-white")).toHaveAccessibleName("纯白");
+    expect(screen.getByTestId("theme-warm")).toHaveAccessibleName("暖纸");
+    expect(screen.getByTestId("reading-zoom")).toHaveAccessibleName("页面缩放");
+    expect(screen.getByTestId("reading-width-full")).toHaveAccessibleName("铺满");
     expect(screen.getByTestId("reading-size")).toBeInTheDocument();
     expect(screen.getByTestId("reading-measure")).toBeInTheDocument();
   });
@@ -39,6 +43,34 @@ describe("SettingsPopover", () => {
     const { handlers } = setup();
     fireEvent.click(screen.getByTestId("theme-dark"));
     expect(handlers.onChange).toHaveBeenCalledWith({ theme: "dark" });
+  });
+
+  it("一键应用主题预设", () => {
+    const { handlers } = setup();
+    fireEvent.click(screen.getByTestId("theme-white"));
+    expect(handlers.onChange).toHaveBeenLastCalledWith({ theme: "white" });
+    fireEvent.click(screen.getByTestId("theme-warm"));
+    expect(handlers.onChange).toHaveBeenLastCalledWith({ theme: "warm" });
+  });
+
+  it("缩放滑杆、按钮和恢复 100% 使用独立页面缩放值", () => {
+    const { handlers } = setup({ settings: { ...DEFAULT_SETTINGS, readingZoom: 125 } });
+    expect(screen.getByTestId("reading-zoom-value")).toHaveTextContent("125%");
+    fireEvent.change(screen.getByTestId("reading-zoom"), { target: { value: "150" } });
+    expect(handlers.onChange).toHaveBeenLastCalledWith({ readingZoom: 150 });
+    fireEvent.click(screen.getByRole("button", { name: "放大页面" }));
+    expect(handlers.onChange).toHaveBeenLastCalledWith({ readingZoom: 135 });
+    fireEvent.click(screen.getByTestId("reset-reading-zoom"));
+    expect(handlers.onChange).toHaveBeenLastCalledWith({ readingZoom: 100 });
+  });
+
+  it("铺满模式关闭自定义滑杆，缩放边界按钮禁用", () => {
+    const { handlers } = setup({ settings: { ...DEFAULT_SETTINGS, readingZoom: 200, readingWidthMode: "full" } });
+    expect(screen.getByRole("button", { name: "放大页面" })).toBeDisabled();
+    expect(screen.getByTestId("reading-measure")).toBeDisabled();
+    expect(screen.getByTestId("reading-measure-value")).toHaveTextContent("铺满窗口");
+    fireEvent.click(screen.getByTestId("reading-width-full"));
+    expect(handlers.onChange).toHaveBeenCalledWith({ readingWidthMode: "full" });
   });
 
   it("拖动字号滑杆抛出数值", () => {
@@ -58,7 +90,7 @@ describe("SettingsPopover", () => {
   it("阅读宽度两种模式可切换；自适应下滑杆禁用并显示上限", () => {
     const { handlers } = setup();
     expect(screen.getByTestId("reading-measure")).toBeDisabled();
-    expect(screen.getByTestId("reading-measure-value")).toHaveTextContent("自适应");
+    expect(screen.getByTestId("reading-measure-value")).toHaveTextContent("随窗口适配");
 
     fireEvent.click(screen.getByTestId("reading-width-fixed"));
     expect(handlers.onChange).toHaveBeenCalledWith({ readingWidthMode: "fixed" });
@@ -67,7 +99,7 @@ describe("SettingsPopover", () => {
   it("固定模式下显示具体字符宽度且滑杆可用", () => {
     setup({ settings: { ...DEFAULT_SETTINGS, readingWidthMode: "fixed", readingMeasure: 74 } });
     expect(screen.getByTestId("reading-measure")).toBeEnabled();
-    expect(screen.getByTestId("reading-measure-value")).toHaveTextContent("74ch");
+    expect(screen.getByTestId("reading-measure-value")).toHaveTextContent("74 字宽");
   });
 
   it("受控显示当前字号与阅读宽度", () => {

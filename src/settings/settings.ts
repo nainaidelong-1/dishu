@@ -9,13 +9,13 @@
  * 直接 `JSON.parse` 后信任是常见的事故来源。这里逐字段校验，非法就回落默认值。
  */
 
-export type ThemeMode = "system" | "light" | "dark";
+export type ThemeMode = "system" | "light" | "dark" | "white" | "warm";
 
 /** 阅读宽度模式（R-27）：自适应跟随预览区宽度，或固定字符宽度 */
-export type ReadingWidthMode = "auto" | "fixed";
+export type ReadingWidthMode = "auto" | "fixed" | "full";
 
 export interface Settings {
-  /** 跟随系统 / 亮色 / 暗色（R-26） */
+  /** 跟随系统 / 蓝白 / 深色 / 纯白 / 暖纸 */
   theme: ThemeMode;
   tabSize: number;
   lineHeight: number;
@@ -25,6 +25,8 @@ export interface Settings {
   treeSort: "name" | "modified";
   /** 预览正文字号，px（R-27） */
   readingSize: number;
+  /** 页面缩放百分比；只作用于文档页面，保留界面控件大小 */
+  readingZoom: number;
   /** 阅读宽度：自适应 / 固定（R-27） */
   readingWidthMode: ReadingWidthMode;
   /** 固定模式下的阅读宽度，ch（R-27） */
@@ -50,6 +52,7 @@ export const DEFAULT_SETTINGS: Settings = {
   showOutline: true,
   treeSort: "name",
   readingSize: 16,
+  readingZoom: 100,
   // 默认自适应：文档窗口大小差异很大，固定字符宽度在窄分栏里会挤、在宽屏里又浪费
   readingWidthMode: "auto",
   readingMeasure: 68,
@@ -61,14 +64,15 @@ export const DEFAULT_SETTINGS: Settings = {
 
 /** R-27 的可调范围；滑杆与校验共用这一份 */
 export const READING_SIZE_RANGE = { min: 14, max: 20 } as const;
-export const READING_MEASURE_RANGE = { min: 48, max: 88 } as const;
+export const READING_MEASURE_RANGE = { min: 48, max: 160 } as const;
+export const READING_ZOOM_RANGE = { min: 50, max: 200 } as const;
 
 /**
  * 自适应模式下的软上限（ch）。
- * 不设上限时，超宽窗口里的正文会长到难以换行阅读——排版上一般把 60–90 字符
- * 视为舒适区，这里取一个宽松但仍有限的值，兼顾"跟着窗口变"与"不失控"。
+ * 宽屏单栏使用更宽的页面，避免把大半窗口留给空白；用户还可以选择铺满，
+ * 或切到自定义宽度把页面收窄。
  */
-export const READING_AUTO_MAX_CH = 120;
+export const READING_AUTO_MAX_CH = 160;
 
 /** R-36 的分栏比例范围；分隔条与校验共用这一份 */
 export const SPLIT_RATIO_RANGE = { min: 0.15, max: 0.85 } as const;
@@ -77,8 +81,8 @@ export const SPLIT_RATIO_RANGE = { min: 0.15, max: 0.85 } as const;
 export const SIDEBAR_WIDTH_RANGE = { min: 180, max: 480 } as const;
 export const OUTLINE_HEIGHT_RANGE = { min: 120, max: 420 } as const;
 
-const THEME_MODES: ThemeMode[] = ["system", "light", "dark"];
-const READING_WIDTH_MODES: ReadingWidthMode[] = ["auto", "fixed"];
+const THEME_MODES: ThemeMode[] = ["system", "light", "dark", "white", "warm"];
+const READING_WIDTH_MODES: ReadingWidthMode[] = ["auto", "fixed", "full"];
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
@@ -101,6 +105,7 @@ export function parseSettings(raw: unknown): Settings {
     : DEFAULT_SETTINGS.theme;
 
   const size = toInt(source.readingSize);
+  const zoom = toInt(source.readingZoom);
   const measure = toInt(source.readingMeasure);
 
   return {
@@ -115,6 +120,10 @@ export function parseSettings(raw: unknown): Settings {
       size === null
         ? DEFAULT_SETTINGS.readingSize
         : clamp(size, READING_SIZE_RANGE.min, READING_SIZE_RANGE.max),
+    readingZoom:
+      zoom === null
+        ? DEFAULT_SETTINGS.readingZoom
+        : clamp(zoom, READING_ZOOM_RANGE.min, READING_ZOOM_RANGE.max),
     readingWidthMode: READING_WIDTH_MODES.includes(source.readingWidthMode as ReadingWidthMode)
       ? (source.readingWidthMode as ReadingWidthMode)
       : DEFAULT_SETTINGS.readingWidthMode,

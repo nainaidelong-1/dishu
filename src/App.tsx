@@ -1441,6 +1441,7 @@ function App() {
             aria-expanded={settingsOpen}
             aria-haspopup="dialog"
             data-testid="open-settings"
+            title="主题、页面宽度和缩放"
           >
             设置
           </button>

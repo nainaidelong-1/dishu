@@ -14,7 +14,7 @@ import { useCallback, useEffect, useState } from "react";
 import { loadSettings, saveSettings, READING_AUTO_MAX_CH, type Settings } from "./settings";
 
 export function resolveTheme(mode: Settings["theme"]): "light" | "dark" {
-  if (mode !== "system") return mode;
+  if (mode !== "system") return mode === "dark" ? "dark" : "light";
   return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 }
 
@@ -22,6 +22,7 @@ export function applyTheme(mode: Settings["theme"]): void {
   const root = document.documentElement;
   root.classList.remove("theme-light", "theme-dark");
   root.classList.add(`theme-${resolveTheme(mode)}`);
+  root.dataset.theme = mode;
 }
 
 /**
@@ -37,7 +38,7 @@ export function applyLayoutStyle(settings: Settings): void {
 /**
  * 把阅读排版写入根元素变量（R-27）：预览区与将来的编辑区字号都从这里取。
  *
- * 自适应模式下把 `--reading-measure` 直接写成 `min(100%, 120ch)`——
+ * 自适应模式下将页面宽度写为有上限的容器宽度，铺满时使用整个容器——
  * 这样 CSS 侧完全不用改（仍是 `max-width: var(--reading-measure)`），
  * 而"跟着预览区宽度变"与"不失控的软上限"两件事都由这一条 CSS 表达式承担。
  */
@@ -46,10 +47,13 @@ export function applyReadingStyle(settings: Settings): void {
   const measure =
     settings.readingWidthMode === "auto"
       ? `min(100%, ${READING_AUTO_MAX_CH}ch)`
-      : `${settings.readingMeasure}ch`;
+      : settings.readingWidthMode === "full"
+        ? "100%"
+        : `${settings.readingMeasure}ch`;
   root.style.setProperty("--reading-measure", measure);
   root.style.setProperty("--leading-read", String(settings.lineHeight));
   root.style.setProperty("--reading-size", `${settings.readingSize}px`);
+  root.style.setProperty("--reading-zoom", String(settings.readingZoom / 100));
 }
 
 export function useSettings(): {
@@ -80,7 +84,7 @@ export function useSettings(): {
   // 阅读排版：写入根元素变量
   useEffect(() => {
     applyReadingStyle(settings);
-  }, [settings.readingSize, settings.readingMeasure, settings.readingWidthMode, settings.lineHeight]);
+  }, [settings.readingSize, settings.readingZoom, settings.readingMeasure, settings.readingWidthMode, settings.lineHeight]);
 
   // 面板尺寸（R-39）：同样写变量，拖拽手柄在拖动时直接改这几个变量
   useEffect(() => {
