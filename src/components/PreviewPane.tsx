@@ -28,6 +28,7 @@ import { normalizeAnchor, resolveAnchor } from "../markdown/render";
 import { useRenderedMarkdown } from "../markdown/useRenderedMarkdown";
 import { useDebouncedValue } from "../markdown/useDebouncedValue";
 import { sourceRangeForPreviewSelection, syncPreviewToSource, type SourceRange } from "../markdown/sourceRanges";
+import { CodeCopyButton } from "./CodeCopyButton";
 
 type EditableBlockKind = "paragraph" | "heading" | "list" | "quote" | "table-cell" | "code" | "formula";
 
@@ -94,6 +95,8 @@ export function PreviewPane({
   const containerRef = externalContainerRef ?? internalRef;
   /** 点击放大中的图片（R-18）；null 表示没有 */
   const [zoom, setZoom] = useState<{ src: string; alt: string } | null>(null);
+  const [codeControls, setCodeControls] = useState<Array<{ id: number; code: HTMLElement; bar: HTMLElement }>>([]);
+  const codeControlsSequence = useRef(0);
   const [editingSession, setEditingSession] = useState<{
     element: HTMLElement;
     range: SourceRange;
@@ -396,7 +399,7 @@ export function PreviewPane({
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
-    const controls: HTMLElement[] = [];
+    const controls: Array<{ id: number; code: HTMLElement; bar: HTMLElement }> = [];
     for (const pre of container.querySelectorAll("pre")) {
       const code = pre.querySelector("code");
       if (!code) continue;
@@ -404,21 +407,13 @@ export function PreviewPane({
       bar.className = "code-controls";
       const label = document.createElement("span");
       label.textContent = Array.from(code.classList).find(name => name.startsWith("language-"))?.slice(9) || "text";
-      const button = document.createElement("button");
-      button.type = "button";
-      button.textContent = "复制代码";
-      button.addEventListener("click", async () => {
-        try {
-          await navigator.clipboard.writeText(code.textContent ?? "");
-          onNotice?.("代码已复制");
-        } catch { onNotice?.("复制失败，请选择代码后按 Ctrl+C"); }
-      });
-      bar.append(label, button);
+      bar.append(label);
       pre.before(bar);
-      controls.push(bar);
+      controls.push({ id: ++codeControlsSequence.current, code, bar });
     }
-    return () => controls.forEach(control => control.remove());
-  }, [html, containerRef, onNotice]);
+    setCodeControls(controls);
+    return () => controls.forEach(control => control.bar.remove());
+  }, [html, containerRef]);
 
   useEffect(() => {
     if (zoom === null) return;
@@ -444,7 +439,6 @@ export function PreviewPane({
       onDoubleClick={beginEdit}
       onKeyDown={handlePreviewKeyDown}
     >
-      <span className="preview-edit-tip" aria-hidden="true">双击区块可编辑 Markdown 源码</span>
       {renderError ? <p role="alert">{renderError}</p> : null}
       {settled !== markdown ? <span role="status">预览更新中…</span> : null}
       {html === "" ? (
@@ -456,6 +450,10 @@ export function PreviewPane({
           dangerouslySetInnerHTML={{ __html: html }}
         />
       )}
+
+      {codeControls.map(({ id, code, bar }) => createPortal(
+        <CodeCopyButton text={code.textContent ?? ""} onNotice={onNotice} />, bar, String(id),
+      ))}
 
       {editingSession ? (
         <textarea

@@ -1368,20 +1368,6 @@ body {
   scroll-behavior: smooth;
 }
 
-.preview-edit-tip {
-  position: absolute;
-  z-index: 2;
-  top: 10px;
-  right: 14px;
-  padding: 3px 8px;
-  color: var(--fg-tertiary);
-  background: color-mix(in srgb, var(--bg-solid) 88%, transparent);
-  border: 1px solid var(--separator);
-  border-radius: var(--radius-sm);
-  font-size: var(--text-xs);
-  pointer-events: none;
-}
-
 .preview:focus {
   outline: none;
 }
@@ -3404,15 +3390,6 @@ body {
   --separator: rgba(87, 67, 39, 0.13);
   --separator-strong: rgba(87, 67, 39, 0.23);
   --shadow-paper: 0 2px 8px rgba(87, 67, 39, 0.08);
-}
-
-.preview-edit-tip {
-  top: 6px;
-  right: 8px;
-  color: var(--fg-secondary);
-  background: var(--bg-panel);
-  border-color: var(--separator-strong);
-  border-radius: 7px;
 }
 
 .statusbar {

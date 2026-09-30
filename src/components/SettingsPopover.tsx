@@ -95,8 +95,6 @@ export function SettingsPopover({ settings, onChange, onClose }: SettingsPopover
           页面宽度
           {settings.readingWidthMode === "auto" ? (
             <output data-testid="reading-measure-value">随窗口适配</output>
-          ) : settings.readingWidthMode === "full" ? (
-            <output data-testid="reading-measure-value">铺满窗口</output>
           ) : (
             <output data-testid="reading-measure-value">{settings.readingMeasure} 字宽</output>
           )}
@@ -108,6 +106,7 @@ export function SettingsPopover({ settings, onChange, onClose }: SettingsPopover
             className={`segmented-item${settings.readingWidthMode === "auto" ? " is-active" : ""}`}
             aria-pressed={settings.readingWidthMode === "auto"}
             onClick={() => onChange({ readingWidthMode: "auto" })}
+            title="随窗口调整页面宽度；宽屏中保留两侧留白，避免每行文字过长"
             data-testid="reading-width-auto"
           >
             自适应
@@ -120,15 +119,6 @@ export function SettingsPopover({ settings, onChange, onClose }: SettingsPopover
             data-testid="reading-width-fixed"
           >
             自定义
-          </button>
-          <button
-            type="button"
-            className={`segmented-item${settings.readingWidthMode === "full" ? " is-active" : ""}`}
-            aria-pressed={settings.readingWidthMode === "full"}
-            onClick={() => onChange({ readingWidthMode: "full" })}
-            data-testid="reading-width-full"
-          >
-            铺满
           </button>
         </div>
 

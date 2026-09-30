@@ -46,9 +46,9 @@ describe("parseSettings", () => {
     });
   });
 
-  it("页面宽度支持自适应、自定义和铺满，旧数据保持兼容", () => {
+  it("页面宽度支持自适应和自定义，旧的铺满设置转为自适应", () => {
     expect(parseSettings({ readingWidthMode: "fixed" }).readingWidthMode).toBe("fixed");
-    expect(parseSettings({ readingWidthMode: "full" }).readingWidthMode).toBe("full");
+    expect(parseSettings({ readingWidthMode: "full", readingMeasure: 80, readingZoom: 125 })).toMatchObject({ readingWidthMode: "auto", readingMeasure: 80, readingZoom: 125 });
     expect(parseSettings({ readingWidthMode: "自适应" }).readingWidthMode).toBe("auto");
     expect(parseSettings({ readingWidthMode: 1 }).readingWidthMode).toBe("auto");
     // 旧版本存的数据里没有这个字段 → 用默认值，不能算非法

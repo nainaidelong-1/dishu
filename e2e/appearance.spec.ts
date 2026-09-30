@@ -35,7 +35,7 @@ test.beforeEach(async ({ page }) => {
   await openDocument(page);
 });
 
-test("single preview uses most of a wide window; custom width and full width take effect", async ({ page }) => {
+test("single preview uses most of a wide window; custom width and adaptive width take effect", async ({ page }) => {
   const initial = await pageGeometry(page);
   expect(initial.width / initial.available, "default page must not leave most of the window empty").toBeGreaterThan(0.75);
   expect(Math.abs(initial.leftGap - initial.rightGap)).toBeLessThan(20);
@@ -51,8 +51,10 @@ test("single preview uses most of a wide window; custom width and full width tak
   await page.setViewportSize({ width: 2120, height: 1000 });
   await expect.poll(async () => Math.abs((await pageGeometry(page)).width - fixed.width)).toBeLessThan(2);
 
-  await page.getByTestId("reading-width-full").click();
-  await expect.poll(async () => { const bounds = await pageGeometry(page); return bounds.width / bounds.available; }).toBeGreaterThan(0.97);
+  await page.getByTestId("reading-width-auto").click();
+  await expect.poll(async () => (await pageGeometry(page)).width).toBeGreaterThan(fixed.width + 100);
+  expect(Math.abs((await pageGeometry(page)).width - initial.width)).toBeLessThan(2);
+  await expect(page.getByTestId("reading-width-full")).toHaveCount(0);
   expect((await pageGeometry(page)).overflow).toBeLessThanOrEqual(1);
   await page.getByTestId("settings-done").click();
   await page.screenshot({ path: "test-results/appearance/preview-wide-blue-white.png", animations: "disabled" });
@@ -65,7 +67,7 @@ test("zoom scales document text and images, keeps controls stable, and allows al
   const before = { heading: (await heading.boundingBox())!.height, image: (await image.boundingBox())!.width };
   const controlHeight = (await page.getByTestId("open-settings").boundingBox())!.height;
   await page.getByTestId("open-settings").click();
-  await page.getByTestId("reading-width-full").click();
+  await page.getByTestId("reading-width-auto").click();
   await setSlider(page, "reading-zoom", 15); // 125%
   await expect(page.getByTestId("reading-zoom-value")).toHaveText("125%");
   expect((await heading.boundingBox())!.height / before.heading).toBeCloseTo(1.25, 1);
@@ -110,14 +112,15 @@ test("theme presets change the entire workspace and persist with page sizing", a
   }
   expect(new Set(colors).size).toBe(4);
   await page.getByTestId("theme-warm").click();
-  await page.getByTestId("reading-width-full").click();
+  await page.getByTestId("reading-width-fixed").click();
   await setSlider(page, "reading-zoom", 15);
   await page.getByTestId("settings-done").click();
   await page.screenshot({ path: "test-results/appearance/preview-warm.png", animations: "disabled" });
   await page.reload();
   await page.getByTestId("open-settings").click();
   await expect(page.getByTestId("theme-warm")).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByTestId("reading-width-full")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByTestId("reading-width-fixed")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByTestId("reading-width-full")).toHaveCount(0);
   await expect(page.getByTestId("reading-zoom-value")).toHaveText("125%");
   await page.getByTestId("theme-white").click();
   await page.getByTestId("settings-done").click();
@@ -129,7 +132,7 @@ test("small windows keep settings reachable and split previews fit at 200% zoom"
   await page.setViewportSize({ width: 600, height: 600 });
   await page.getByTestId("view-split").click();
   await page.getByTestId("open-settings").click();
-  await page.getByTestId("reading-width-full").click();
+  await page.getByTestId("reading-width-auto").click();
   await page.getByTestId("reading-zoom").focus();
   await page.getByTestId("reading-zoom").press("End");
   const popover = (await page.getByTestId("settings-popover").boundingBox())!;

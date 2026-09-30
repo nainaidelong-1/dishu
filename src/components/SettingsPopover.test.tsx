@@ -28,7 +28,10 @@ describe("SettingsPopover", () => {
     expect(screen.getByTestId("theme-white")).toHaveAccessibleName("纯白");
     expect(screen.getByTestId("theme-warm")).toHaveAccessibleName("暖纸");
     expect(screen.getByTestId("reading-zoom")).toHaveAccessibleName("页面缩放");
-    expect(screen.getByTestId("reading-width-full")).toHaveAccessibleName("铺满");
+    expect(screen.getByTestId("reading-width-auto")).toHaveAccessibleName("自适应");
+    expect(screen.getByTestId("reading-width-fixed")).toHaveAccessibleName("自定义");
+    expect(screen.queryByTestId("reading-width-full")).toBeNull();
+    expect(screen.queryByRole("button", { name: "铺满" })).toBeNull();
     expect(screen.getByTestId("reading-size")).toBeInTheDocument();
     expect(screen.getByTestId("reading-measure")).toBeInTheDocument();
   });
@@ -64,13 +67,13 @@ describe("SettingsPopover", () => {
     expect(handlers.onChange).toHaveBeenLastCalledWith({ readingZoom: 100 });
   });
 
-  it("铺满模式关闭自定义滑杆，缩放边界按钮禁用", () => {
-    const { handlers } = setup({ settings: { ...DEFAULT_SETTINGS, readingZoom: 200, readingWidthMode: "full" } });
+  it("自适应模式关闭自定义滑杆，缩放边界按钮禁用", () => {
+    const { handlers } = setup({ settings: { ...DEFAULT_SETTINGS, readingZoom: 200, readingWidthMode: "auto" } });
     expect(screen.getByRole("button", { name: "放大页面" })).toBeDisabled();
     expect(screen.getByTestId("reading-measure")).toBeDisabled();
-    expect(screen.getByTestId("reading-measure-value")).toHaveTextContent("铺满窗口");
-    fireEvent.click(screen.getByTestId("reading-width-full"));
-    expect(handlers.onChange).toHaveBeenCalledWith({ readingWidthMode: "full" });
+    expect(screen.getByTestId("reading-measure-value")).toHaveTextContent("随窗口适配");
+    fireEvent.click(screen.getByTestId("reading-width-auto"));
+    expect(handlers.onChange).toHaveBeenCalledWith({ readingWidthMode: "auto" });
   });
 
   it("拖动字号滑杆抛出数值", () => {

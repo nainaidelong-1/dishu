@@ -25,6 +25,8 @@ const PATHS = {
   edit: "M15 4l5 5 M3 21l5-1L21 7l-5-5L3 15z",
   trash: "M3 6h18 M9 6V3h6v3 M5 6l1 15h12l1-15 M10 10v7 M14 10v7",
   check: "M4 12l5 5L20 6",
+  copy: "M9 9h12v12H9z M15 9V3H3v12h6",
+  alert: "M12 8v5 M12 17h.01 M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0",
   focus: "M3 9V3h6 M15 3h6v6 M21 15v6h-6 M9 21H3v-6",
   enter: "M19 5v9H5 M10 9l-5 5 5 5",
 } as const;

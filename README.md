@@ -5,7 +5,7 @@
 
 - 技术栈：**Tauri 2 + React + TypeScript + Vite + CodeMirror 6**（源码编辑）+
   **remark / rehype + rehype-sanitize**（Markdown 渲染，全部本地打包，无 CDN）
-- 需求基线：**[`docs/requirements.md`](docs/requirements.md)**（当前 v0.10）
+- 需求基线：**[`docs/requirements.md`](docs/requirements.md)**（当前 v0.13）
 - P0 功能清单、快捷键及检查步骤：[`docs/p0-acceptance.md`](docs/p0-acceptance.md)
 - 决策轨迹与实现记录：**[`docs/spec.md`](docs/spec.md)**（活文档，与代码改动同步更新）
 - 当前状态：**P0 主链路 + Markdown 渲染预览 + 视觉系统 + CodeMirror 6 编辑器已就位**
@@ -83,11 +83,13 @@ npm run tauri build -- --features custom-protocol  # 打包发布版安装包
 不会先刷新前端文件，因此不用于更新根目录的交付 EXE。
 
 打开右上角「设置 → 外观与页面」，可一键选择跟随系统、纯白、蓝白、暖纸或深色主题。
-页面宽度支持自适应、自定义滑杆和铺满窗口；页面缩放支持 50%–200%，可用滑杆、加减按钮调节，
+页面宽度支持自适应和自定义滑杆；旧的铺满设置自动读取为自适应。页面缩放支持 50%–200%，可用滑杆、加减按钮调节，
 或点击「100%」恢复。缩放只调整文档页面，工具栏大小保持稳定。所有外观与页面设置自动保存。
 
 文档格式按钮与编码、视图切换、保存共用一条工具栏；文件名和未保存标记显示在上方标签页中。
 宽窗口仅占一行，窄面板自动换行，保留更多空间显示正文。
+
+复制代码按钮会就地显示复制中、已复制或失败重试；预览不再显示常驻双击编辑提示，双击编辑功能继续保留。最新验收见 [`docs/interaction-details-acceptance.md`](docs/interaction-details-acceptance.md)。
 
 **首次构建耗时参考**（2026-09-14 实测）：`cargo` 需拉取并编译 Tauri 整棵依赖树，
 `cargo build` 约 **9 分 35 秒**；之后增量编译只需数秒。`src-tauri/target` 首次即约 **3 GB**（已被 git 忽略）。
@@ -110,20 +112,20 @@ npm run verify      # typecheck + 前端单元测试 + Rust 测试，交付前�
 > `npm run test:rust` 与 `npm run verify` 需要 `cargo` 在 PATH 中
 > （Rust 工具链位于 `C:\Users\86159\.cargo\bin`）。
 
-**当前状态**（2026-09-27 实测）：
+**当前状态**（2026-09-30 实测）：
 
 | 类型 | 工具 | 用例数 | 结果 |
 |---|---|---|---|
 | 类型检查 | tsc | — | 通过 |
-| 前端单元测试 | Vitest + jsdom + Testing Library | **457**（31 个文件，含真 CodeMirror） | 全绿 |
+| 前端单元测试 | Vitest + jsdom + Testing Library | **522**（38 个文件，含真 CodeMirror） | 全绿 |
 | Rust 单元测试 | cargo test（lib + bin） | **68**（66 lib + 2 bin） | 全绿；有既有命名警告 |
 | Rust 集成测试 | cargo test --test real_fs | **9** | 全绿 |
-| 端到端 | Playwright（本机 Edge，无头） | **77** | 通过 |
-| 前端构建 | npm run build（tsc + vite build） | 主 JS 1,873.83 KB（gzip 599.29 KB） | 通过；Vite 提示主 chunk 超过 500 KB |
-| 生产资源验收 | Playwright release 配置 | **18** | 全部通过，含构建后的 Worker、公式与多文档恢复 |
-| Windows 原生发布检查 | 桌面截图/辅助功能树 + 发布脚本 | — | 根目录 EXE 可见工作区、标签和“快速打开”；`verify-release.ps1` 的窗口探测超时，持续响应与重复启动尚未验证 |
+| 端到端 | Playwright（本机 Edge，无头） | **111** | 通过 |
+| 前端构建 | npm run build（tsc + vite build） | 主 JS 1,914.11 KB（gzip 610.33 KB） | 通过；Vite 提示主 chunk 超过 500 KB |
+| 生产资源验收 | Playwright release 配置 | **32** | 全部通过，含构建后的 Worker、公式、多文档恢复、复制反馈与页面外观 |
+| Windows 原生发布检查 | 辅助功能树 + 发布脚本 | — | 2.069 秒找到应用控件；10 秒后响应；重复启动保持 1 个实例；真实剪贴板、就地复制反馈和宽度选项检查通过 |
 
-前端 457 例中，有 **14 例是文档一致性检查**（`src/docs.test.ts`）：它会验证文档自称的版本号与变更记录对应、
+前端测试中，有 **14 例是文档一致性检查**（`src/docs.test.ts`）：它会验证文档自称的版本号与变更记录对应、
 需求编号无缺号、`spec.md` 的决策编号连续、**第 7 节的缺口披露未被删除**，以及 README 列出了测试命令。
 换句话说，本文档与 `docs/` 下的两份文档不是"写完就算"，而是有测试盯着的。
 
@@ -245,12 +247,12 @@ e2e/*.spec.ts         # 端到端测试
 ## 已完成 / 待办
 
 **已完成**
-- [x] 需求基线文档 `docs/requirements.md` v0.12；`docs/spec.md` 决策轨迹与实现记录
+- [x] 需求基线文档 `docs/requirements.md` v0.13；`docs/spec.md` 决策轨迹与实现记录
 - [x] Rust 工具链安装并通过端到端验证（`cargo new` → `cargo build` → 运行产物输出）
 - [x] Tauri 2 脚手架（React + TS + Vite）合并进仓库根
 - [x] 前端构建通过（tsc 无类型错误 + vite build）
 - [x] 自包含发布 EXE 构建（`npm run build:exe`，Tauri custom protocol 内嵌前端，并校验根目录副本）
-- [x] **当前测试基线**：前端/Rust/真实文件系统/Edge 端到端测试全部通过；本轮确切数量见上表（2026-09-27）
+- [x] **当前测试基线**：前端/Rust/真实文件系统/Edge 端到端测试全部通过；本轮确切数量见上表（2026-09-30）
 - [x] **文档一致性检查**纳入测试（`src/docs.test.ts`），保证文档不脱节、缺口披露不被删
 - [x] **StorageProvider 契约层（前端）**：接口、错误分类、路径边界、内存实现
 - [x] **StorageProvider 实现（Rust）**：路径边界（含符号链接防护）、编码与行尾保持、
@@ -270,7 +272,7 @@ e2e/*.spec.ts         # 端到端测试
       撤销重做、多选、括号与引号自动配对、`Tab` 缩进宽度 2、自动换行；主题走 CSS 变量与预览区共用色板
 - [x] **离开保护（R-11）**：换文件 / 关工作区 / 关窗口三处确认，未保存改动不再被静默丢弃
 - [x] **设置持久化（R-02/R-26/R-27）**：主题预设（跟随系统/纯白/蓝白/暖纸/深色，实时跟随系统变化）、
-      正文字号、50%–200% 页面缩放、自适应/自定义/铺满页面宽度、上次工作区启动自动恢复
+      正文字号、50%–200% 页面缩放、自适应/自定义页面宽度、上次工作区启动自动恢复
 - [x] **大纲（R-22）**：侧栏标题列表，点击滚动到对应位置；源码视图下自动切到分屏
 - [x] **相对链接（R-19 收尾）**：工作区内 `[文字](相对路径)` 点击即打开，越界/不存在有明确提示
 - [x] **分栏可拖拽**（R-36）：拖动分隔条调整源码/预览比例，双击复位、方向键微调、比例持久化

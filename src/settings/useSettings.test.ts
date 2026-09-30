@@ -104,14 +104,23 @@ describe("applyTheme", () => {
 });
 
 describe("useSettings", () => {
-  it("页面缩放与铺满即时应用、持久化，并与界面尺寸分离", () => {
+  it("旧的铺满设置自动使用自适应，下一次保存写回兼容值", () => {
+    mockMatchMedia();
+    localStorage.setItem("mdreader.settings.v1", JSON.stringify({ readingWidthMode: "full", readingZoom: 125, theme: "warm" }));
+    const { result } = renderHook(() => useSettings());
+    expect(result.current.settings).toMatchObject({ readingWidthMode: "auto", readingZoom: 125, theme: "warm" });
+    expect(document.documentElement.style.getPropertyValue("--reading-measure")).toBe(`min(100%, ${READING_AUTO_MAX_CH}ch)`);
+    act(() => { result.current.update({ readingSize: 18 }); });
+    expect(JSON.parse(localStorage.getItem("mdreader.settings.v1")!)).toMatchObject({ readingWidthMode: "auto", readingZoom: 125, theme: "warm", readingSize: 18 });
+  });
+  it("页面缩放与自定义宽度即时应用、持久化，并与界面尺寸分离", () => {
     mockMatchMedia();
     const { result } = renderHook(() => useSettings());
-    act(() => { result.current.update({ readingZoom: 125, readingWidthMode: "full", theme: "white" }); });
+    act(() => { result.current.update({ readingZoom: 125, readingWidthMode: "fixed", readingMeasure: 100, theme: "white" }); });
     expect(document.documentElement.style.getPropertyValue("--reading-zoom")).toBe("1.25");
-    expect(document.documentElement.style.getPropertyValue("--reading-measure")).toBe("100%");
+    expect(document.documentElement.style.getPropertyValue("--reading-measure")).toBe("100ch");
     expect(document.documentElement.style.getPropertyValue("--reading-size")).toBe("16px");
-    expect(JSON.parse(localStorage.getItem("mdreader.settings.v1")!)).toMatchObject({ readingZoom: 125, readingWidthMode: "full", theme: "white" });
+    expect(JSON.parse(localStorage.getItem("mdreader.settings.v1")!)).toMatchObject({ readingZoom: 125, readingWidthMode: "fixed", readingMeasure: 100, theme: "white" });
     expect(mediaListeners.size).toBe(0);
   });
   it("update 合并字段并写回存储", () => {

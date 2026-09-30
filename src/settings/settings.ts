@@ -12,7 +12,7 @@
 export type ThemeMode = "system" | "light" | "dark" | "white" | "warm";
 
 /** 阅读宽度模式（R-27）：自适应跟随预览区宽度，或固定字符宽度 */
-export type ReadingWidthMode = "auto" | "fixed" | "full";
+export type ReadingWidthMode = "auto" | "fixed";
 
 export interface Settings {
   /** 跟随系统 / 蓝白 / 深色 / 纯白 / 暖纸 */
@@ -69,8 +69,8 @@ export const READING_ZOOM_RANGE = { min: 50, max: 200 } as const;
 
 /**
  * 自适应模式下的软上限（ch）。
- * 宽屏单栏使用更宽的页面，避免把大半窗口留给空白；用户还可以选择铺满，
- * 或切到自定义宽度把页面收窄。
+ * 宽屏单栏使用更宽的页面，避免把大半窗口留给空白；
+ * 用户可以切到自定义宽度调整页面。
  */
 export const READING_AUTO_MAX_CH = 160;
 
@@ -82,7 +82,8 @@ export const SIDEBAR_WIDTH_RANGE = { min: 180, max: 480 } as const;
 export const OUTLINE_HEIGHT_RANGE = { min: 120, max: 420 } as const;
 
 const THEME_MODES: ThemeMode[] = ["system", "light", "dark", "white", "warm"];
-const READING_WIDTH_MODES: ReadingWidthMode[] = ["auto", "fixed", "full"];
+// The retired "full" value falls back to auto when loading older preferences.
+const READING_WIDTH_MODES: ReadingWidthMode[] = ["auto", "fixed"];
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));

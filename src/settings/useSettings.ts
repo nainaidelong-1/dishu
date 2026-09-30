@@ -38,7 +38,7 @@ export function applyLayoutStyle(settings: Settings): void {
 /**
  * 把阅读排版写入根元素变量（R-27）：预览区与将来的编辑区字号都从这里取。
  *
- * 自适应模式下将页面宽度写为有上限的容器宽度，铺满时使用整个容器——
+ * 自适应模式下将页面宽度写为有上限的容器宽度，自定义时使用指定字符宽度——
  * 这样 CSS 侧完全不用改（仍是 `max-width: var(--reading-measure)`），
  * 而"跟着预览区宽度变"与"不失控的软上限"两件事都由这一条 CSS 表达式承担。
  */
@@ -47,9 +47,7 @@ export function applyReadingStyle(settings: Settings): void {
   const measure =
     settings.readingWidthMode === "auto"
       ? `min(100%, ${READING_AUTO_MAX_CH}ch)`
-      : settings.readingWidthMode === "full"
-        ? "100%"
-        : `${settings.readingMeasure}ch`;
+      : `${settings.readingMeasure}ch`;
   root.style.setProperty("--reading-measure", measure);
   root.style.setProperty("--leading-read", String(settings.lineHeight));
   root.style.setProperty("--reading-size", `${settings.readingSize}px`);

@@ -108,7 +108,68 @@ describe("PreviewPane · 渲染", () => {
   });
 });
 
+describe("PreviewPane · 代码复制交互", () => {
+  const originalClipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+  let writeText: ReturnType<typeof vi.fn>;
+  beforeEach(() => {
+    writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+  });
+  afterEach(() => {
+    if (originalClipboard) Object.defineProperty(navigator, "clipboard", originalClipboard);
+    else Reflect.deleteProperty(navigator, "clipboard");
+  });
+
+  it("复制纯代码时保留缩进和换行，状态栏更新后按钮反馈仍然存在", async () => {
+    const source = "第一行\n  bits-watts\n\n最后一行\n";
+    function Harness() {
+      const [notice, setNotice] = useState("");
+      return <><output data-testid="copy-notice">{notice}</output><PreviewPane markdown={`\`\`\`text\n${source}\`\`\``} debounceMs={0} onNotice={message => setNotice(message)} /></>;
+    }
+    const { container } = render(<Harness />);
+    const button = screen.getByRole("button", { name: "复制代码" });
+    const code = container.querySelector("pre code")!;
+    expect(code.textContent).toBe(source);
+    await act(async () => { fireEvent.click(button); });
+    expect(writeText).toHaveBeenCalledWith(source);
+    expect(screen.getByTestId("copy-notice")).toHaveTextContent("代码已复制");
+    expect(screen.getByRole("button", { name: "已复制" })).toBe(button);
+    expect(container.querySelectorAll(".code-controls")).toHaveLength(1);
+    expect(code.textContent).toBe(source);
+    expect(code).not.toHaveTextContent("复制代码");
+    expect(code).not.toHaveTextContent("已复制");
+  });
+
+  it("重新渲染文档时替换旧按钮，旧的异步结果不污染新的代码块", async () => {
+    let resolve!: () => void;
+    writeText.mockReturnValueOnce(new Promise<void>(done => { resolve = done; }));
+    const notice = vi.fn();
+    const { container, rerender } = render(<PreviewPane markdown={"```text\n旧代码\n```"} debounceMs={0} onNotice={notice} />);
+    const oldButton = screen.getByRole("button", { name: "复制代码" });
+    fireEvent.click(oldButton);
+    expect(oldButton).toHaveTextContent("复制中…");
+    rerender(<PreviewPane markdown={"```text\n新代码\n```"} debounceMs={0} onNotice={notice} />);
+    const nextButton = screen.getByRole("button", { name: "复制代码" });
+    expect(nextButton).not.toBe(oldButton);
+    expect(oldButton.isConnected).toBe(false);
+    await act(async () => { resolve(); });
+    expect(notice).not.toHaveBeenCalled();
+    expect(nextButton).toHaveTextContent("复制代码");
+    expect(container.querySelectorAll(".code-controls")).toHaveLength(1);
+    await act(async () => { fireEvent.click(nextButton); });
+    expect(writeText).toHaveBeenLastCalledWith("新代码\n");
+    expect(nextButton).toHaveTextContent("已复制");
+  });
+});
+
 describe("PreviewPane · 预览内源码编辑", () => {
+  it("移除常驻说明后仍能双击展开源码进行编辑", () => {
+    render(<PreviewPane markdown="# 标题" debounceMs={0} onChange={vi.fn()} />);
+    expect(screen.queryByText("双击区块可编辑 Markdown 源码")).toBeNull();
+    expect(document.querySelector(".preview-edit-tip")).toBeNull();
+    fireEvent.doubleClick(screen.getByRole("heading", { name: "标题" }));
+    expect(screen.getByTestId("preview-source-editor")).toHaveValue("# 标题");
+  });
   it("双击标题后展开整段 Markdown 源码，并保留标题标记", () => {
     const markdown = "# 老标题 ###\n\n正文";
     const onChange = vi.fn();
