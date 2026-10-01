@@ -1,0 +1,17 @@
+{
+  "root": {
+    "path": "mdreader.exe",
+    "bytes": 7343616,
+    "sha256": "926e7a3fbae92f4d86f9e14656544f5c23c081fe642fb0268f28a8358c8a57b4",
+    "configurationExitCode": 0
+  },
+  "release": {
+    "path": "src-tauri/target/release/mdreader.exe",
+    "bytes": 7343616,
+    "sha256": "926e7a3fbae92f4d86f9e14656544f5c23c081fe642fb0268f28a8358c8a57b4",
+    "configurationExitCode": 0
+  },
+  "distFiles": 72,
+  "nativeGuiStarted": false,
+  "desktopInputSent": false
+}

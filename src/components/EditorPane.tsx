@@ -25,6 +25,8 @@ import type { SourceRange } from "../markdown/sourceRanges";
 import { DEFAULT_DOCUMENT_VIEW, type DocumentViewState } from "../workspace/documentTabs";
 import { isContextMenuKey, useContextMenu, type ContextMenuItem, type ContextMenuTrigger } from "./ContextMenu";
 import { copyText } from "../runtime/clipboard";
+import { scrollPreviewToOffset } from "../workspace/readingDom";
+import { resolveAnchor } from "../markdown/render";
 
 export type ViewMode = "source" | "split" | "preview";
 
@@ -37,6 +39,10 @@ export function isMarkdownPath(path: string): boolean {
 }
 
 export interface EditorPaneProps {
+  previewRestoreOffset?: number;
+  previewHeading?: string | null;
+  onPreviewHeadingHandled?(heading: string): void;
+  onBookmark?(offset?: number): void;
   onExport?(format: "html" | "pdf"): void;
   exportBusy?: boolean;
   onQuickOpen?(): void;
@@ -84,6 +90,10 @@ export interface EditorPaneProps {
 }
 
 export function EditorPane({
+  previewRestoreOffset,
+  previewHeading,
+  onPreviewHeadingHandled,
+  onBookmark,
   onExport,
   exportBusy = false,
   onQuickOpen,
@@ -131,13 +141,27 @@ export function EditorPane({
   const editorRef = useRef<SourceEditorHandle>(null);
   const [sourceRange, setSourceRange] = useState<SourceRange>(viewState.selection);
   const appliedNavigation = useRef<number | null>(null);
+  const pendingPreviewNavigation = useRef<SourceRange | null>(null);
+  const readyPreviewSource = useRef<string | null>(null);
+  const currentSource = useRef(file?.text);
+  currentSource.current = file?.text;
+  const previewRestoreOffsetRef = useRef(previewRestoreOffset);
+  previewRestoreOffsetRef.current = previewRestoreOffset;
+  const previewRestore = useRef({ documentId, mode, pending: true });
+  if (previewRestore.current.documentId !== documentId || previewRestore.current.mode !== mode) {
+    previewRestore.current = { documentId, mode, pending: true };
+  }
   const [caretLine, setCaretLine] = useState(viewState.caretLine);
   const viewStateRef = useRef(viewState);
   const onViewStateChangeRef = useRef(onViewStateChange);
   viewStateRef.current = viewState;
   onViewStateChangeRef.current = onViewStateChange;
   const patchViewState = useCallback((change: Partial<DocumentViewState>): void => {
-    onViewStateChangeRef.current?.({ ...viewStateRef.current, ...change });
+    const next = { ...viewStateRef.current, ...change };
+    // Selection, caret and scroll callbacks can share one CodeMirror update.
+    // Merge the next callback into this immediate state, before React renders.
+    viewStateRef.current = next;
+    onViewStateChangeRef.current?.(next);
   }, []);
   const handleCaretChange = useCallback(
     (position: { line: number; column: number }): void => {
@@ -176,17 +200,51 @@ export function EditorPane({
     }
     appliedNavigation.current = navigation.requestId;
     editorRef.current?.selectRange(navigation.range);
-    editorRef.current?.focus();
+    if (mode !== "source") {
+      const container = previewRef?.current;
+      pendingPreviewNavigation.current = navigation.range;
+      if (!previewRestore.current.pending && readyPreviewSource.current === file?.text
+        && container && scrollPreviewToOffset(container, navigation.range.from)) pendingPreviewNavigation.current = null;
+      if (mode === "preview") container?.focus();
+      else editorRef.current?.focus();
+    } else editorRef.current?.focus();
     onNavigationHandled?.(navigation.requestId);
-  }, [navigation?.requestId, sourceRange.from, sourceRange.to, documentId, onNavigationHandled]);
+  }, [navigation?.requestId, sourceRange.from, sourceRange.to, documentId, onNavigationHandled, mode, previewRef]);
+
+  const handlePreviewReady = useCallback((source: string): void => {
+    const container = previewRef?.current;
+    if (!container?.querySelector("article")) return;
+    readyPreviewSource.current = source;
+    const restore = previewRestore.current;
+    window.requestAnimationFrame(() => {
+      if (!container.isConnected || previewRestore.current !== restore || currentSource.current !== source) return;
+      if (restore.pending) {
+        const view = viewStateRef.current;
+        if (view.previewScrollTop > 0) container.scrollTo?.({ top: view.previewScrollTop, behavior: "instant" });
+        else if ((previewRestoreOffsetRef.current ?? view.selection.from) > 0) scrollPreviewToOffset(container, previewRestoreOffsetRef.current ?? view.selection.from);
+        restore.pending = false;
+      }
+      const range = pendingPreviewNavigation.current;
+      if (range && scrollPreviewToOffset(container, range.from)) pendingPreviewNavigation.current = null;
+      // Explicit links and outline clicks take precedence over a saved position.
+      // Run after initial restoration so its animation frame cannot reset the jump.
+      if (previewHeading) {
+        const target = resolveAnchor(container, `#${previewHeading}`);
+        if (target) {
+          target.scrollIntoView({ block: "start", behavior: "smooth" });
+          onPreviewHeadingHandled?.(previewHeading);
+        }
+      }
+    });
+  }, [previewRef, previewHeading, onPreviewHeadingHandled, mode]);
 
   useEffect(() => {
     const container = previewRef?.current;
     if (!container || mode === "source") return;
-    container.scrollTop = viewState.previewScrollTop;
     let pending = false;
     let timer: number | null = null;
     const onScroll = (): void => {
+      if (previewRestore.current.pending) return;
       if (pending) return;
       pending = true;
       timer = window.setTimeout(() => {
@@ -246,6 +304,7 @@ export function EditorPane({
     { id: "preview", label: "切换到预览", icon: "preview", disabled: !markdown || mode === "preview", onSelect: () => onModeChange("preview") },
     { id: "split", label: "源码与预览分屏", icon: "split", disabled: !markdown || mode === "split", onSelect: () => onModeChange("split") },
     { separator: true },
+    ...(onBookmark ? [{ id: "bookmark", label: "添加当前位置书签", icon: "book" as const, shortcut: "Ctrl+Shift+B", onSelect: () => onBookmark() }] : []),
     { id: "save", label: "保存文档", icon: "save", shortcut: "Ctrl+S", disabled: busy || !isDirty, onSelect: onSave },
     ];
   };
@@ -280,6 +339,8 @@ export function EditorPane({
         />
 
         <div className="doc-controls" role="group" aria-label="文档操作">
+          {onBookmark ? <button type="button" className="btn reading-bookmark-button" aria-label="添加书签" data-testid="add-bookmark"
+            data-ui-hint="添加当前位置书签" data-ui-shortcut="Ctrl Shift B" onClick={() => onBookmark()}><Icon name="book" size={15} /></button> : null}
           <span className="doc-meta">
             <span className={`chip encoding-chip${notUtf8 ? " chip-warn" : ""}`} data-motion-surface
               aria-disabled={busy || undefined} title="选择保存时使用的文件编码（UTF-8、GBK 等）">
@@ -433,6 +494,8 @@ export function EditorPane({
             contextMenuItems={documentMenuItems}
             containerRef={previewRef}
             onHeadings={onHeadings}
+            onRendered={handlePreviewReady}
+            onBookmark={onBookmark}
             onNotice={onNotice}
             onOpenRelative={onOpenRelative}
             imageSrc={imageSrc}

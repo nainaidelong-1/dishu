@@ -13,6 +13,16 @@ import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 
 import "./App.css";
 import "./reading-studio.css";
+import "./reading-library.css";
+import { BookmarksPanel } from "./components/BookmarksPanel";
+import { previewReadingOffset } from "./workspace/readingDom";
+import {
+  READING_STATE_KEY, loadReadingState, parseReadingState, saveReadingState,
+  getReadingPosition, restoreReadingView, putReadingPosition, readingDocumentId,
+  addReadingBookmark, renameReadingBookmark, removeReadingBookmark,
+  remapReadingPath, removeReadingPath, resolveReadingAnchor, captureReadingPosition,
+  type ReadingState, type Bookmark,
+} from "./workspace/readingState";
 import { QuickOpen, indexFiles } from "./components/QuickOpen";
 import { WorkspaceSearch } from "./components/WorkspaceSearch";
 import { relocateSearchHit, type SearchHit } from "./search/workspaceSearch";
@@ -89,11 +99,20 @@ import { applyDocumentTabDrop, documentTabDropIntentAtPoint, previewDocumentTabD
 import type { DirtyDocumentReference } from "./workspace/confirm";
 import { SplitHandle } from "./components/SplitHandle";
 import { useCloseGuard } from "./workspace/useCloseGuard";
-import { useWorkspace } from "./workspace/useWorkspace";
+import { useWorkspace, type OpenFileState } from "./workspace/useWorkspace";
 import { useSettings } from "./settings/useSettings";
 import { subscribeToDroppedPaths } from "./runtime/openPathEvents";
 import { subscribeToPendingOpenPaths } from "./runtime/pendingOpenPaths";
 import type { UnlistenFn } from "@tauri-apps/api/event";
+
+function rememberReadingPosition(state: ReadingState, reference: DocumentReference, file: OpenFileState, view: DocumentViewState, previewOffset?: number): ReadingState {
+  if (file.text === file.baselineText) return putReadingPosition(state, reference, file.text, view, view.selection.from, previewOffset);
+  // Automatic reading metadata must not retain source snippets from discarded drafts.
+  const draftPosition = captureReadingPosition(file.text, view, view.selection.from, previewOffset);
+  const baselineView = restoreReadingView(file.baselineText, draftPosition);
+  const baselinePreview = draftPosition.previewAnchor ? resolveReadingAnchor(file.baselineText, draftPosition.previewAnchor).from : undefined;
+  return putReadingPosition(state, reference, file.baselineText, baselineView, baselineView.selection.from, baselinePreview);
+}
 
 type DocumentTabDropHint =
   | { kind: "insert"; paneId: DocumentPaneId; index: number }
@@ -223,6 +242,11 @@ function ReaderApp() {
   workspaceRef.current = workspace;
   const { settings, update: updateSettings } = useSettings();
   const [documentLayout, setDocumentLayout] = useState<DocumentLayout>(() => readDocumentLayout(documentLayoutKey));
+  const [readingState, setReadingState] = useState<ReadingState>(loadReadingState);
+  const readingStateRef = useRef(readingState);
+  readingStateRef.current = readingState;
+  const readingStorageWarning = useRef(false);
+  const [sidebarPage, setSidebarPage] = useState<"outline" | "bookmarks">("outline");
   const documentLayoutRef = useRef(documentLayout);
   documentLayoutRef.current = documentLayout;
   const [caret, setCaret] = useState<CaretPosition>({ line: 1, column: 1 });
@@ -295,6 +319,75 @@ function ReaderApp() {
     };
   }, [viewMenuOpen]);
 
+  const changeReadingState = useCallback((change: (current: ReadingState) => ReadingState): void => {
+    // Read immediately before mutation so another window's newer entries survive.
+    let current = readingStateRef.current;
+    try {
+      const raw = window.localStorage.getItem(READING_STATE_KEY);
+      if (raw !== null && !readingStorageWarning.current) {
+        const version = (JSON.parse(raw) as { version?: unknown } | null)?.version;
+        if (version !== undefined && version !== 1) {
+          readingStorageWarning.current = true;
+          noticeRef.current("阅读记录来自其他版本，本次会话的变化不会覆盖它");
+        } else current = parseReadingState(raw);
+      }
+    } catch { /* Retain the session data when storage is unavailable. */ }
+    const next = change(current);
+    readingStateRef.current = next;
+    setReadingState(next);
+    // After a write failure this window stays session-only until reopened;
+    // it cannot later overwrite another window's successful newer edits.
+    if (readingStorageWarning.current) return;
+    if (saveReadingState(next)) readingStorageWarning.current = false;
+    else {
+      if (!readingStorageWarning.current) noticeRef.current("阅读记录无法持久保存，本次会话仍可使用书签");
+      readingStorageWarning.current = true;
+    }
+  }, []);
+
+  useEffect(() => {
+    const receive = (event: StorageEvent): void => {
+      if (event.key !== READING_STATE_KEY && event.key !== null) return;
+      if (readingStorageWarning.current) return;
+      const next = loadReadingState();
+      readingStateRef.current = next;
+      setReadingState(next);
+    };
+    window.addEventListener("storage", receive);
+    return () => window.removeEventListener("storage", receive);
+  }, []);
+
+  const rememberVisibleDocuments = useCallback((): void => {
+    const layout = documentLayoutRef.current;
+    changeReadingState(current => {
+      let next = current;
+      for (const paneId of ["primary", "secondary"] as const) {
+        const pane = layout[paneId];
+        const reference = pane.tabs.find(tab => tab.id === pane.activeId);
+        if (!reference) continue;
+        const file = workspaceRef.current?.fileFor(reference.root, reference.path);
+        if (!file) continue;
+        const panel = document.querySelector(`[data-testid="document-panel-${paneId}"]`);
+        const preview = panel?.querySelector<HTMLElement>(".preview");
+        const source = panel?.querySelector<HTMLElement>(".cm-scroller");
+        const prior = layout.views[reference.id] ?? DEFAULT_DOCUMENT_VIEW;
+        const view = withLatestDocumentScroll(prior, prior.mode !== "preview" ? source?.scrollTop : undefined,
+          prior.mode !== "source" && preview?.querySelector("article") ? preview.scrollTop : undefined);
+        next = rememberReadingPosition(next, reference, file, view,
+          view.mode !== "source" ? previewReadingOffset(preview ?? null, view.selection.from) : undefined);
+      }
+      return next;
+    });
+  }, [changeReadingState]);
+
+  useEffect(() => {
+    const flush = (): void => { rememberVisibleDocuments(); writeDocumentLayout(documentLayoutRef.current, documentLayoutKey); };
+    window.addEventListener("pagehide", flush);
+    const onVisibility = (): void => { if (document.visibilityState === "hidden") flush(); };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => { window.removeEventListener("pagehide", flush); document.removeEventListener("visibilitychange", onVisibility); };
+  }, [rememberVisibleDocuments, documentLayoutKey]);
+
   const commitDocumentLayout = useCallback((change: (current: DocumentLayout) => DocumentLayout): void => {
     const next = change(documentLayoutRef.current);
     const openIds = new Set([...next.primary.tabs, ...next.secondary.tabs].map((reference) => reference.id));
@@ -311,19 +404,27 @@ function ReaderApp() {
   const addOpenedDocument = useCallback((current: DocumentLayout, reference: DocumentReference, targetPane: DocumentPaneId): DocumentLayout => {
     const existed = paneForDocument(current, reference.id) !== null;
     const next = addDocumentToLayout(current, reference, targetPane);
-    if (existed || isMarkdownPath(reference.path)) return next;
+    if (existed) return next;
+    const file = workspace.fileFor(reference.root, reference.path);
+    const position = getReadingPosition(readingStateRef.current, reference);
+    if (file && position) {
+      const view = restoreReadingView(file.text, position);
+      return { ...next, views: { ...next.views, [reference.id]: { ...view, mode: isMarkdownPath(reference.path) ? view.mode : "source" } } };
+    }
+    if (isMarkdownPath(reference.path)) return next;
     return {
       ...next,
       views: { ...next.views, [reference.id]: { ...DEFAULT_DOCUMENT_VIEW, mode: "source" } },
     };
-  }, []);
+  }, [workspace.fileFor]);
 
   const openDocument = useCallback(async (path: string, root: string, targetPane?: DocumentPaneId): Promise<void> => {
+    rememberVisibleDocuments();
     const opened = await workspace.openFile(path, root);
     if (!opened) return;
     const reference = documentReference(root, path);
     commitDocumentLayout((current) => addOpenedDocument(current, reference, targetPane ?? current.focusedPane));
-  }, [addOpenedDocument, commitDocumentLayout, workspace.openFile]);
+  }, [addOpenedDocument, commitDocumentLayout, workspace.openFile, rememberVisibleDocuments]);
 
   const openExternalPath = useCallback(async (path: string): Promise<void> => {
     const target = await workspace.openExternalPath(path);
@@ -432,15 +533,19 @@ function ReaderApp() {
     }));
   }, [commitDocumentLayout, focusedDocumentId]);
 
-  const filePath = focusedFile?.path ?? null;
-  const fileIsMarkdown = filePath !== null && isMarkdownPath(filePath);
-
   // 大纲（R-22）：标题来自预览渲染后的真实 DOM
   const [headings, setHeadings] = useState<HeadingInfo[]>([]);
   const primaryPreviewRef = useRef<HTMLDivElement | null>(null);
   const secondaryPreviewRef = useRef<HTMLDivElement | null>(null);
   const previewRef = documentLayout.focusedPane === "primary" ? primaryPreviewRef : secondaryPreviewRef;
   const [pendingAnchor, setPendingAnchor] = useState<string | null>(null);
+  const readingSurfacesRef = useRef<Record<string, "source" | "preview">>({});
+  const handlePreviewHeadingHandled = useCallback((anchor: string): void => {
+    const layout = documentLayoutRef.current;
+    const id = layout[layout.focusedPane].activeId;
+    if (id) readingSurfacesRef.current[id] = "preview";
+    setPendingAnchor(current => current === anchor ? null : current);
+  }, []);
 
   const handlePrimaryHeadings = useCallback((next: HeadingInfo[]): void => {
     if (documentLayoutRef.current.focusedPane === "primary") setHeadings(next);
@@ -468,6 +573,9 @@ function ReaderApp() {
     const container = previewRef.current;
     if (container === null) return;
     const target = resolveAnchor(container, `#${anchor}`);
+    const layout = documentLayoutRef.current;
+    const id = layout[layout.focusedPane].activeId;
+    if (target && id) readingSurfacesRef.current[id] = "preview";
     target?.scrollIntoView({ block: "start", behavior: "smooth" });
   }, [previewRef]);
 
@@ -484,22 +592,15 @@ function ReaderApp() {
     [mode, scrollToHeading],
   );
 
-  useEffect(() => {
-    if (pendingAnchor === null) return;
-    const container = previewRef.current;
-    if (container === null) return;
-    const target = resolveAnchor(container, `#${pendingAnchor}`);
-    target?.scrollIntoView({ block: "start", behavior: "smooth" });
-    if (target) setPendingAnchor(null);
-  }, [pendingAnchor, mode, headings]);
-
   // R-11：脏着关窗口要拦一下。浏览器预览形态走 beforeunload（尽力而为），
   // Tauri 形态用原生对话框，确认后才真正关窗。
   // 关闭窗口时的保护也走同一个应用内确认框（原生确认框在本环境会静默放行）
   // 关闭窗口时的保护也走同一个应用内确认框（原生确认框在本环境会静默放行）
   const onDocumentWindowClose = useCallback((): void => {
+    rememberVisibleDocuments();
+    writeDocumentLayout(documentLayoutRef.current, documentLayoutKey);
     if (windowLabel !== "main") unregisterDetachedWindow(windowLabel);
-  }, [windowLabel]);
+  }, [windowLabel, rememberVisibleDocuments, documentLayoutKey]);
   useCloseGuard(workspace.hasDirtyDocuments, environment.kind, confirmDiscard, workspace.documents, onDocumentWindowClose);
 
   // R-02 / R-34：先接收命令行与第二实例路径，再决定是否恢复上次工作区。
@@ -584,7 +685,14 @@ function ReaderApp() {
       const references = [...layout.primary.tabs, ...(layout.split ? layout.secondary.tabs : [])];
       for (const reference of references) {
         if (cancelled || restoredDocumentIdsRef.current.has(reference.id) || !workspace.providerFor(reference.root)) continue;
-        if (await workspace.openFile(reference.path, reference.root)) restoredDocumentIdsRef.current.add(reference.id);
+        const position = getReadingPosition(readingStateRef.current, reference);
+        if (await workspace.openFile(reference.path, reference.root)) {
+          restoredDocumentIdsRef.current.add(reference.id);
+          const file = workspace.fileFor(reference.root, reference.path);
+          if (!cancelled && file && position) commitDocumentLayout(current => ({
+            ...current, views: { ...current.views, [reference.id]: restoreReadingView(file.text, position) },
+          }));
+        }
       }
       if (cancelled) return;
       const current = documentLayoutRef.current;
@@ -594,7 +702,7 @@ function ReaderApp() {
     };
     void restore();
     return () => { cancelled = true; };
-  }, [registeredRootsKey, workspaceRestoreReady, workspace.workspaces.length, workspace.activateDocument, workspace.openFile, workspace.providerFor]);
+  }, [registeredRootsKey, workspaceRestoreReady, workspace.workspaces.length, workspace.activateDocument, workspace.openFile, workspace.providerFor, workspace.fileFor, commitDocumentLayout]);
 
   // Ctrl+S / Cmd+S 保存。只注册一次监听，用 ref 取到最新的 save，避免每次渲染都重绑。
   const saveRef = useRef(workspace.save);
@@ -644,6 +752,7 @@ function ReaderApp() {
   }, []);
 
   const activateTab = useCallback((id: string, paneId?: DocumentPaneId): void => {
+    rememberVisibleDocuments();
     const current = documentLayoutRef.current;
     const owner = paneForDocument(current, id);
     if (!owner) return;
@@ -654,7 +763,7 @@ function ReaderApp() {
       const active = activateDocumentInLayout(layout, id);
       return paneId ? { ...active, focusedPane: paneId } : active;
     });
-  }, [commitDocumentLayout, workspace.activateDocument]);
+  }, [commitDocumentLayout, workspace.activateDocument, rememberVisibleDocuments]);
 
   const focusDocumentPane = useCallback((paneId: DocumentPaneId): void => {
     const pane = documentLayoutRef.current[paneId];
@@ -1156,6 +1265,7 @@ function ReaderApp() {
   const closeTabs = useCallback(async (references: DocumentReference[]): Promise<void> => {
     if (references.length === 0) return;
     if (!(await confirmDiscard(references.map(reference => ({ workspaceRoot: reference.root, path: reference.path }))))) return;
+    rememberVisibleDocuments();
     let next = documentLayoutRef.current;
     for (const reference of references) {
       next = closeDocumentInLayout(next, reference.id);
@@ -1167,21 +1277,23 @@ function ReaderApp() {
       ?? next.primary.tabs.find((tab) => tab.id === next.primary.activeId)
       ?? next.secondary.tabs.find((tab) => tab.id === next.secondary.activeId);
     if (selected) workspace.activateDocument(selected.root, selected.path);
-  }, [commitDocumentLayout, confirmDiscard, workspace.activateDocument, workspace.closeDocument]);
+  }, [commitDocumentLayout, confirmDiscard, workspace.activateDocument, workspace.closeDocument, rememberVisibleDocuments]);
   const closeTab = useCallback((reference: DocumentReference) => closeTabs([reference]), [closeTabs]);
 
   const closeSplitPane = useCallback(async (): Promise<void> => {
     const current = documentLayoutRef.current;
     if (!current.split) return;
     if (!(await confirmDiscard(current.secondary.tabs.map((reference) => ({ workspaceRoot: reference.root, path: reference.path }))))) return;
+    rememberVisibleDocuments();
     for (const reference of current.secondary.tabs) workspace.closeDocument(reference.root, reference.path);
     const next = closeSecondaryPane(current);
     commitDocumentLayout(() => next);
     const selected = next.primary.tabs.find((tab) => tab.id === next.primary.activeId);
     if (selected) workspace.activateDocument(selected.root, selected.path);
-  }, [commitDocumentLayout, confirmDiscard, workspace.activateDocument, workspace.closeDocument]);
+  }, [commitDocumentLayout, confirmDiscard, workspace.activateDocument, workspace.closeDocument, rememberVisibleDocuments]);
 
   const closeWorkspace = useCallback(async (root: string): Promise<void> => {
+    rememberVisibleDocuments();
     if (!(await workspace.closeWorkspace(root))) return;
     const next = removeDocumentsFromLayout(documentLayoutRef.current, (reference) =>
       documentReference(root, reference.path).id === reference.id,
@@ -1190,10 +1302,17 @@ function ReaderApp() {
     const selectedPane = next[next.focusedPane];
     const selected = selectedPane.tabs.find((tab) => tab.id === selectedPane.activeId);
     if (selected) workspace.activateDocument(selected.root, selected.path);
-  }, [commitDocumentLayout, workspace.activateDocument, workspace.closeWorkspace]);
+  }, [commitDocumentLayout, workspace.activateDocument, workspace.closeWorkspace, rememberVisibleDocuments]);
 
   const removeWorkspacePath = useCallback(async (path: string, root: string): Promise<void> => {
     if (!(await workspace.removeEntry(path, root))) return;
+    changeReadingState(current => removeReadingPath(current, root, path));
+    const layout = documentLayoutRef.current;
+    for (const reference of [...layout.primary.tabs, ...layout.secondary.tabs]) {
+      if (documentReference(root, reference.path).id !== reference.id || !isUnderPath(reference.path, path)) continue;
+      delete readingSurfacesRef.current[reference.id];
+      editorStatesRef.current.delete(reference.id);
+    }
     const next = removeDocumentsFromLayout(documentLayoutRef.current, (reference) =>
       documentReference(root, reference.path).id === reference.id && isUnderPath(reference.path, path),
     );
@@ -1201,27 +1320,94 @@ function ReaderApp() {
     const selectedPane = next[next.focusedPane];
     const selected = selectedPane.tabs.find((tab) => tab.id === selectedPane.activeId);
     if (selected) workspace.activateDocument(selected.root, selected.path);
-  }, [commitDocumentLayout, workspace.activateDocument, workspace.removeEntry]);
+  }, [commitDocumentLayout, workspace.activateDocument, workspace.removeEntry, changeReadingState]);
 
   const renameWorkspacePath = useCallback(async (path: string, newName: string, root: string): Promise<void> => {
+    rememberVisibleDocuments();
     if (!(await workspace.renameEntry(path, newName, root))) return;
     const target = joinRelPath(dirnameOf(path), newName);
-    const oldId = documentReference(root, path).id;
-    const newId = documentReference(root, target).id;
-    const retainedState = editorStatesRef.current.get(oldId);
-    if (retainedState) {
-      editorStatesRef.current.delete(oldId);
-      editorStatesRef.current.set(newId, retainedState);
+    changeReadingState(current => remapReadingPath(current, root, path, target));
+    const layout = documentLayoutRef.current;
+    for (const reference of [...layout.primary.tabs, ...layout.secondary.tabs]) {
+      if (documentReference(root, reference.path).id !== reference.id || !isUnderPath(reference.path, path)) continue;
+      const newId = documentReference(root, target + reference.path.slice(path.length)).id;
+      const retainedState = editorStatesRef.current.get(reference.id);
+      if (retainedState) {
+        editorStatesRef.current.delete(reference.id);
+        editorStatesRef.current.set(newId, retainedState);
+      }
+      const surface = readingSurfacesRef.current[reference.id];
+      if (surface) {
+        delete readingSurfacesRef.current[reference.id];
+        readingSurfacesRef.current[newId] = surface;
+      }
     }
     commitDocumentLayout((current) => remapDocumentsInLayout(current, root, path, target));
-  }, [commitDocumentLayout, workspace.renameEntry]);
+  }, [commitDocumentLayout, workspace.renameEntry, rememberVisibleDocuments, changeReadingState]);
 
   const updateDocumentView = useCallback((id: string, change: (current: DocumentViewState) => DocumentViewState): void => {
     commitDocumentLayout((current) => {
-      if (paneForDocument(current, id) === null) return current;
-      return { ...current, views: { ...current.views, [id]: change(current.views[id] ?? { ...DEFAULT_DOCUMENT_VIEW }) } };
+      const paneId = paneForDocument(current, id);
+      if (paneId === null) return current;
+      const view = change(current.views[id] ?? { ...DEFAULT_DOCUMENT_VIEW });
+      const reference = current[paneId].tabs.find(tab => tab.id === id);
+      const file = reference && workspace.fileFor(reference.root, reference.path);
+      if (reference && file) {
+        const preview = document.querySelector<HTMLElement>(`[data-testid="document-panel-${paneId}"] .preview`);
+        changeReadingState(state => rememberReadingPosition(state, reference, file, view,
+          view.mode !== "source" ? previewReadingOffset(preview, view.selection.from) : undefined));
+      }
+      return { ...current, views: { ...current.views, [id]: view } };
     });
-  }, [commitDocumentLayout]);
+  }, [commitDocumentLayout, changeReadingState, workspace.fileFor]);
+
+  const addBookmark = useCallback((reference: DocumentReference, offset?: number): void => {
+    const file = workspace.fileFor(reference.root, reference.path);
+    if (!file) return;
+    const layout = documentLayoutRef.current;
+    const paneId = paneForDocument(layout, reference.id);
+    const view = layout.views[reference.id] ?? DEFAULT_DOCUMENT_VIEW;
+    const preview = paneId ? document.querySelector<HTMLElement>(`[data-testid="document-panel-${paneId}"] .preview`) : null;
+    const inPreview = view.mode === "preview" || (view.mode === "split" && readingSurfacesRef.current[reference.id] !== "source");
+    const anchor = offset ?? (inPreview ? previewReadingOffset(preview, view.selection.from) : view.selection.from);
+    try {
+      changeReadingState(current => addReadingBookmark(current, reference, file.text, anchor).state);
+      setSidebarPage("bookmarks");
+      updateSettings({ showOutline: true });
+      workspace.notice("书签已添加，可在侧栏跳转、改名或删除");
+    } catch (error) { workspace.notice(`无法添加书签：${String(error)}`); }
+  }, [workspace.fileFor, workspace.notice, changeReadingState, updateSettings]);
+
+  const openBookmark = useCallback(async (bookmark: Bookmark): Promise<void> => {
+    rememberVisibleDocuments();
+    const key = readingDocumentId(bookmark.root, bookmark.path);
+    const root = workspace.workspaces.find(candidate => readingDocumentId(candidate.root, "x") === readingDocumentId(bookmark.root, "x"))?.root;
+    if (!root) { workspace.notice("请先重新加载书签所在的文件夹"); return; }
+    const layout = documentLayoutRef.current;
+    const existing = [...layout.primary.tabs, ...layout.secondary.tabs].find(tab => readingDocumentId(tab.root, tab.path) === key);
+    const reference = existing ?? documentReference(root, bookmark.path);
+    if (!await workspace.openFile(reference.path, reference.root)) return;
+    const file = workspace.fileFor(reference.root, reference.path);
+    if (!file) return;
+    const resolved = resolveReadingAnchor(file.text, bookmark.anchor);
+    const range = { from: resolved.from, to: resolved.from };
+    commitDocumentLayout(current => {
+      const next = addOpenedDocument(current, reference, current.focusedPane);
+      return { ...next, views: { ...next.views, [reference.id]: { ...(next.views[reference.id] ?? DEFAULT_DOCUMENT_VIEW), selection: range } } };
+    });
+    setSearchNavigation({ documentId: reference.id, range, requestId: ++searchNavigationId.current });
+    workspace.notice(`已跳转到书签：${bookmark.label}`);
+  }, [rememberVisibleDocuments, workspace.workspaces, workspace.openFile, workspace.fileFor, workspace.notice, commitDocumentLayout, addOpenedDocument]);
+
+  useEffect(() => {
+    const handler = (event: KeyboardEvent): void => {
+      if (!(event.ctrlKey || event.metaKey) || !event.shiftKey || event.key.toLowerCase() !== "b" || !focusedReference) return;
+      event.preventDefault();
+      addBookmark(focusedReference);
+    };
+    window.addEventListener("keydown", handler, true);
+    return () => window.removeEventListener("keydown", handler, true);
+  }, [focusedReference, addBookmark]);
 
   const changeOuterSplitRatio = useCallback((ratio: number): void => {
     commitDocumentLayout((current) => ({ ...current, ratio }));
@@ -1366,6 +1552,11 @@ function ReaderApp() {
     const panelDropPosition = documentTabDropHint?.kind === "panel" && documentTabDropHint.paneId === paneId
       ? documentTabDropHint.position
       : null;
+    const markReadingSurface = (target: EventTarget | null): void => {
+      if (!activeReference || !(target instanceof Element)) return;
+      if (target.closest('[data-testid="preview"]')) readingSurfacesRef.current[activeReference.id] = "preview";
+      else if (target.closest('[data-testid="editor"]')) readingSurfacesRef.current[activeReference.id] = "source";
+    };
 
     const handleRelativeLink = async (href: string): Promise<void> => {
       if (!activeReference || !file) return;
@@ -1386,12 +1577,15 @@ function ReaderApp() {
         aria-label={paneId === "primary" ? "主文档面板" : "第二文档面板"}
         data-testid={`document-panel-${paneId}`}
         data-pane-id={paneId}
-        onPointerDownCapture={() => {
+        onPointerDownCapture={event => {
+          markReadingSurface(event.target);
           if (documentLayoutRef.current.focusedPane !== paneId) focusDocumentPane(paneId);
         }}
-        onFocusCapture={() => {
+        onFocusCapture={event => {
+          markReadingSurface(event.target);
           if (documentLayoutRef.current.focusedPane !== paneId) focusDocumentPane(paneId);
         }}
+        onWheelCapture={event => markReadingSurface(event.target)}
       >
         <div className="document-panel-header" data-motion-surface onContextMenu={(event) => showPaneMenu(event, paneId)}
           onKeyDown={(event) => { if (isContextMenuKey(event)) showPaneMenu(event, paneId); }}>
@@ -1478,6 +1672,13 @@ function ReaderApp() {
         ) : null}
         </div>
         <EditorPane
+          previewHeading={documentLayout.focusedPane === paneId ? pendingAnchor : null}
+          onPreviewHeadingHandled={handlePreviewHeadingHandled}
+          previewRestoreOffset={activeReference && file ? (() => {
+            const position = getReadingPosition(readingState, activeReference);
+            return position?.previewAnchor ? resolveReadingAnchor(file.text, position.previewAnchor).from : undefined;
+          })() : undefined}
+          onBookmark={activeReference ? offset => addBookmark(activeReference, offset) : undefined}
           exportBusy={exportBusy}
           onExport={activeReference && file ? format => {
             const provider = workspace.providerFor(activeReference.root);
@@ -1775,7 +1976,7 @@ function ReaderApp() {
                   );
                 })}
               </nav>
-              {settings.showOutline && fileIsMarkdown && headings.length > 0 ? (
+              {settings.showOutline ? (
                 <>
                   {/* 大纲高度（R-39）：上下拖动，只改 --outline-h */}
                   <ResizeHandle
@@ -1791,11 +1992,20 @@ function ReaderApp() {
                     testId="outline-resize"
                     onCommit={(next) => updateSettings({ outlineHeight: next })}
                   />
-                  <section className="outline-pane" aria-label="大纲">
-                    <div className="sidebar-head"><Icon name="outline" size={14} />大纲
-                      <span className="sidebar-section-count">{headings.length}</span>
+                  <section className="outline-pane" aria-label={sidebarPage === "outline" ? "大纲" : "书签"}>
+                    <div className="sidebar-head reading-panel-switch">
+                      <button type="button" aria-pressed={sidebarPage === "outline"} onClick={() => setSidebarPage("outline")}><Icon name="outline" size={14} />大纲</button>
+                      <button type="button" aria-pressed={sidebarPage === "bookmarks"} data-testid="show-bookmarks" onClick={() => setSidebarPage("bookmarks")}><Icon name="book" size={14} />书签</button>
+                      <span className="sidebar-section-count">{sidebarPage === "outline" ? headings.length : readingState.bookmarks.length}</span>
                     </div>
-                    <Outline activeId={activeHeading} headings={headings} onSelect={handleOutlineSelect} />
+                    {sidebarPage === "outline" ? <Outline activeId={activeHeading} headings={headings} onSelect={handleOutlineSelect} /> : <BookmarksPanel
+                      bookmarks={readingState.bookmarks}
+                      loadedRoots={workspaceRoots}
+                      onOpen={bookmark => void openBookmark(bookmark)}
+                      onRename={(id, label) => { changeReadingState(current => renameReadingBookmark(current, id, label)); workspace.notice("书签名称已更新"); }}
+                      onRemove={id => { changeReadingState(current => removeReadingBookmark(current, id)); workspace.notice("书签已删除"); }}
+                      onAdd={focusedReference ? () => addBookmark(focusedReference) : undefined}
+                    />}
                   </section>
                 </>
               ) : null}

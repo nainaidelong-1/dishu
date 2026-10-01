@@ -1,0 +1,44 @@
+
+> mdreader@0.1.0 test
+> vitest run src/App.reading.test.tsx
+
+
+ RUN  v5.0.0 D:/桌面/md阅读器
+
+ ❯ src/App.reading.test.tsx (11 tests | 1 failed) 2671ms
+   ❯ App reading library (11)
+     × uses the visible preview for bookmarks after deleting and recreating a source-focused path 292ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/App.reading.test.tsx > App reading library > uses the visible preview for bookmarks after deleting and recreating a source-focused path
+AssertionError: expected "createFile" to be called with arguments: [ 'README.md', '' ]
+
+Received:
+
+  1st createFile call:
+
+  [
+    "README.md",
+-   "",
+  ]
+
+
+Number of calls: 1
+
+ ❯ src/App.reading.test.tsx:84:23
+     82|     const recreated = await screen.findByTestId("editor") as HTMLTextA…
+     83|     await waitFor(() => expect(recreated.value).toBe(replacement));
+     84|     expect(createSpy).toHaveBeenCalledWith(reference.path, "");
+       |                       ^
+     85|     expect(recreated.selectionStart).toBe(0);
+     86|     await screen.findByText("Visible replacement paragraph.");
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 10 passed (11)
+   Start at  22:05:58
+   Duration  7.95s (tests 35%, environment 23%, import 22%, transform 12%, setup 9%)
+

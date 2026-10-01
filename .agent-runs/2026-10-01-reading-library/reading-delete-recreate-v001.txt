@@ -1,0 +1,38 @@
+
+> mdreader@0.1.0 test
+> vitest run src/App.reading.test.tsx
+
+
+ RUN  v5.0.0 D:/桌面/md阅读器
+
+ ❯ src/App.reading.test.tsx (11 tests | 1 failed) 4402ms
+   ❯ App reading library (11)
+     × uses the visible preview for bookmarks after deleting and recreating a source-focused path 409ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/App.reading.test.tsx > App reading library > uses the visible preview for bookmarks after deleting and recreating a source-focused path
+AssertionError: expected null to be undefined
+
+- Expected:
+undefined
+
++ Received:
+null
+
+ ❯ src/App.reading.test.tsx:76:63
+     74|       expect(screen.queryByTestId("editor")).toBeNull();
+     75|     });
+     76|     expect(getReadingPosition(loadReadingState(), reference)).toBeUnde…
+       |                                                               ^
+     77|
+     78|     fireEvent.click(screen.getByTestId("new-file"));
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 10 passed (11)
+   Start at  22:05:17
+   Duration  13.56s (tests 33%, environment 30%, import 19%, transform 10%, setup 7%)
+

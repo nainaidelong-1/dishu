@@ -1,0 +1,14 @@
+{
+  "base": "d2e019f99522dc710fa2197052fd867fc5897a0f",
+  "stagedTreeBeforeNewEvidence": "ffa844c0f7c28d8405445b625bd120fd8a135cda",
+  "scope": [
+    "src",
+    "docs",
+    "README.md",
+    "playwright.release.config.ts",
+    "e2e"
+  ],
+  "sha256": "64de80e311fb103c6754db9f7691831aee93fa70f2fc8b2b20d3478ac8590ff3",
+  "bytes": 212808,
+  "nativeGuiStarted": false
+}

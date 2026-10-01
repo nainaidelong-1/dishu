@@ -1,0 +1,75 @@
+[WebServer] (node:21536) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+
+Running 38 tests using 2 workers
+
+(node:30676) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:14172) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ok  1 [edge] › e2e\mermaid.spec.ts:14:1 › loads locally on demand and renders flowcharts and sequence diagrams (2.8s)
+  ok  2 [edge] › e2e\mermaid.spec.ts:30:1 › rendered diagrams retain exact source copying and double-click editing (3.1s)
+  ok  4 [edge] › e2e\mermaid.spec.ts:53:1 › document configuration and resource directives never trigger remote requests (1.3s)
+  ok  3 [edge] › e2e\mermaid.spec.ts:46:1 › invalid syntax falls back to code without breaking ordinary code blocks (2.0s)
+  ok  6 [edge] › e2e\p0-completion.spec.ts:34:1 › search match count and code copy control (1.2s)
+  ok  5 [edge] › e2e\p0-completion.spec.ts:9:1 › quick open, layout, settings and focus mode (1.8s)
+P0 5000-line preview: 935 ms
+  ok  8 [edge] › e2e\p0-completion.spec.ts:63:1 › outline follows scrolling and panels can be collapsed independently (2.3s)
+  ok  7 [edge] › e2e\p0-completion.spec.ts:45:1 › long document renders in a worker and keeps typing responsive (2.9s)
+  ok  9 [edge] › e2e\p0-completion.spec.ts:83:1 › format shortcuts and view shortcut work (1.2s)
+  ok 10 [edge] › e2e\p0-completion.spec.ts:98:1 › rename requires confirmation and can be cancelled (1.2s)
+  ok 12 [edge] › e2e\reading-library.spec.ts:11:1 › bookmarks manage and jump in a preview without duplicating the tab (1.5s)
+  ok 11 [edge] › e2e\p0-completion.spec.ts:109:1 › cross-file anchors and modified-time sorting (2.8s)
+  ok 13 [edge] › e2e\reading-library.spec.ts:31:1 › closing and reopening restores the source caret and pixel scroll (2.5s)
+  ok 15 [edge] › e2e\reading-library.spec.ts:77:1 › bookmarks and original document reading position survive page restart (1.7s)
+  ok 14 [edge] › e2e\reading-library.spec.ts:52:1 › captures preview scrolling immediately before closing and waits for rendered layout (3.6s)
+  ok 17 [edge] › e2e\reading-library.spec.ts:110:1 › removing a root hides its bookmarks and reloading it exposes them again (1.3s)
+  ok 18 [edge] › e2e\reading-library.spec.ts:120:1 › bookmark controls remain reachable for plain text and headingless Markdown (1.5s)
+  ok 16 [edge] › e2e\reading-library.spec.ts:95:1 › fresh shared storage and storage events retain another window's bookmarks (3.6s)
+  ok 20 [edge] › e2e\reading-library.spec.ts:155:1 › split-mode preview bookmarks scroll both visible views without replacing source text (1.3s)
+  ok 19 [edge] › e2e\reading-library.spec.ts:133:1 › renaming migrates bookmarks and confirmed deletion removes only that file's records (2.1s)
+  ok 21 [edge] › e2e\reading-library.spec.ts:168:1 › cancel preserves a draft, discard closes it, and automatic reading records omit new draft snippets (1.6s)
+  ok 23 [edge] › e2e\reading-library.spec.ts:224:1 › preview scrolling keeps updating reading memory after repeated mode changes (2.1s)
+  ok 24 [edge] › e2e\reading-library.spec.ts:237:1 › a restored split view defaults new toolbar bookmarks to the visible preview (1.3s)
+  ok 25 [edge] › e2e\workbench-ui.spec.ts:132:3 › white workbench keeps selected outline readable and chrome compact (1.6s)
+  ok 26 [edge] › e2e\workbench-ui.spec.ts:132:3 › light workbench keeps selected outline readable and chrome compact (1.6s)
+  ok 27 [edge] › e2e\workbench-ui.spec.ts:132:3 › warm workbench keeps selected outline readable and chrome compact (1.6s)
+  ok 28 [edge] › e2e\workbench-ui.spec.ts:132:3 › dark workbench keeps selected outline readable and chrome compact (1.6s)
+  ok 29 [edge] › e2e\workbench-ui.spec.ts:160:1 › short hover delay reveals useful help and a shortcut without moving its anchor (2.4s)
+  ok 30 [edge] › e2e\workbench-ui.spec.ts:187:1 › leaving, clicking, Escape and document scrolling remove stale help (3.6s)
+  ok 31 [edge] › e2e\workbench-ui.spec.ts:211:1 › Tab focus shows accessible help immediately and activating a control clears it (1.6s)
+  ok 32 [edge] › e2e\workbench-ui.spec.ts:232:1 › 480px help stays inside the window and preserves compact document controls (3.0s)
+  ok 33 [edge] › e2e\workbench-ui.spec.ts:243:1 › help in either narrow split panel uses an unclipped portal without stealing focus (2.8s)
+  ok 34 [edge] › e2e\workbench-ui.spec.ts:263:1 › help remains visible when the pointer moves onto it and closes after leaving it (2.2s)
+  ok 35 [edge] › e2e\workbench-ui.spec.ts:275:1 › search separates file name and location and Enter opens the row highlighted by the pointer (2.5s)
+  x  22 [edge] › e2e\reading-library.spec.ts:184:1 › split-mode toolbar bookmarks follow the last operated reading surface (30.1s)
+(node:31616) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ok 36 [edge] › e2e\workbench-ui.spec.ts:297:1 › reduced motion keeps readable help while disabling its entrance animation (2.0s)
+  ok 37 [edge] › e2e\workbench-ui.spec.ts:307:1 › touch actions do not leave an inaccessible hover tooltip behind (1.8s)
+  ok 38 [edge] › e2e\workbench-ui.spec.ts:324:1 › moving from help onto a disabled saved action clears the previous hint (2.0s)
+
+
+  1) [edge] › e2e\reading-library.spec.ts:184:1 › split-mode toolbar bookmarks follow the last operated reading surface 
+
+    Test timeout of 30000ms exceeded.
+
+    Error: locator.click: Test timeout of 30000ms exceeded.
+    Call log:
+      - waiting for getByTestId('show-outline')
+
+
+      207 |   const offsets = await page.evaluate(key => JSON.parse(localStorage.getItem(key)!).bookmarks.map((bookmark: { anchor: { offset: number } }) => bookmark.anchor.offset), key);
+      208 |   expect(offsets).toEqual(expect.arrayContaining([offset, 0]));
+    > 209 |   await page.getByTestId("show-outline").click();
+          |                                          ^
+      210 |   await page.getByTestId("outline-item-99").click();
+      211 |   await expect(preview.getByRole("heading", { name: "部分 100", exact: true })).toBeInViewport();
+      212 |   await expect.poll(() => preview.evaluate(node => {
+        at D:\桌面\md阅读器\e2e\reading-library.spec.ts:209:42
+
+    Error Context: test-results\reading-library-split-mode-7c227-st-operated-reading-surface-edge\error-context.md
+
+  1 failed
+    [edge] › e2e\reading-library.spec.ts:184:1 › split-mode toolbar bookmarks follow the last operated reading surface 
+  37 passed (57.5s)

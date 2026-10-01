@@ -20,6 +20,8 @@ import spec from "../docs/spec.md?raw";
 import readme from "../README.md?raw";
 import p1Features from "../docs/p1-features.md?raw";
 import p1Release from "../docs/p1-release.md?raw";
+import readingLibrary from "../docs/reading-library.md?raw";
+import readingRelease from "../docs/reading-library-release.md?raw";
 import cargoManifest from "../src-tauri/Cargo.toml?raw";
 import packageManifest from "../package.json?raw";
 import releaseBuildGuard from "../src-tauri/build.rs?raw";
@@ -51,9 +53,9 @@ describe("docs/requirements.md", () => {
     expect(requirements, `变更记录里没有 ${version} 的条目`).toContain(`### ${version}（`);
   });
 
-  it("需求编号无缺号（R-01~R-47、NFR-01~NFR-10）", () => {
+  it("需求编号无缺号（R-01~R-49、NFR-01~NFR-10）", () => {
     const missing: string[] = [];
-    for (let index = 1; index <= 47; index += 1) {
+    for (let index = 1; index <= 49; index += 1) {
       const id = `R-${String(index).padStart(2, "0")}`;
       if (!requirements.includes(id)) missing.push(id);
     }
@@ -172,6 +174,100 @@ describe("README.md", () => {
     ]) {
       expect(readme, `README 未记录 ${command}`).toContain(command);
     }
+  });
+});
+
+describe("阅读书签与位置记忆文档", () => {
+  it("阅读发布记录列出完整检查、根目录EXE身份及原始证据", () => {
+    for (const command of ["npm run verify", "npm run test:e2e", "playwright.release.config.ts", "npm run build:exe", "--verify-embedded-frontend"]) expect(readingRelease).toContain(command);
+    expect(readingRelease).toMatch(/SHA-256[^\n]*[a-f0-9]{64}/);
+    expect(readingRelease).toContain("release-identity-v001.json");
+    expect(readingRelease).toContain("早期失败日志保留");
+  });
+  it("阅读发布记录公开未实测边界与明确的导航恢复规则", () => {
+    for (const limit of ["未启动前台应用", "不替代真实 GUI", "本轮未实机验证", "localStorage 无跨窗口事务", "自动位置只保留已保存 baseline", "Mermaid 布局完成", "重开分屏明确默认预览"]) expect(readingRelease).toContain(limit);
+    expect(readingLibrary).toContain("最近操作的正文侧");
+    expect(readingLibrary).toContain("重开后尚未操作正文的分屏");
+  });
+  it("追加 R-48/R-49、D48 与当前版本并保留历史基线", () => {
+    expect(requirements).toContain("| 文档版本 | **v0.20** |");
+    expect(requirements).toContain("### v0.20（2026-10-01）");
+    expect(requirements).toContain("| R-48 | 阅读书签 |");
+    expect(requirements).toContain("| R-49 | 关闭后阅读位置记忆 |");
+    expect(spec).toContain("| 当前版本 | **spec v25**");
+    expect(spec).toContain("#### D48 ·");
+    expect(spec).toContain("### spec v25（2026-10-01）");
+    expect(spec).toContain("### spec v24（2026-10-01）");
+  });
+
+  it("描述真实添加入口与复用既有侧栏空间", () => {
+    for (const anchor of ["添加书签", "Ctrl+Shift+B", "为此处添加书签", "大纲 / 书签", "不增加工具栏行"]) {
+      expect(readingLibrary).toContain(anchor);
+      expect(readme).toContain(anchor);
+    }
+    for (const anchor of ["Enter", "失焦提交", "Esc", "空名不提交", "目标行", "根目录"]) expect(readingLibrary).toContain(anchor);
+  });
+
+  it("公开所有本地记录预算与版本化安全校验", () => {
+    for (const anchor of ["200 个书签", "200 份文档位置", "80 字符", "160 字符", "1 MiB", "版本化 localStorage", "Windows/UNC"]) {
+      expect(readingLibrary).toContain(anchor);
+      expect(requirements).toContain(anchor);
+    }
+    expect(readingLibrary).toContain("mdreader.reading.v1");
+    expect(readingLibrary).toContain("拒绝越界路径");
+  });
+
+  it("区别已保存 baseline 自动片段和用户主动保存草稿片段", () => {
+    for (const text of [readingLibrary, readme, spec, requirements]) {
+      expect(text).toContain("已保存 baseline");
+      expect(text).toContain("主动保存");
+      expect(text).toContain("草稿片段");
+      expect(text).toContain("没有未保存全文恢复");
+    }
+    expect(readingLibrary).toContain("当前草稿中的新片段不会自动存入阅读位置");
+    expect(readingLibrary).toContain("源码和预览分别保存锚点");
+    expect(readingLibrary).toContain("距旧行最近");
+    expect(readingLibrary).toContain("回退到原行号");
+    expect(readingLibrary).toContain("像素滚动可能有近似偏移");
+  });
+
+  it("保留写入失败/未来版本的会话降级与多窗口覆盖边界", () => {
+    for (const anchor of ["写入失败", "未来版本", "本窗口本次会话", "仅内存", "一次状态栏通知", "直到重开", "不会再覆盖其他窗口记录"]) {
+      expect(readingLibrary).toContain(anchor);
+    }
+    for (const anchor of ["每次写入前读取最新记录", "storage", "同一位置最后写入为准", "localStorage 无跨窗口事务"]) expect(readingLibrary).toContain(anchor);
+    expect(readingLibrary).toContain("关闭后不会持久保留");
+    expect(readingLibrary).toContain("不会被该窗口用内存状态反写覆盖");
+  });
+
+  it("区别根目录移除保留、改名迁移与真实回收清理", () => {
+    for (const anchor of ["从程序移除根目录后记录保留", "重新加载该根目录后书签重显", "文件或目录改名会迁移记录", "真正回收文件/目录成功后清理相关记录", "清理 WebView 数据会清除阅读记录和书签"]) {
+      expect(readingLibrary).toContain(anchor);
+    }
+    expect(readingLibrary).toContain("外部工具改名不会自动推断文件新身份");
+  });
+
+  it("当前路线移除已实现阅读功能并继续公开其他待办", () => {
+    const roadmap = requirements.slice(requirements.indexOf("## 12. "), requirements.indexOf("## 13. "));
+    const outOfScope = requirements.slice(requirements.indexOf("## 7. "), requirements.indexOf("## 8. "));
+    const readmeRemaining = readme.slice(readme.indexOf("**仍需推进**"), readme.indexOf("**既有取舍**"));
+    const specRemaining = spec.match(/^\| 后续功能 \|[^\n]+/m)?.[0] ?? "";
+    for (const current of [roadmap, outOfScope, readmeRemaining, specRemaining]) {
+      expect(current).not.toContain("书签");
+      expect(current).not.toContain("位置记忆");
+      for (const anchor of ["Git", "长图导出", "文件关联"]) expect(current).toContain(anchor);
+    }
+    for (const anchor of ["WebView2 PDF", "完整 WCAG AA 审计", "Windows 10", "跨机器性能"]) expect(readingLibrary).toContain(anchor);
+  });
+
+  it("最新验收引用阅读发布记录而前序 P1 结果保持历史身份", () => {
+    expect(readme).toContain("docs/reading-library.md");
+    expect(readme).toContain("docs/reading-library-release.md");
+    expect(readme).toContain("此前批次的检查记录");
+    expect(spec).toContain("最新执行结果及 EXE 身份见 [reading-library-release.md]");
+    expect(requirements).toContain("最新检查与 EXE 身份见 [reading-library-release.md]");
+    expect(readingLibrary).toContain("不预填测试总量或 EXE 哈希");
+    expect(readingLibrary).not.toMatch(/SHA-256[^\n]*[a-f0-9]{64}/);
   });
 });
 

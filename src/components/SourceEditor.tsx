@@ -468,8 +468,12 @@ export const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(fu
   }, [selection?.from, selection?.to, path, value]);
 
   useEffect(() => {
-    const scroller = viewRef.current?.scrollDOM;
-    if (scroller && scroller.scrollTop !== scrollTop) scroller.scrollTop = scrollTop;
+    const view = viewRef.current;
+    if (!view) return;
+    if (view.scrollDOM.scrollTop !== scrollTop) view.scrollDOM.scrollTop = scrollTop;
+    // CodeMirror must finish measuring its initial document before a saved
+    // scroll offset can be applied; a pre-layout assignment otherwise clamps to 0.
+    view.requestMeasure({ read: () => null, write: () => { if (viewRef.current === view) view.scrollDOM.scrollTop = scrollTop; } });
   }, [scrollTop, path]);
 
   return <div className="source-editor" data-testid="editor">

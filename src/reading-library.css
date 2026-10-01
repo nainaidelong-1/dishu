@@ -1,0 +1,81 @@
+/* Reading library controls use the workspace's semantic colors in every theme. */
+.reading-panel-switch { display: flex; align-items: center; gap: 4px; flex: none; }
+.reading-panel-switch button {
+  display: inline-flex; align-items: center; gap: 5px; padding: 5px 9px;
+  border: 0; border-radius: 7px; background: transparent; color: var(--fg-secondary);
+  font: inherit; cursor: pointer; transition: background-color 140ms, color 140ms;
+}
+.reading-panel-switch button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
+.reading-panel-switch button:hover { background: var(--bg-hover); }
+.reading-panel-switch button:active { background: var(--bg-pressed); }
+.reading-panel-switch button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.reading-panel-switch .sidebar-section-count { margin-left: auto; }
+.outline-pane:has(.bookmarks-panel) { display: flex; flex-direction: column; overflow: hidden; }
+.doc-controls .reading-bookmark-button { padding-inline: 8px; flex: none; }
+.bookmarks-panel {
+  display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0;
+  height: 100%; color: var(--fg); font-family: var(--font-ui);
+}
+.bookmarks-summary {
+  display: flex; align-items: center; justify-content: space-between; gap: 6px;
+  min-width: 0; padding: 7px 9px; color: var(--fg-secondary); font-size: 11px;
+  border-bottom: 1px solid var(--separator);
+}
+.bookmarks-summary > span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.bookmarks-panel .bookmark-add {
+  display: flex; align-items: center; flex: none; gap: 4px; min-height: 28px;
+  height: 28px; padding: 0 7px; font-size: 11px; color: var(--accent);
+  background: var(--accent-soft); border: 1px solid transparent; border-radius: 7px;
+}
+.bookmarks-scroll { flex: 1; min-width: 0; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 8px 6px; }
+.bookmark-documents, .bookmark-entries { list-style: none; margin: 0; padding: 0; }
+.bookmark-document + .bookmark-document { margin-top: 14px; }
+.bookmark-document-heading { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 3px 6px; font-size: 12px; }
+.bookmark-document-heading .ui-icon { color: var(--accent); }
+.bookmark-document-heading strong { min-width: 0; flex: 1; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bookmark-document-heading > span { flex: none; font-size: 10px; color: var(--fg-secondary); font-variant-numeric: tabular-nums; }
+.bookmark-document-location { display: grid; gap: 2px; min-width: 0; padding: 0 6px 5px 27px; font-size: 10px; line-height: 1.4; color: var(--fg-secondary); }
+.bookmark-document-location > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bookmark-entry {
+  display: flex; align-items: center; gap: 2px; min-width: 0; padding: 2px;
+  border: 1px solid transparent; border-radius: 8px; background: transparent;
+  transition: background-color var(--motion-fast, 120ms), border-color var(--motion-fast, 120ms), box-shadow var(--motion-fast, 120ms);
+}
+.bookmark-entry:hover { background: var(--bg-hover); }
+.bookmark-entry:focus-within, .bookmark-entry.is-editing { background: var(--accent-soft); border-color: var(--accent-ring); }
+.bookmark-jump {
+  display: flex; flex-direction: column; justify-content: center; gap: 3px;
+  min-width: 0; flex: 1; min-height: 40px; padding: 5px 7px; font: inherit;
+  text-align: left; color: inherit; background: transparent; border: 0; border-radius: 6px;
+  cursor: pointer; transition: background-color var(--motion-fast, 120ms), color var(--motion-fast, 120ms);
+}
+.bookmark-jump > span { display: block; width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+.bookmark-jump > small { color: var(--fg-secondary); font-size: 10px; font-variant-numeric: tabular-nums; }
+.bookmark-jump:hover { color: var(--accent); }
+.bookmark-jump:active { background: var(--bg-pressed); }
+.bookmark-actions { display: flex; align-items: center; flex: none; gap: 1px; }
+.bookmarks-panel .bookmark-action {
+  display: grid; place-items: center; width: 27px; height: 29px; min-height: 29px;
+  padding: 0; color: var(--fg-secondary); background: transparent; border: 1px solid transparent; border-radius: 6px;
+}
+.bookmarks-panel .bookmark-action:hover { color: var(--accent); background: var(--accent-soft); }
+.bookmarks-panel .bookmark-remove:hover { color: var(--danger); background: var(--danger-soft); }
+.bookmarks-panel .btn:active { background: var(--bg-pressed); }
+.bookmarks-panel .btn, .bookmarks-panel .bookmark-jump {
+  transform: none; transition: background-color var(--motion-fast, 120ms), border-color var(--motion-fast, 120ms), color var(--motion-fast, 120ms), box-shadow var(--motion-fast, 120ms);
+}
+.bookmarks-panel .btn:hover, .bookmarks-panel .btn:active { transform: none; }
+.bookmarks-panel button:focus-visible, .bookmark-name-input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.bookmark-name-input {
+  min-width: 0; flex: 1; width: 0; margin: 4px; padding: 6px; font: 12px var(--font-ui);
+  color: var(--fg); background: var(--bg-solid); border: 1px solid var(--accent-ring); border-radius: 6px;
+}
+.bookmarks-empty { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 25px 12px; color: var(--fg-secondary); text-align: center; }
+.bookmarks-empty .ui-icon { color: var(--accent); }
+.bookmarks-empty p { margin: 0; color: var(--fg); font-size: 12px; }
+.bookmarks-empty > span { max-width: 230px; font-size: 11px; line-height: 1.7; }
+.bookmarks-hidden { flex: none; margin: 0; padding: 9px 10px; border-top: 1px solid var(--separator); font-size: 10px; line-height: 1.6; color: var(--fg-secondary); overflow-wrap: anywhere; }
+@media (prefers-reduced-motion: reduce) {
+  .reading-panel-switch button { transition: none; }
+  .bookmarks-panel .btn, .bookmarks-panel .bookmark-jump, .bookmarks-panel .bookmark-entry { transition: none; animation: none; }
+}

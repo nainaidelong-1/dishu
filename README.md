@@ -5,11 +5,12 @@
 
 - 技术栈：**Tauri 2 + React + TypeScript + Vite + CodeMirror 6**（源码编辑）+
   **remark / rehype + rehype-sanitize**（Markdown 渲染，全部本地打包，无 CDN）
-- 需求基线：**[`docs/requirements.md`](docs/requirements.md)**（当前 v0.19）
+- 需求基线：**[`docs/requirements.md`](docs/requirements.md)**（当前 v0.20）
 - P0 功能清单、快捷键及检查步骤：[`docs/p0-acceptance.md`](docs/p0-acceptance.md)
 - 决策轨迹与实现记录：**[`docs/spec.md`](docs/spec.md)**（活文档，与代码改动同步更新）
-- 当前状态：**P0 + 全文搜索、离线 Mermaid、独立 HTML/Windows PDF 导出已实现**
-- P1 使用说明与限制：[`docs/p1-features.md`](docs/p1-features.md)；最终检查与 EXE 身份：[`docs/p1-release.md`](docs/p1-release.md)
+- 当前状态：**P0 + 全文搜索、离线 Mermaid、独立 HTML/Windows PDF 导出、阅读书签与关闭后位置记忆已实现**
+- 阅读书签与位置记忆：[`docs/reading-library.md`](docs/reading-library.md)；最新检查与 EXE 身份：[`docs/reading-library-release.md`](docs/reading-library-release.md)
+- 前序 P1 使用说明与限制：[`docs/p1-features.md`](docs/p1-features.md)；此前批次的检查记录：[`docs/p1-release.md`](docs/p1-release.md)
   - 打开工作区 → 文件树 → 打开文件 → 编辑 → 保存 → 冲突保护
   - **源码 / 分屏 / 预览**三态视图，默认分屏；源码有语法高亮、行号、当前行高亮、
     撤销重做、`Ctrl+F` 查找面板
@@ -90,6 +91,11 @@ npm run tauri build -- --features custom-protocol  # 打包发布版安装包
 文档格式按钮与编码、视图切换、保存共用一条工具栏；文件名和未保存标记显示在上方标签页中。
 宽窗口仅占一行，窄面板自动换行，保留更多空间显示正文。
 
+工具栏“添加书签”或 `Ctrl+Shift+B` 记录当前阅读位置；预览右键“为此处添加书签”可直接标记对应区块。
+侧栏原有大纲区域可切换“大纲 / 书签”，按文件显示书签、目标行及目录，支持跳转、改名和删除，不增加工具栏行。
+关闭标签或程序后再打开已保存文件，会恢复源码和预览的位置；文本改变时先按有限上下文重定位，失效则回退到原行号。
+这项记忆不会保存未保存全文，未保存草稿仍须正常保存；字号或窗口大小改变后滚动位置可能近似偏移。详见[阅读书签与位置记忆](docs/reading-library.md)。
+
 编码与视图切换均采用紧凑原生下拉；视图入口显示当前模式、图标与箭头，可选择源码、分屏或预览，支持键盘与 Ctrl+\\ 快捷键。「保存 / 已保存」状态可见且按钮宽度稳定。底部「换行：LF / CRLF」显示聚焦文档的换行格式，悬停可查看中文解释；保存保留原格式，空面板不残留上一份文档信息。验收见 [`docs/document-controls-acceptance.md`](docs/document-controls-acceptance.md)。
 
 复制代码按钮会就地显示复制中、已复制或失败重试；标题栏与代码正文使用连续圆角。预览不再显示常驻双击编辑提示，双击编辑功能继续保留。最新验收见 [`docs/code-block-surfaces-acceptance.md`](docs/code-block-surfaces-acceptance.md)。
@@ -120,11 +126,11 @@ pwsh -NoProfile -File scripts/test-native-verification.ps1  # 17 项原生验收
 > `npm run test:rust` 与 `npm run verify` 需要 `cargo` 在 PATH 中
 > （Rust 工具链位于 `C:\Users\86159\.cargo\bin`）。
 
-**当前交付检查（2026-10-01）**：完整执行结果、测试数量、构建资源和根目录 EXE 的字节数/SHA-256 统一记录在 [P1 发布记录](docs/p1-release.md)。此前工作台的本机启动、复制、菜单与窗口检查保留在 [工作台验收](docs/workbench-ui-acceptance.md)，不能替代本轮原生导出实测。
+**当前交付检查（2026-10-01）**：完整执行结果、测试数量、构建资源和根目录 EXE 的字节数/SHA-256 统一记录在 [阅读功能发布记录](docs/reading-library-release.md)。[P1 发布记录](docs/p1-release.md)保留此前搜索、图表与导出批次的历史结果；此前工作台的本机启动、复制、菜单与窗口检查保留在 [工作台验收](docs/workbench-ui-acceptance.md)，不能替代本轮原生导出实测。
 
 回归默认使用无头 Edge、最多 4 个 Vitest 进程及 2 个浏览器进程；原生脚本后台检查不启动应用或发送桌面输入。原生保存/覆盖对话框和实际 WebView2 PDF 回调本轮未实机操作，修正后的前台菜单整脚本也未重跑。
 
-前端包含 **15 例文档一致性检查**（src/docs.test.ts）：版本/变更记录、R-01–R-47 编号、连续决策、当前缺口、导出授权与路线清单都会检查。历史缺口不会当成当前状态。
+文档一致性检查（src/docs.test.ts）覆盖版本/变更记录、R-01–R-49 编号、连续决策、当前缺口、导出授权、阅读存储边界与路线清单。最新实际数量见发布记录，历史缺口不会当成当前状态。
 
 单元测试对编辑器采用**两层策略**：`EditorPane` / `App` 层用同接口的替身（编辑器内核在 jsdom 起不来），
 `SourceEditor.test.tsx` 则在 jsdom 里跑**真 CodeMirror**（stub 掉 ResizeObserver），
@@ -178,7 +184,7 @@ e2e/*.spec.ts         # 端到端测试
 ├── README.md              # 本文件
 ├── .gitattributes         # 行尾策略：仓库内 LF；.bat/.ps1 强制 CRLF
 ├── docs/
-│   ├── requirements.md    # 需求基线（v0.19）
+│   ├── requirements.md    # 需求基线（v0.20）
 │   └── spec.md            # 决策轨迹与实现记录（活文档，须随改动更新）
 ├── scripts/
 │   ├── setup-tauri-toolchain.ps1   # 工具链自检 / 安装（带 BOM 的 UTF-8，CRLF）
@@ -237,12 +243,12 @@ e2e/*.spec.ts         # 端到端测试
 ## 已完成 / 待办
 
 **已完成**
-- [x] 需求基线文档 `docs/requirements.md` v0.19；`docs/spec.md` 决策轨迹与实现记录
+- [x] 需求基线文档 `docs/requirements.md` v0.20；`docs/spec.md` 决策轨迹与实现记录
 - [x] Rust 工具链安装并通过端到端验证（`cargo new` → `cargo build` → 运行产物输出）
 - [x] Tauri 2 脚手架（React + TS + Vite）合并进仓库根
 - [x] 前端构建通过（tsc 无类型错误 + vite build）
 - [x] 自包含发布 EXE 构建（`npm run build:exe`，Tauri custom protocol 内嵌前端，并校验根目录副本）
-- [x] **当前测试基线**：前端/Rust/真实文件系统/Edge 端到端测试覆盖主链路；本轮实际结果见 P1 发布记录
+- [x] **当前测试基线**：前端/Rust/真实文件系统/Edge 端到端测试覆盖主链路；本轮实际结果见阅读功能发布记录
 - [x] **文档一致性检查**纳入测试（`src/docs.test.ts`），保证文档不脱节、缺口披露不被删
 - [x] **StorageProvider 契约层（前端）**：接口、错误分类、路径边界、内存实现
 - [x] **StorageProvider 实现（Rust）**：路径边界（含符号链接防护）、编码与行尾保持、
@@ -295,7 +301,17 @@ e2e/*.spec.ts         # 端到端测试
 
 使用、资源上限、Tiny 图表限制及 PDF 超时行为见 [P1 功能说明](docs/p1-features.md)。
 
-**仍需推进**：书签/关闭后位置记忆、Git 界面、长图导出、文件关联、安装更新、跨平台；检查缺口包括原生选择器和打印实测、英文查找面板、源码代码围栏内嵌语言高亮、十万行/跨机器性能、完整 AA。详细路线见需求第 12 节。
+**阅读功能增补**
+
+- 已实现 R-48 阅读书签：当前阅读位置、预览区块右键入口，侧栏分组、跳转、重命名与删除。
+- 已实现 R-49 关闭后位置记忆：源码/预览分别记录位置，内容变化时重定位；根目录移除后记录保留，重新加载可恢复。
+- 本地记录最多 200 个书签和最近 200 份文档位置，名称最多 80 字符、上下文最多 160 字符，总 JSON 不超过 1 MiB。
+- 自动位置的有限上下文来自已保存 baseline；显式书签可含用户主动保存的当前草稿片段。没有未保存全文恢复。
+- 写入失败或遇到未来版本时，本窗口本次会话转为仅内存并显示一次状态栏通知；直到重开都不会再覆盖其他窗口记录。
+
+使用及持久化边界见[阅读书签与位置记忆](docs/reading-library.md)。
+
+**仍需推进**：Git 界面、长图导出、文件关联、安装更新、跨平台；检查缺口包括原生选择器和打印实测、英文查找面板、源码代码围栏内嵌语言高亮、十万行/跨机器性能、完整 AA。详细路线见需求第 12 节。
 
 **既有取舍**：字面美元符号请写成反斜杠转义；删除/丢弃改动采用应用内确认，避免历史原生 ask() 布尔返回异常。Ctrl+B/I/K 已在 CodeMirror 命令层实现；早期不可达现象保留在 D31 历史记录。
 

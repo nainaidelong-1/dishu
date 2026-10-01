@@ -5,7 +5,7 @@
  * 根因就是此前只有源码视图。这里把它变成断言，防止将来有人把默认改回源码。
  */
 
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { useState } from "react";
 
@@ -262,6 +262,114 @@ describe("EditorPane · 视图模式", () => {
 });
 
 describe("EditorPane · 既有行为不能被视觉改动破坏", () => {
+  it("rearms preview readiness when the same pane switches split and preview, allowing scroll updates", async () => {
+    const frames: FrameRequestCallback[] = [];
+    const raf = vi.spyOn(window, "requestAnimationFrame").mockImplementation(callback => frames.push(callback));
+    const scrollTo = vi.fn();
+    const originalScrollTo = HTMLElement.prototype.scrollTo;
+    HTMLElement.prototype.scrollTo = scrollTo;
+    const flushFrames = (): void => { act(() => { for (const frame of frames.splice(0)) frame(0); }); };
+    try {
+      const changed = vi.fn();
+      renderPane({
+        file: file("scroll.md", "# Reading\n\nFirst paragraph\n\nSecond paragraph"),
+        viewState: { mode: "split", selection: { from: 0, to: 0 }, caretLine: 1, caretColumn: 1, sourceScrollTop: 0, previewScrollTop: 240 },
+        previewRef: { current: null }, onViewStateChange: changed,
+      });
+      const preview = screen.getByTestId("preview");
+      await waitFor(() => expect(frames.length).toBeGreaterThan(0));
+      flushFrames();
+      for (const [mode, top] of [["preview", 125], ["split", 175]] as const) {
+        scrollTo.mockClear();
+        fireEvent.change(screen.getByTestId("view-mode-select"), { target: { value: mode } });
+        // Both modes reuse the preview DOM; its rendered callback must still run.
+        expect(screen.getByTestId("preview")).toBe(preview);
+        expect(frames.length).toBeGreaterThan(0);
+        flushFrames();
+        expect(scrollTo).toHaveBeenCalledWith({ top: 240, behavior: "instant" });
+        changed.mockClear();
+        preview.scrollTop = top;
+        fireEvent.scroll(preview);
+        expect(changed).not.toHaveBeenCalled();
+        await waitFor(() => expect(changed).toHaveBeenCalledWith(expect.objectContaining({ previewScrollTop: top })));
+      }
+    } finally {
+      raf.mockRestore();
+      HTMLElement.prototype.scrollTo = originalScrollTo;
+    }
+  });
+
+  it("keeps navigation pending across stale preview DOM and an obsolete rendered frame until current source is mapped", async () => {
+    const frames: FrameRequestCallback[] = [];
+    const raf = vi.spyOn(window, "requestAnimationFrame").mockImplementation(callback => frames.push(callback));
+    const scrollIntoView = vi.fn();
+    const originalScrollIntoView = HTMLElement.prototype.scrollIntoView;
+    HTMLElement.prototype.scrollIntoView = scrollIntoView;
+    const flushFrames = (): void => { act(() => { for (const frame of frames.splice(0)) frame(0); }); };
+    try {
+      const previewRef = { current: null };
+      const handled = vi.fn();
+      const { view, handlers } = renderPane({ file: file("moving.md", "# Before\n\nObsolete paragraph"), previewRef });
+      const preview = screen.getByTestId("preview");
+      await waitFor(() => expect(frames.length).toBeGreaterThan(0));
+      scrollIntoView.mockClear();
+      const next = `# Updated\n\n${"New material before the target.\n\n".repeat(8)}Latest destination\n\nAfter target`;
+      const from = next.indexOf("Latest destination");
+      view.rerender(<EditorPaneHarness {...handlers} file={file("moving.md", next)} isDirty={true} externallyChanged={false}
+        busy={false} splitRatio={0.5} previewRef={previewRef}
+        navigation={{ requestId: 17, range: { from, to: from + "Latest destination".length } }} onNavigationHandled={handled} />);
+      // Debouncing deliberately leaves the old article while the new source is pending.
+      expect(screen.getByTestId("preview")).toBe(preview);
+      expect(screen.getByRole("heading", { name: "Before" })).toBeInTheDocument();
+      expect(screen.queryByRole("heading", { name: "Updated" })).toBeNull();
+      expect(handled).toHaveBeenCalledExactlyOnceWith(17);
+      expect(scrollIntoView).not.toHaveBeenCalled();
+      // The old onRendered frame must not consume the new navigation request.
+      flushFrames();
+      expect(scrollIntoView).not.toHaveBeenCalled();
+      await screen.findByRole("heading", { name: "Updated" });
+      expect(screen.queryByRole("heading", { name: "Before" })).toBeNull();
+      await waitFor(() => expect(frames.length).toBeGreaterThan(0));
+      flushFrames();
+      const instantTargets = scrollIntoView.mock.calls.flatMap((args, index) => args[0]?.behavior === "instant"
+        ? [scrollIntoView.mock.contexts[index] as HTMLElement] : []);
+      expect(instantTargets).toHaveLength(1);
+      expect(instantTargets[0]).toHaveTextContent("Latest destination");
+      expect(instantTargets[0]).toHaveAttribute("data-source-start", String(from));
+      expect(instantTargets[0].isConnected).toBe(true);
+      expect(handled).toHaveBeenCalledTimes(1);
+    } finally {
+      raf.mockRestore();
+      HTMLElement.prototype.scrollIntoView = originalScrollIntoView;
+    }
+  });
+
+  it("restores saved preview scrolling before applying an explicit heading jump", async () => {
+    const scrollTo = vi.fn();
+    const scrollIntoView = vi.fn();
+    const originalScrollTo = HTMLElement.prototype.scrollTo;
+    const originalScrollIntoView = HTMLElement.prototype.scrollIntoView;
+    HTMLElement.prototype.scrollTo = scrollTo;
+    HTMLElement.prototype.scrollIntoView = scrollIntoView;
+    try {
+      const handled = vi.fn();
+      renderPane({
+        file: file("jump.md", "# Start\n\n## Destination\n\nend"),
+        viewState: { mode: "split", selection: { from: 0, to: 0 }, caretLine: 1, caretColumn: 1, sourceScrollTop: 0, previewScrollTop: 240 },
+        previewRef: { current: null }, previewHeading: "destination", onPreviewHeadingHandled: handled,
+      });
+      await waitFor(() => expect(handled).toHaveBeenCalledWith("destination"));
+      expect(scrollTo).toHaveBeenCalledWith({ top: 240, behavior: "instant" });
+      expect(scrollIntoView).toHaveBeenCalledWith({ block: "start", behavior: "smooth" });
+      const headingCall = scrollIntoView.mock.calls.findIndex((args, index) => args[0]?.behavior === "smooth"
+        && (scrollIntoView.mock.contexts[index] as HTMLElement).textContent === "Destination");
+      expect(headingCall).toBeGreaterThanOrEqual(0);
+      expect(scrollTo.mock.invocationCallOrder[0]).toBeLessThan(scrollIntoView.mock.invocationCallOrder[headingCall]);
+    } finally {
+      HTMLElement.prototype.scrollTo = originalScrollTo;
+      HTMLElement.prototype.scrollIntoView = originalScrollIntoView;
+    }
+  });
   it("文档工具栏不再显示难理解的行尾标签", () => {
     renderPane({ file: { ...file("windows.md"), eol: "crlf" } });
     expect(screen.queryByTestId("eol-chip")).toBeNull();

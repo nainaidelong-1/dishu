@@ -1,0 +1,27 @@
+
+ RUN  v5.0.0 D:/桌面/md阅读器
+
+ ❯ src/components/EditorPane.test.tsx (32 tests | 1 failed) 534ms
+   ❯ EditorPane · 既有行为不能被视觉改动破坏 (8)
+     × restores saved preview scrolling before applying an explicit heading jump 75ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/components/EditorPane.test.tsx > EditorPane · 既有行为不能被视觉改动破坏 > restores saved preview scrolling before applying an explicit heading jump
+AssertionError: expected 30 to be less than 28
+ ❯ src/components/EditorPane.test.tsx:282:52
+    280|       expect(scrollTo).toHaveBeenCalledWith({ top: 240, behavior: "ins…
+    281|       expect(scrollIntoView).toHaveBeenCalledWith({ block: "start", be…
+    282|       expect(scrollTo.mock.invocationCallOrder[0]).toBeLessThan(scroll…
+       |                                                    ^
+    283|     } finally {
+    284|       HTMLElement.prototype.scrollTo = originalScrollTo;
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 31 passed (32)
+   Start at  21:35:23
+   Duration  3.51s (environment 42%, import 25%, tests 16%, setup 9%, transform 8%)
+

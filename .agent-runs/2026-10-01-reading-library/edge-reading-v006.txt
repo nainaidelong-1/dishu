@@ -1,0 +1,24 @@
+[WebServer] (node:29932) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+
+Running 13 tests using 2 workers
+
+(node:12032) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:24144) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ok  1 [edge] › e2e\reading-library.spec.ts:11:1 › bookmarks manage and jump in a preview without duplicating the tab (3.1s)
+  ok  2 [edge] › e2e\reading-library.spec.ts:31:1 › closing and reopening restores the source caret and pixel scroll (3.9s)
+  ok  4 [edge] › e2e\reading-library.spec.ts:77:1 › bookmarks and original document reading position survive page restart (1.7s)
+  ok  3 [edge] › e2e\reading-library.spec.ts:52:1 › captures preview scrolling immediately before closing and waits for rendered layout (4.0s)
+  ok  6 [edge] › e2e\reading-library.spec.ts:110:1 › removing a root hides its bookmarks and reloading it exposes them again (1.4s)
+  ok  5 [edge] › e2e\reading-library.spec.ts:95:1 › fresh shared storage and storage events retain another window's bookmarks (3.7s)
+  ok  7 [edge] › e2e\reading-library.spec.ts:120:1 › bookmark controls remain reachable for plain text and headingless Markdown (1.9s)
+  ok  9 [edge] › e2e\reading-library.spec.ts:155:1 › split-mode preview bookmarks scroll both visible views without replacing source text (1.7s)
+  ok  8 [edge] › e2e\reading-library.spec.ts:133:1 › renaming migrates bookmarks and confirmed deletion removes only that file's records (2.8s)
+  ok 10 [edge] › e2e\reading-library.spec.ts:168:1 › cancel preserves a draft, discard closes it, and automatic reading records omit new draft snippets (2.0s)
+  ok 11 [edge] › e2e\reading-library.spec.ts:184:1 › split-mode toolbar bookmarks follow the last operated reading surface (3.9s)
+  ok 12 [edge] › e2e\reading-library.spec.ts:224:1 › preview scrolling keeps updating reading memory after repeated mode changes (2.7s)
+  ok 13 [edge] › e2e\reading-library.spec.ts:237:1 › a restored split view defaults new toolbar bookmarks to the visible preview (1.6s)
+
+  13 passed (21.9s)

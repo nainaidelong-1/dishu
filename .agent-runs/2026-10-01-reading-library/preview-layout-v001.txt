@@ -1,0 +1,13 @@
+
+> mdreader@0.1.0 test
+> vitest run src/components/PreviewPane.test.tsx src/components/PreviewPane.layout.test.tsx
+
+
+ RUN  v5.0.0 D:/桌面/md阅读器
+
+
+ Test Files  2 passed (2)
+      Tests  42 passed (42)
+   Start at  21:49:28
+   Duration  3.27s (environment 42%, import 25%, tests 16%, setup 11%, transform 6%)
+

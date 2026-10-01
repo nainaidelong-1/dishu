@@ -1,0 +1,27 @@
+
+ RUN  v5.0.0 D:/桌面/md阅读器
+
+ ❯ src/components/EditorPane.test.tsx (32 tests | 1 failed) 508ms
+   ❯ EditorPane · 既有行为不能被视觉改动破坏 (8)
+     × restores saved preview scrolling before applying an explicit heading jump 85ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/components/EditorPane.test.tsx > EditorPane · 既有行为不能被视觉改动破坏 > restores saved preview scrolling before applying an explicit heading jump
+AssertionError: expected -1 to be greater than or equal to 0
+ ❯ src/components/EditorPane.test.tsx:284:27
+    282|       const headingCall = scrollIntoView.mock.calls.findIndex((args, i…
+    283|         && (scrollIntoView.mock.contexts[index] as HTMLElement).id ===…
+    284|       expect(headingCall).toBeGreaterThanOrEqual(0);
+       |                           ^
+    285|       expect(scrollTo.mock.invocationCallOrder[0]).toBeLessThan(scroll…
+    286|     } finally {
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 31 passed (32)
+   Start at  21:35:51
+   Duration  2.84s (environment 39%, import 24%, tests 19%, transform 9%, setup 9%)
+

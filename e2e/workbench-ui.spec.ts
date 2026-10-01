@@ -46,6 +46,25 @@ async function openReport(page: Page) {
   await page.getByTestId("view-mode-select").selectOption("preview");
   await expect(page.getByRole("heading", { name: "清晰的阅读工作台", exact: true })).toBeVisible();
   await expect(page.locator(".katex")).toBeVisible();
+  // Visible Markdown can precede the next-frame reading-position restore and
+  // selection's smooth scroll. A late scroll legitimately dismisses hover help.
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+    await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+  });
+  let previous: string | undefined;
+  let stableSamples = 0;
+  await expect.poll(async () => {
+    const snapshot = await page.getByTestId("preview").evaluate(element => {
+      const source = element.closest(".document-panel")?.querySelector(".cm-scroller");
+      return JSON.stringify([element.scrollTop, element.scrollHeight, element.clientHeight, source?.scrollTop ?? 0]);
+    });
+    stableSamples = snapshot === previous ? stableSamples + 1 : 1;
+    previous = snapshot;
+    return stableSamples;
+  }, { intervals: [50, 75, 100] }).toBeGreaterThanOrEqual(4);
+  // Ensure the next hover starts with a real pointerover after initialization.
+  await leaveHint(page);
 }
 
 async function capture(page: Page, name: string) {

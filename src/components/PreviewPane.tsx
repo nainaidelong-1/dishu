@@ -46,6 +46,9 @@ export interface HeadingInfo {
 }
 
 export interface PreviewPaneProps {
+  /** Source mappings and asynchronous diagrams are ready for position restoration. */
+  onRendered?(source: string): void;
+  onBookmark?(offset: number): void;
   contextMenuItems?: () => ContextMenuItem[];
   markdown: string;
   /** Current CodeMirror selection (R-40), measured in UTF-16 source offsets. */
@@ -76,6 +79,8 @@ export interface PreviewPaneProps {
 }
 
 export function PreviewPane({
+  onRendered,
+  onBookmark,
   contextMenuItems,
   markdown,
   sourceRange,
@@ -97,6 +102,7 @@ export function PreviewPane({
   // 而"边打字边重算"被节流。两者各自的期望行为都满足。
   const debounced = useDebouncedValue(markdown, debounceMs);
   const { html, source: settled, error: renderError } = useRenderedMarkdown(debounced, imageSrc);
+  const [layoutReady, setLayoutReady] = useState<{ html: string; source: string; signal: AbortSignal } | null>(null);
   const internalRef = useRef<HTMLDivElement>(null);
   const containerRef = externalContainerRef ?? internalRef;
   /** 点击放大中的图片（R-18）；null 表示没有 */
@@ -264,6 +270,11 @@ export function PreviewPane({
     const href = target?.closest("a")?.getAttribute("href");
     const sharedItems = contextMenuItems?.() ?? [];
     const items: ContextMenuItem[] = [
+      ...(onBookmark ? [{ id: "bookmark-block", label: "为此处添加书签", icon: "book" as const, disabled: settled !== markdown, onSelect: () => {
+        const mapped = target?.closest("[data-source-start]") ?? editable;
+        const offset = Number(mapped?.getAttribute("data-source-start") ?? editable?.getAttribute("data-block-start") ?? editable?.getAttribute("data-edit-start") ?? 0);
+        onBookmark(Number.isFinite(offset) ? offset : 0);
+      } }] : []),
       { id: "edit-block", label: "编辑此区块", icon: "edit", disabled: !editable || settled !== markdown || !(onSourceEdit || onChange), onSelect: () => beginEditTarget(target) },
       ...(code !== undefined && code !== null ? [{ id: "copy-code", label: "复制代码", icon: "code" as const, onSelect: () => { void copyText(code, onNotice, "代码已复制"); } }] : []),
       ...(href ? [{ id: "copy-link", label: "复制链接地址", icon: "link" as const, onSelect: () => { void copyText(href, onNotice, "链接地址已复制"); } }] : []),
@@ -436,15 +447,31 @@ export function PreviewPane({
     );
   }, [html, containerRef, onHeadings]);
 
-  // Controls live outside editable code so labels never become document text.
+  useEffect(() => {
+    if (layoutReady && !layoutReady.signal.aborted && layoutReady.html === html
+      && layoutReady.source === settled && settled === markdown) onRendered?.(settled);
+  }, [html, settled, markdown, layoutReady, onRendered]);
+
+  // Diagrams can expand the document asynchronously. Restore a reading position
+  // only after this HTML/source batch has its final diagrams or error fallbacks.
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
     const request = new AbortController();
-    void renderMermaidBlocks(container, { signal: request.signal });
+    const ready = (): void => {
+      if (!request.signal.aborted && container.isConnected) setLayoutReady({ html, source: settled, signal: request.signal });
+    };
+    void renderMermaidBlocks(container, { signal: request.signal }).then(ready).catch(error => {
+      if (request.signal.aborted || !container.isConnected) return;
+      currentPropsRef.current.onNotice?.(`图表预览处理失败：${String(error)}`);
+      ready();
+    });
     return () => request.abort();
-  }, [html, containerRef]);
+    // Callback/mode changes must not redraw diagrams on the same rendered DOM.
+    // A completed task's aborted signal also prevents stale A→B→A readiness.
+  }, [html, settled]);
 
+  // Controls live outside editable code so labels never become document text.
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;

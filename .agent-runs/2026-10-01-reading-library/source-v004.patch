@@ -1,0 +1,3318 @@
+diff --git a/README.md b/README.md
+index 0f18534..fcd4661 100644
+--- a/README.md
++++ b/README.md
+@@ -5,11 +5,12 @@
+ 
+ - 技术栈：**Tauri 2 + React + TypeScript + Vite + CodeMirror 6**（源码编辑）+
+   **remark / rehype + rehype-sanitize**（Markdown 渲染，全部本地打包，无 CDN）
+-- 需求基线：**[`docs/requirements.md`](docs/requirements.md)**（当前 v0.19）
++- 需求基线：**[`docs/requirements.md`](docs/requirements.md)**（当前 v0.20）
+ - P0 功能清单、快捷键及检查步骤：[`docs/p0-acceptance.md`](docs/p0-acceptance.md)
+ - 决策轨迹与实现记录：**[`docs/spec.md`](docs/spec.md)**（活文档，与代码改动同步更新）
+-- 当前状态：**P0 + 全文搜索、离线 Mermaid、独立 HTML/Windows PDF 导出已实现**
+-- P1 使用说明与限制：[`docs/p1-features.md`](docs/p1-features.md)；最终检查与 EXE 身份：[`docs/p1-release.md`](docs/p1-release.md)
++- 当前状态：**P0 + 全文搜索、离线 Mermaid、独立 HTML/Windows PDF 导出、阅读书签与关闭后位置记忆已实现**
++- 阅读书签与位置记忆：[`docs/reading-library.md`](docs/reading-library.md)；最新检查与 EXE 身份：[`docs/reading-library-release.md`](docs/reading-library-release.md)
++- 前序 P1 使用说明与限制：[`docs/p1-features.md`](docs/p1-features.md)；此前批次的检查记录：[`docs/p1-release.md`](docs/p1-release.md)
+   - 打开工作区 → 文件树 → 打开文件 → 编辑 → 保存 → 冲突保护
+   - **源码 / 分屏 / 预览**三态视图，默认分屏；源码有语法高亮、行号、当前行高亮、
+     撤销重做、`Ctrl+F` 查找面板
+@@ -90,6 +91,11 @@ npm run tauri build -- --features custom-protocol  # 打包发布版安装包
+ 文档格式按钮与编码、视图切换、保存共用一条工具栏；文件名和未保存标记显示在上方标签页中。
+ 宽窗口仅占一行，窄面板自动换行，保留更多空间显示正文。
+ 
++工具栏“添加书签”或 `Ctrl+Shift+B` 记录当前阅读位置；预览右键“为此处添加书签”可直接标记对应区块。
++侧栏原有大纲区域可切换“大纲 / 书签”，按文件显示书签、目标行及目录，支持跳转、改名和删除，不增加工具栏行。
++关闭标签或程序后再打开已保存文件，会恢复源码和预览的位置；文本改变时先按有限上下文重定位，失效则回退到原行号。
++这项记忆不会保存未保存全文，未保存草稿仍须正常保存；字号或窗口大小改变后滚动位置可能近似偏移。详见[阅读书签与位置记忆](docs/reading-library.md)。
++
+ 编码与视图切换均采用紧凑原生下拉；视图入口显示当前模式、图标与箭头，可选择源码、分屏或预览，支持键盘与 Ctrl+\\ 快捷键。「保存 / 已保存」状态可见且按钮宽度稳定。底部「换行：LF / CRLF」显示聚焦文档的换行格式，悬停可查看中文解释；保存保留原格式，空面板不残留上一份文档信息。验收见 [`docs/document-controls-acceptance.md`](docs/document-controls-acceptance.md)。
+ 
+ 复制代码按钮会就地显示复制中、已复制或失败重试；标题栏与代码正文使用连续圆角。预览不再显示常驻双击编辑提示，双击编辑功能继续保留。最新验收见 [`docs/code-block-surfaces-acceptance.md`](docs/code-block-surfaces-acceptance.md)。
+@@ -120,11 +126,11 @@ pwsh -NoProfile -File scripts/test-native-verification.ps1  # 17 项原生验收
+ > `npm run test:rust` 与 `npm run verify` 需要 `cargo` 在 PATH 中
+ > （Rust 工具链位于 `C:\Users\86159\.cargo\bin`）。
+ 
+-**当前交付检查（2026-10-01）**：完整执行结果、测试数量、构建资源和根目录 EXE 的字节数/SHA-256 统一记录在 [P1 发布记录](docs/p1-release.md)。此前工作台的本机启动、复制、菜单与窗口检查保留在 [工作台验收](docs/workbench-ui-acceptance.md)，不能替代本轮原生导出实测。
++**当前交付检查（2026-10-01）**：完整执行结果、测试数量、构建资源和根目录 EXE 的字节数/SHA-256 统一记录在 [阅读功能发布记录](docs/reading-library-release.md)。[P1 发布记录](docs/p1-release.md)保留此前搜索、图表与导出批次的历史结果；此前工作台的本机启动、复制、菜单与窗口检查保留在 [工作台验收](docs/workbench-ui-acceptance.md)，不能替代本轮原生导出实测。
+ 
+ 回归默认使用无头 Edge、最多 4 个 Vitest 进程及 2 个浏览器进程；原生脚本后台检查不启动应用或发送桌面输入。原生保存/覆盖对话框和实际 WebView2 PDF 回调本轮未实机操作，修正后的前台菜单整脚本也未重跑。
+ 
+-前端包含 **15 例文档一致性检查**（src/docs.test.ts）：版本/变更记录、R-01–R-47 编号、连续决策、当前缺口、导出授权与路线清单都会检查。历史缺口不会当成当前状态。
++文档一致性检查（src/docs.test.ts）覆盖版本/变更记录、R-01–R-49 编号、连续决策、当前缺口、导出授权、阅读存储边界与路线清单。最新实际数量见发布记录，历史缺口不会当成当前状态。
+ 
+ 单元测试对编辑器采用**两层策略**：`EditorPane` / `App` 层用同接口的替身（编辑器内核在 jsdom 起不来），
+ `SourceEditor.test.tsx` 则在 jsdom 里跑**真 CodeMirror**（stub 掉 ResizeObserver），
+@@ -178,7 +184,7 @@ e2e/*.spec.ts         # 端到端测试
+ ├── README.md              # 本文件
+ ├── .gitattributes         # 行尾策略：仓库内 LF；.bat/.ps1 强制 CRLF
+ ├── docs/
+-│   ├── requirements.md    # 需求基线（v0.19）
++│   ├── requirements.md    # 需求基线（v0.20）
+ │   └── spec.md            # 决策轨迹与实现记录（活文档，须随改动更新）
+ ├── scripts/
+ │   ├── setup-tauri-toolchain.ps1   # 工具链自检 / 安装（带 BOM 的 UTF-8，CRLF）
+@@ -237,12 +243,12 @@ e2e/*.spec.ts         # 端到端测试
+ ## 已完成 / 待办
+ 
+ **已完成**
+-- [x] 需求基线文档 `docs/requirements.md` v0.19；`docs/spec.md` 决策轨迹与实现记录
++- [x] 需求基线文档 `docs/requirements.md` v0.20；`docs/spec.md` 决策轨迹与实现记录
+ - [x] Rust 工具链安装并通过端到端验证（`cargo new` → `cargo build` → 运行产物输出）
+ - [x] Tauri 2 脚手架（React + TS + Vite）合并进仓库根
+ - [x] 前端构建通过（tsc 无类型错误 + vite build）
+ - [x] 自包含发布 EXE 构建（`npm run build:exe`，Tauri custom protocol 内嵌前端，并校验根目录副本）
+-- [x] **当前测试基线**：前端/Rust/真实文件系统/Edge 端到端测试覆盖主链路；本轮实际结果见 P1 发布记录
++- [x] **当前测试基线**：前端/Rust/真实文件系统/Edge 端到端测试覆盖主链路；本轮实际结果见阅读功能发布记录
+ - [x] **文档一致性检查**纳入测试（`src/docs.test.ts`），保证文档不脱节、缺口披露不被删
+ - [x] **StorageProvider 契约层（前端）**：接口、错误分类、路径边界、内存实现
+ - [x] **StorageProvider 实现（Rust）**：路径边界（含符号链接防护）、编码与行尾保持、
+@@ -295,7 +301,17 @@ e2e/*.spec.ts         # 端到端测试
+ 
+ 使用、资源上限、Tiny 图表限制及 PDF 超时行为见 [P1 功能说明](docs/p1-features.md)。
+ 
+-**仍需推进**：书签/关闭后位置记忆、Git 界面、长图导出、文件关联、安装更新、跨平台；检查缺口包括原生选择器和打印实测、英文查找面板、源码代码围栏内嵌语言高亮、十万行/跨机器性能、完整 AA。详细路线见需求第 12 节。
++**阅读功能增补**
++
++- 已实现 R-48 阅读书签：当前阅读位置、预览区块右键入口，侧栏分组、跳转、重命名与删除。
++- 已实现 R-49 关闭后位置记忆：源码/预览分别记录位置，内容变化时重定位；根目录移除后记录保留，重新加载可恢复。
++- 本地记录最多 200 个书签和最近 200 份文档位置，名称最多 80 字符、上下文最多 160 字符，总 JSON 不超过 1 MiB。
++- 自动位置的有限上下文来自已保存 baseline；显式书签可含用户主动保存的当前草稿片段。没有未保存全文恢复。
++- 写入失败或遇到未来版本时，本窗口本次会话转为仅内存并显示一次状态栏通知；直到重开都不会再覆盖其他窗口记录。
++
++使用及持久化边界见[阅读书签与位置记忆](docs/reading-library.md)。
++
++**仍需推进**：Git 界面、长图导出、文件关联、安装更新、跨平台；检查缺口包括原生选择器和打印实测、英文查找面板、源码代码围栏内嵌语言高亮、十万行/跨机器性能、完整 AA。详细路线见需求第 12 节。
+ 
+ **既有取舍**：字面美元符号请写成反斜杠转义；删除/丢弃改动采用应用内确认，避免历史原生 ask() 布尔返回异常。Ctrl+B/I/K 已在 CodeMirror 命令层实现；早期不可达现象保留在 D31 历史记录。
+ 
+diff --git a/docs/reading-library.md b/docs/reading-library.md
+new file mode 100644
+index 0000000..cbec8f5
+--- /dev/null
++++ b/docs/reading-library.md
+@@ -0,0 +1,57 @@
++# 阅读书签与位置记忆（R-48 / R-49）
++
++本文说明 2026-10-01 新增的阅读功能。最新执行结果与根目录 EXE 身份见[阅读功能发布记录](reading-library-release.md)；搜索、Mermaid 与 HTML/PDF 的用法仍见[P1 功能说明](p1-features.md)。
++
++## 添加和管理书签
++
++- 文档工具栏选择“添加书签”，或按 `Ctrl+Shift+B`，标记当前阅读位置。
++- 分屏时以最近操作的正文侧为准：源码侧使用光标位置，预览侧使用当前视口首个可见区块；点击工具栏不会改变所选侧。
++- 程序重开后尚未操作正文的分屏，默认标记预览视口；操作源码后再添加则标记源码光标。
++- 在预览正文区块上右键，选择“为此处添加书签”，标记点击处的源码位置。
++- 侧栏原大纲区域可切换“大纲 / 书签”。两种列表共用原有空间，不增加工具栏行。
++- 书签按根目录与相对文件路径分组，显示名称、文件名、路径、根目录和目标行。不同目录里的同名文件分别展示。
++- 点击书签跳转；修改名称在行内完成，`Enter` 或失焦提交，`Esc` 取消，空名不提交。删除书签只删除记录，不删除原文件。
++- 编辑名称期间删除书签不会误提交未完成名称；记录被其他窗口删除、改名或根目录被卸载后，过期编辑取消。
++
++只展示已加载目录的书签。从程序移除根目录后记录保留，列表提示“另有 X 个书签，重新加载对应目录后可查看”；重新加载该根目录后书签重显。
++
++## 关闭后恢复阅读位置
++
++正常关闭标签或程序后再次打开文件，可恢复视图模式、源码选区与滚动位置，以及预览阅读位置。源码和预览分别保存锚点，不用其中一个位置覆盖另一个位置。
++
++- 文本未改变时，利用原像素滚动值恢复。
++- 内容发生变化时，按有限上下文重新匹配，多个相同片段优先选择距旧行最近的位置。
++- 上下文已失效时，回退到原行号并限定到当前文件范围。
++- 字号、缩放、窗口尺寸或排版改变后，像素滚动可能有近似偏移，不保证原屏幕像素一一对应。
++
++**自动位置与主动书签的数据来源不同**：自动位置只记录已保存 baseline 的有限上下文；当前草稿中的新片段不会自动存入阅读位置。显式书签是用户主动保存的位置，名称和上下文可包含当前草稿片段；即使如此也只保存有限片段，没有未保存全文恢复。
++
++未保存草稿仍需要 `Ctrl+S` 正常保存。重开文件从磁盘读取正文，阅读记录不包含全文、编码后的文件副本或撤销历史，不能恢复关闭/崩溃时丢弃的内容。
++
++## 本地存储与预算
++
++| 项目 | 上限或行为 |
++|---|---|
++| 书签数量 | 最多 200 个书签 |
++| 阅读位置 | 保留最近 200 份文档位置 |
++| 书签名称 | 最多 80 字符 |
++| 上下文片段 | 最多 160 字符，限定到所在行 |
++| 存储大小 | 总 JSON 不超过 1 MiB |
++| 存储形式 | 版本化 localStorage，键为 `mdreader.reading.v1` |
++| 安全校验 | 检查版本、字段、数值和路径，拒绝越界路径与异常结构；Windows/UNC 根目录与相对路径规范化 |
++
++书签和位置仅存本机 WebView 数据，不修改 Markdown 原文，也不发起网络请求。应用内文件或目录改名会迁移记录；真正回收文件/目录成功后清理相关记录；从程序移除根目录只停止加载，记录保留。
++
++外部工具改名不会自动推断文件新身份。清理 WebView 数据会清除阅读记录和书签，安装目录中的 EXE 不是这些记录的备份。
++
++## 多窗口及失败处理
++
++每次写入前读取最新记录，并通过 `storage` 事件接收其他窗口的变化。同一位置最后写入为准；localStorage 无跨窗口事务，两个窗口同时写入仍可能发生覆盖。窗口分离继续使用既有草稿/视图转交流程，阅读记录不是新的全文同步服务。
++
++写入失败或遇到未来版本记录时，本窗口本次会话转为仅内存，显示一次状态栏通知。直到重开不会再覆盖其他窗口记录；本窗口后续新增/修改仍可在本次会话使用，关闭后不会持久保留。其他窗口的合法记录不会被该窗口用内存状态反写覆盖。
++
++## 检查边界
++
++书签、位置结构、容量、路径、重定位、存储失败、组件交互和应用接线使用无界面单元测试；浏览器回归使用无头 Edge。最终实际数量和构建记录见[阅读功能发布记录](reading-library-release.md)，本文不预填测试总量或 EXE 哈希。
++
++目录选择器确认、原生导出保存/覆盖对话框与实际 WebView2 PDF 打印回调尚未实机验证；完整 WCAG AA 审计、Windows 10/旧运行库与跨机器性能仍未认证。原生前台检查只在用户允许的时段进行，不弹窗占用用户正在工作的桌面。
+diff --git a/docs/requirements.md b/docs/requirements.md
+index a535b19..f04ba09 100644
+--- a/docs/requirements.md
++++ b/docs/requirements.md
+@@ -2,10 +2,10 @@
+ 
+ | 项 | 内容 |
+ |---|---|
+-| 文档版本 | **v0.19** |
++| 文档版本 | **v0.20** |
+ | 日期 | 2026-10-01 |
+-| 当前状态 | P0 功能已实现；R-45–R-47 已实现；检查范围见 p0-acceptance.md 与 p1-release.md |
+-| 首版范围 | **P0**；本轮按用户授权追加 P1 的 R-45–R-47 |
++| 当前状态 | P0 功能已实现；R-45–R-49 已实现；当前检查范围见 p0-acceptance.md 与 reading-library-release.md |
++| 首版范围 | **P0**；随后按用户授权追加 P1 的 R-45–R-49 |
+ | 关联约定 | 见仓库根目录 `AGENTS.md`（每次改动必须提交 commit 并更新测试） |
+ | 前序版本 | v0.3（框架定稿）← v0.2（框架待定）← v0.1（网页端方向），变更点见第 14 节 |
+ | **开工阻塞项** | **无**。Rust 工具链已于 2026-09-14 安装并端到端验证通过（见 4.1.1） |
+@@ -24,7 +24,7 @@
+ | 1 | 产品形态 | **本地程序**（本机安装运行的桌面应用） | 不受浏览器沙箱限制；须处理安装、分发、进程与窗口生命周期 |
+ | 2 | 读写范围 | **完整编辑**（读 + 写 + 文件增删改名） | 必须具备文件 CRUD、保存、脏数据保护、外部改动冲突检测 |
+ | 3 | 首要场景 | **项目文档**（浏览并编辑某个代码库/md 仓库的文档） | 以"文件夹即工作区"为基本模型；后续需跨文件搜索与 Git 状态 |
+-| 4 | 首版范围 | **只做 P0**（2026-09-16 修订：KaTeX 公式提前进 P0；2026-09-27 修订：多文档标签与分屏按 R-42 纳入 P0） | 首版历史范围保留；2026-10-01 追加全文搜索、Mermaid、HTML/PDF 导出，按 R-45–R-47 实施 |
++| 4 | 首版范围 | **只做 P0**（2026-09-16 修订：KaTeX 公式提前进 P0；2026-09-27 修订：多文档标签与分屏按 R-42 纳入 P0） | 首版历史范围保留；2026-10-01 按授权追加全文搜索、Mermaid、HTML/PDF 导出及阅读书签与位置记忆，按 R-45–R-49 实施 |
+ | 5 | 编辑器内核 | **CodeMirror 6** | 源码编辑路线；内核已定，不再评估 Vditor / Monaco 等替代 |
+ | 6 | 桌面框架 | **Tauri 2**（Electron 降为备案） | 原生层语言为 Rust，**须先安装 Rust 工具链**（4.1.1）；跨平台一致性需实测 |
+ 
+@@ -219,7 +219,7 @@
+ 
+ ## 5. P0 功能需求
+ 
+-5.1–5.6 是已确认的 P0；5.7 是本轮用户明确授权的 P1。其他工作仍按第 7、12 节管理。
++5.1–5.6 是已确认的 P0；5.7–5.8 是用户明确授权的 P1。其他工作仍按第 7、12 节管理。
+ 
+ ### 5.1 模块 A：应用与工作区
+ 
+@@ -297,7 +297,7 @@
+ 
+ ---
+ 
+-### 5.7 本轮 P1：检索、图表与导出
++### 5.7 P1：检索、图表与导出
+ 
+ | ID | 需求 | 验收要点 |
+ |---|---|---|
+@@ -305,7 +305,16 @@
+ | R-46 | 离线 Mermaid | mermaid 围栏按需加载本地 Tiny 12.0.0；流程图、时序图等可预览；保留源码复制、精准定位与双击编辑整个围栏；固定严格配置、无远程资源、生成 SVG 单独净化；错误显示源码与原因；记录 Tiny 类型及复杂度限制 |
+ | R-47 | 当前文档 HTML/PDF 导出 | 取点击时草稿，原文及撤销历史不变；独立 UTF-8 HTML 内嵌本地图、KaTeX WOFF2、样式、完成渲染的 Mermaid；等待字体/图片；缺失或危险资源明确拒绝；Windows WebView2 后台 PDF 隐藏程序界面；原生保存对话框选目标及确认覆盖，签发单次授权；临时文件成功后原子替换，失败保留旧目标；超时/取消可见 |
+ 
+-使用入口、大小限制和原生实测边界见 [p1-features.md](p1-features.md)；最终检查与 EXE 身份见 [p1-release.md](p1-release.md)。本轮计划 R48–R50 是状态保留、安全、测试/提交约束，不追加为产品需求编号。
++使用入口、大小限制和原生实测边界见 [p1-features.md](p1-features.md)；此前批次的检查与 EXE 身份保留在 [p1-release.md](p1-release.md)。
++
++### 5.8 P1：阅读书签与位置记忆
++
++| ID | 需求 | 验收要点 |
++|---|---|---|
++| R-48 | 阅读书签 | 工具栏“添加书签”与 Ctrl+Shift+B 记录当前位置；预览右键“为此处添加书签”记录对应区块；原大纲侧栏切换“大纲 / 书签”，不新增工具栏行；按根目录与相对路径分组，显示名称、文件、路径与目标行；支持跳转、行内改名、删除；空名不提交，Enter/失焦提交、Esc 取消；最多 200 个书签、名称 80 字符、上下文 160 字符；显式书签可包含用户主动保存的当前草稿片段；根目录移除后保留记录，重新加载再显示；应用内改名迁移，真正回收后清理相关记录 |
++| R-49 | 关闭后阅读位置记忆 | 每文档分别记忆源码与预览锚点、视图模式、选区与滚动位置，关闭标签/程序后再打开可恢复；最多最近 200 份文档位置；自动位置只保存已保存 baseline 的有限上下文，不存草稿新片段或未保存全文；文本未变时可用像素滚动，内容改变时按上下文在最近旧行重定位，失效回退原行号；字号/窗口变化允许近似偏移；版本化 localStorage 安全校验与 Windows/UNC 路径规范化，总 JSON 不超过 1 MiB；多窗口写前读取最新记录并监听 storage 事件，同一位置最后写入为准，无跨窗口事务；写入失败或未来版本时本窗口本次会话仅内存，直到重开不再覆盖其他窗口记录，并一次状态栏通知 |
++
++使用及数据边界见 [reading-library.md](reading-library.md)；最新检查与 EXE 身份见 [reading-library-release.md](reading-library-release.md)。清理 WebView 数据会清除阅读记录和书签，本功能没有未保存全文恢复。
+ 
+ ---
+ 
+@@ -320,7 +329,7 @@
+ | NFR-05 | 平台 | **P0 只保证 Windows 10/11 桌面端**；架构上不引入阻碍 macOS / Linux 的设计，跨平台实测进 P1 |
+ | NFR-06 | 可用性 | 全部核心操作可键盘完成；焦点可见；对比度达 WCAG AA |
+ | NFR-07 | 工程约定 | 按 `AGENTS.md`：每次改动配套测试并全绿后方可交付；提交粒度与改动一一对应 |
+-| NFR-08 | 测试基线 | 2026-09-14 初始基线为 54 单元 + 1 冒烟；目前覆盖浏览器内存主链路、真实 Rust 文件系统、渲染、安全、编辑历史、检索与导出。最新数量与执行证据见 p1-release.md，历史原生主链路见 spec D34 |
++| NFR-08 | 测试基线 | 2026-09-14 初始基线为 54 单元 + 1 冒烟；目前覆盖浏览器内存主链路、真实 Rust 文件系统、渲染、安全、编辑历史、检索、导出及阅读记录。最新数量与执行证据见 reading-library-release.md；p1-release.md 为此前批次记录，历史原生主链路见 spec D34 |
+ | NFR-09 | 可扩展 | 文件读写抽象为 `StorageProvider`；渲染管线保留 AST 中间层，公式与图表已接入，后续扩展继续遵循安全边界 |
+ | NFR-10 | 资源占用 | Tauri 安装包约 10 MB 量级、常驻内存约 100 MB 内；以实测为准并记录到 README。**若启用 Electron 备案，本指标放宽为约 150 MB 量级 / 约 300 MB 内** |
+ 
+@@ -332,7 +341,6 @@
+ 
+ | 功能 | 归属 |
+ |---|---|
+-| 文档书签、阅读位置记忆 | P1 |
+ | Git 状态标记与提交操作 | P1 |
+ | 长图导出 | P1（HTML/PDF 已按 R-47 实现） |
+ | 系统文件关联（双击 .md 用本程序打开） | P1（需配合安装器） |
+@@ -424,8 +432,9 @@
+ - [x] 编辑/原子保存/编码行尾、CRUD 与回收确认、脏状态和冲突保护；D34 记录真实应用写盘主链路。
+ - [x] GFM、公式、代码高亮/复制、表格、本地图片、链接锚点与恶意内容净化。
+ - [x] 大纲跟随、查找替换、快捷键、主题/字号/行高/宽度/缩放、折叠与专注模式、状态反馈。
+-- [x] 预览源码编辑、双向定位、跨视图/标签撤销；当前 P1 搜索、图表和导出有测试及独立审查。
+-- [x] 测试基线与浏览器「打开 → 编辑 → 保存」主链路已接线；当前证据见 p1-release.md。
++- [x] 预览源码编辑、双向定位、跨视图/标签撤销；P1 搜索、图表和导出有测试及独立审查。
++- [x] 阅读书签与关闭后位置记忆按 R-48/R-49 增补；入口、预算及持久化边界见 reading-library.md。
++- [x] 测试基线与浏览器「打开 → 编辑 → 保存」主链路已接线；当前证据见 reading-library-release.md。
+ - [ ] 在全新机器从零构建/正常启动；Windows 10 和不同 WebView2 版本的完整兼容性。
+ - [ ] 目录选择器确认及实际原生导出对话框/WebView2 PDF 回调的实机检查。
+ - [ ] 物理断网下完整原生操作一遍；当前已覆盖无外部请求、本地资源与内嵌前端。
+@@ -455,7 +464,7 @@
+ 
+ | 阶段 | 内容 |
+ |---|---|
+-| **P1** | 书签与关闭后阅读位置记忆、Git 状态标记、长图导出、系统文件关联、macOS/Linux 实测与打包、更细的中文排版 |
++| **P1** | Git 状态标记、长图导出、系统文件关联、macOS/Linux 实测与打包、更细的中文排版 |
+ | **P2** | 插件系统、wiki 双链与反向链接、高级文档 Diff、演示模式、安装器与自动更新、代码签名、国际化 |
+ | **技术演进** | P0 的 `StorageProvider` 接口使得"换壳"（Tauri ↔ Electron）或"加一个 Web 版后端"都只需新增一个实现，UI 层不动 |
+ 
+@@ -476,6 +485,13 @@
+ 
+ ## 14. 变更记录
+ 
++### v0.20（2026-10-01）相对 v0.19
++
++- 新增 R-48 阅读书签、R-49 关闭后阅读位置记忆；沿用现有工具栏和大纲侧栏，不增加固定行。
++- 明确 200 个书签/200 份位置、80 字符名称、160 字符上下文及 1 MiB JSON 预算；自动位置只取已保存 baseline 片段，显式书签可取用户主动保存的当前草稿片段，没有未保存全文恢复。
++- 明确多窗口最新读取/storage 事件与最后写入限制；写失败或未来版本后本窗口本次会话仅内存，重开前不再写存储；移除目录保留、改名迁移、回收清理。
++- 从后续路线移除已实现的书签与位置记忆，继续保留 Git、长图、文件关联及原生导出/AA/跨机器实测缺口。
++
+ ### v0.19（2026-10-01）相对 v0.18
+ 
+ - 新增 R-45 全文搜索、R-46 离线 Mermaid、R-47 独立 HTML/Windows PDF 导出。
+diff --git a/docs/spec.md b/docs/spec.md
+index ae662e6..2bbc1a7 100644
+--- a/docs/spec.md
++++ b/docs/spec.md
+@@ -3,7 +3,7 @@
+ | 项 | 内容 |
+ |---|---|
+ | 文档性质 | **活文档**：记录「决定过什么」与「已做成什么」 |
+-| 当前版本 | **spec v24**（2026-10-01） |
++| 当前版本 | **spec v25**（2026-10-01） |
+ | 与需求文档的关系 | [`requirements.md`](requirements.md) 定义**要做什么**（R-xx / NFR-xx 编号为唯一需求标识）；本文档记录**决策轨迹、实现位置、验证方式与缺口** |
+ | 更新时机 | **与代码改动同一个 commit 内更新**，不允许事后补 |
+ 
+@@ -1074,9 +1074,25 @@ LF 表示单个换行字符，CRLF 表示回车加换行；这与 UTF-8 等文
+ 
+ ---
+ 
++#### D48 · 书签与有界阅读位置记忆（R-48 / R-49）
++
++**触发**：需求方继续增加功能；按此前路线推进书签和关闭后阅读位置记忆，并要求测试尽量不影响正常桌面工作。
++
++**权衡与决定**：复用单行工具栏的“添加书签”、Ctrl+Shift+B 和预览区块右键入口，大纲侧栏内部切换“大纲 / 书签”。书签按规范化的根目录与相对路径分组；移除根目录只暂时隐藏书签，重新加载再显示；应用内文件/目录改名迁移记录，真正回收后清理对应记录。
++
++自动阅读位置分别保存源码和预览锚点，有限上下文只从已保存 baseline 提取；当前草稿中的新片段不会自动进入持久化位置。显式书签是用户主动保存的位置，其名称/上下文可包含当前草稿片段。两者都不保存全文草稿，关闭或崩溃后的内容仍从磁盘读取。文本未变时复用像素滚动；文本改变时按上下文寻找距旧行最近的匹配，失效则回退原行号；字号或窗口变化可能产生近似偏移。
++
++`mdreader.reading.v1` 使用版本化 localStorage，字段、路径、数值与大小逐项校验，并规范化 Windows/UNC 身份。最多 200 个书签和最近 200 份文档位置、80 字符名称、160 字符上下文、1 MiB JSON。多窗口每次写前读最新值并监听 storage 事件；同一位置最后写入为准，localStorage 无跨窗口事务。写入失败或读取未来版本时，本窗口本次会话降为仅内存并一次状态栏通知；直到重开都不再覆盖其他窗口记录。
++
++**后果与验证边界**：清理 WebView 数据会删除阅读记录及书签，没有未保存全文恢复。新增纯函数、组件、应用和无头浏览器回归；实际执行结果及 EXE 身份由 [reading-library-release.md](reading-library-release.md)记录，本条不预填测试数量或构建哈希。原生目录选择/导出对话框与 WebView2 PDF、完整 AA 和跨机器性能仍按第 7 节披露。
++
++---
++
+ ## 3. 实现清单（现状）
+ 
+-2026-10-01 按 D47 增补全文搜索、Mermaid 与导出；当前完整验证及 EXE 身份见 [P1 发布记录](p1-release.md)。
++2026-10-01 按 D48 增补阅读书签及关闭后位置记忆；用法与边界见 [reading-library.md](reading-library.md)，最新执行结果及 EXE 身份见 [reading-library-release.md](reading-library-release.md)。
++
++2026-10-01 按 D47 增补全文搜索、Mermaid 与导出；此前批次的验证及 EXE 身份保留在 [P1 发布记录](p1-release.md)。
+ 
+ 2026-09-30 按 D46 实现连续工作台、图标功能提示与快速打开层次；当时验收及对比截图见 [工作台改版验收](workbench-ui-acceptance.md)。
+ 
+@@ -1106,7 +1122,7 @@ LF 表示单个换行字符，CRLF 表示回车加换行；这与 UTF-8 等文
+ | `storage/text.ts` | 行尾探测 / 统一 / 还原 / 行数 | `text.test.ts` |
+ | `storage/memory.ts` | 内存实现，作**测试替身与开发桩**；`writeFile` 真正推进 mtime | `memory.test.ts` |
+ | `test/setup.ts` | 单元测试环境初始化（jest-dom + 手动 cleanup） | — |
+-| `docs.test.ts` | **文档一致性检查**：版本、连续编号、当前缺口、P1 授权与路线 | 当前 15 例，最终执行结果见 p1-release.md |
++| `docs.test.ts` | **文档一致性检查**：版本、R-01–R-49 连续编号、当前缺口、P1 授权、阅读预算/存储边界与路线 | 最新执行结果见 reading-library-release.md |
+ | `storage/tauri.ts` | **适配器**：command 包装 + 错误还原 + 监听器引用计数 | `tauri.test.ts` |
+ | `storage/environment.ts` | 运行环境探测与装配（Tauri / 浏览器预览），含示例工作区 | `environment.test.ts` |
+ | `workspace/useWorkspace.ts` | 工作区与多文档状态机：独立草稿、编码、冲突、保存/批量保存和关闭保护 | `useWorkspace.test.ts` |
+@@ -1140,6 +1156,9 @@ LF 表示单个换行字符，CRLF 表示回车加换行；这与 UTF-8 等文
+ | search/workspaceSearch.ts、components/WorkspaceSearch.tsx | 所有根目录有界检索、草稿优先、取消、UTF-16 命中及源码定位 | search 单测、WorkspaceSearch/App 单测、workspace-search E2E |
+ | markdown/mermaid.ts | 本地延迟加载、固定 strict、资源/CSS 转义预检、安全 SVG、队列与取消 | mermaid 单测、mermaid 生产 E2E |
+ | export/snapshot.ts、export/runtime.ts、export/exportDocument.ts、export/export.css | 独立草稿快照/字体/图片、原生授权、异步打印、打印隔离和清理 | export 单测、export 开发/生产 E2E |
++| workspace/readingState.ts | 有界书签/位置结构、安全解析、Windows/UNC 身份、独立源码/预览锚点、上下文重定位、目录改名与回收清理 | readingState 单测 |
++| components/BookmarksPanel.tsx、reading-library.css | 原大纲区域切换书签列表；分组、跳转、行内改名、删除、隐藏目录提醒与减少动效 | BookmarksPanel 单测 |
++| App.tsx、EditorPane.tsx、PreviewPane.tsx、useWorkspace.ts | 工具栏/快捷键/预览右键添加、baseline 位置捕获与恢复、写前刷新/storage 同步、仅内存降级 | 应用/组件单测、阅读功能 E2E |
+ 
+ ### 3.2 后端（src-tauri/src/）
+ 
+@@ -1162,7 +1181,7 @@ LF 表示单个换行字符，CRLF 表示回车加换行；这与 UTF-8 等文
+ | `playwright.config.ts` | 端到端（本机 Edge，无头） |
+ | `.gitattributes` | 行尾策略 |
+ | `scripts/setup-tauri-toolchain.ps1` / `.bat` | 工具链自检与安装（默认只检查；`-Install` 才安装；`-Source` 换源） |
+-| `docs/requirements.md` | 需求基线（当前 v0.19） |
++| `docs/requirements.md` | 需求基线（当前 v0.20） |
+ 
+ ---
+ 
+@@ -1261,6 +1280,8 @@ LF 表示单个换行字符，CRLF 表示回车加换行；这与 UTF-8 等文
+ | R-45 全文搜索 | search/workspaceSearch + WorkspaceSearch + storage 有界 API | **已就绪**；多根/草稿/定位/取消/截断测试 |
+ | R-46 离线 Mermaid | markdown/mermaid + PreviewPane | **已就绪**；资源预检、SVG 净化、复制/双击和离线检查 |
+ | R-47 HTML/PDF 导出 | export/* + App/EditorPane + export.rs | **已就绪**；保存选择与 WebView2 原生回调未实机检查 |
++| R-48 阅读书签 | readingState + BookmarksPanel + App/EditorPane/PreviewPane | **已实现**；工具栏/Ctrl+Shift+B/预览右键，分组、跳转、改名、删除与根目录保留；本轮执行证据见 reading-library-release.md |
++| R-49 关闭后阅读位置记忆 | readingState + App/useWorkspace + 源码/预览视图状态 | **已实现**；baseline 有限片段、分别锚点、内容变更重定位、容量校验、多窗口与仅内存降级；本轮执行证据见 reading-library-release.md |
+ | NFR-08 测试基线 | 见第 6 节 | **已就绪** |
+ | NFR-09 可扩展（StorageProvider 抽象） | `src/storage/types.ts` + 三个实现（内存 / Tauri / 契约测试桩） | **已就绪** |
+ 
+@@ -1279,7 +1300,7 @@ npm run test:e2e   # 端到端（Playwright，本机 Edge，无头）
+ 
+ **历史结果（2026-09-27 实测）**
+ 
+-当前完整检查、构建及根目录 EXE 身份统一见 [p1-release.md](p1-release.md)。以下保留当时的数字，不代表本轮原生导出已实测。
++当前完整检查、构建及根目录 EXE 身份统一见 [reading-library-release.md](reading-library-release.md)。[p1-release.md](p1-release.md)保留此前 P1 批次结果；以下保留当时的数字，不代表本轮原生导出已实测。
+ 
+ | 类型 | 工具 | 用例数 | 结果 |
+ |---|---|---|---|
+@@ -1358,7 +1379,7 @@ Rust 测试覆盖的重点（挑选说明，非全量）：
+ 
+ ### 7.0 当前范围（2026-10-01）
+ 
+-P0 功能状态见 p0-acceptance.md；R-45–R-47 的用法/限制见 p1-features.md，当前测试与发布身份见 p1-release.md。历史日志中的“未实现”仅代表当时，不覆盖当前实现清单。
++P0 功能状态见 p0-acceptance.md；R-45–R-47 的用法/限制见 p1-features.md；R-48/R-49 已实现，阅读用法/限制见 reading-library.md。当前测试与发布身份见 reading-library-release.md，p1-release.md 保留此前批次。历史日志中的“未实现”仅代表当时，不覆盖当前实现清单。
+ 
+ ### 7.1 原生检查边界
+ 
+@@ -1387,12 +1408,20 @@ P0 功能状态见 p0-acceptance.md；R-45–R-47 的用法/限制见 p1-feature
+ | 包体与冷启动 | 主 chunk 超过 500 KB 的构建提示保留；Mermaid/导出按需切分，实测资源见 p1-release.md，更多裁剪尚可做 |
+ | Rust 测试副作用 | 回收测试会向系统回收站放临时文件；本轮不清缓存 |
+ | 分发与资源认证 | 尚无安装器、自动更新、签名或所有设备内存指标认证；标识符 com.mdreader.app 待正式发布确认 |
+-| 后续功能 | 书签/关闭后位置记忆、Git 界面、长图导出、文件关联、高级 Diff/演示、插件/双链/国际化；见 requirements 第 12 节 |
++| 阅读持久化边界 | 源码/预览自动位置只保存已保存 baseline 的有限上下文，显式书签可含用户主动保存的草稿片段，没有未保存全文恢复；清理 WebView 数据会清阅读记录和书签；字号/窗口改变可有近似偏移；localStorage 无跨窗口事务，同一位置最后写入为准，写失败/未来版本后本窗口本次会话仅内存直到重开 |
++| 后续功能 | Git 界面、长图导出、文件关联、高级 Diff/演示、插件/双链/国际化；见 requirements 第 12 节 |
+ 
+ ---
+ 
+ ## 8. 变更记录
+ 
++### spec v25（2026-10-01）
++
++- D48 / R-48–R-49：复用工具栏与大纲侧栏，增加阅读书签、区块右键添加和关闭后位置记忆。
++- 有界版本化 localStorage、Windows/UNC 身份、源码/预览独立锚点、baseline 自动片段与主动书签片段、改名迁移/回收清理/移除保留。
++- 多窗口写前刷新与 storage 事件，最后写入及无事务边界；失败或未来版本后会话仅内存，重开前不再覆盖其他窗口记录。
++- 更新最新验收引用与路线、追加文档一致性检查，保留原生选择器/PDF、AA 与跨机器检查缺口；执行结果与发布身份见 reading-library-release.md。
++
+ ### spec v24（2026-10-01）
+ 
+ - D47 / R-45–R-47：有界全文搜索、Tiny 离线图表、当前草稿 HTML/PDF 与原生目标 grant。
+diff --git a/e2e/context-menus.spec.ts b/e2e/context-menus.spec.ts
+index c82a5a9..03e0850 100644
+--- a/e2e/context-menus.spec.ts
++++ b/e2e/context-menus.spec.ts
+@@ -261,6 +261,8 @@ for (const theme of ["white", "light", "dark"]) {
+     expect(bounds.x + bounds.width).toBeLessThanOrEqual(734);
+     expect(bounds.y + bounds.height).toBeLessThanOrEqual(554);
+     await page.keyboard.press("Home");
++    await expect(page.getByRole("menuitem", { name: "为此处添加书签" })).toBeFocused();
++    await page.keyboard.press("ArrowDown");
+     await expect(page.getByRole("menuitem", { name: "全选正文" })).toBeFocused();
+     await page.keyboard.press("ArrowDown");
+     await expect(page.getByRole("menuitem", { name: "切换到源码" })).toBeFocused();
+diff --git a/e2e/reading-library.spec.ts b/e2e/reading-library.spec.ts
+new file mode 100644
+index 0000000..7dd2a15
+--- /dev/null
++++ b/e2e/reading-library.spec.ts
+@@ -0,0 +1,257 @@
++import { expect, test } from "@playwright/test";
++const key = "mdreader.reading.v1";
++
++test.beforeEach(async ({ page }) => {
++  await page.goto("/");
++  await page.getByTestId("open-workspace").click();
++  await page.getByTestId("tree-item-README.md").click();
++  await expect(page.getByTestId("editor")).toBeVisible();
++});
++
++test("bookmarks manage and jump in a preview without duplicating the tab", async ({ page }) => {
++  await page.getByTestId("view-mode-select").selectOption("preview");
++  const preview = page.getByTestId("preview");
++  await expect(preview.locator("h2").first()).toBeVisible();
++  await preview.locator("h2").first().click({ button: "right" });
++  await page.getByRole("menuitem", { name: "为此处添加书签" }).click();
++  await expect(page.getByRole("region", { name: "书签列表" })).toBeVisible();
++  const rename = page.getByRole("button", { name: /修改书签名称/ });
++  await rename.click();
++  await page.getByRole("textbox", { name: /修改书签名称/ }).fill("我的图片书签");
++  await page.getByRole("textbox", { name: /修改书签名称/ }).press("Enter");
++  await page.getByRole("button", { name: "打开书签：我的图片书签" }).click();
++  await expect(page.getByRole("tab")).toHaveCount(1);
++  await expect(page.getByTestId("view-mode-select")).toHaveValue("preview");
++  await expect(preview.locator("h2").first()).toBeInViewport();
++  await page.getByRole("button", { name: "删除书签：我的图片书签" }).click();
++  await expect(page.getByRole("button", { name: /打开书签：/ })).toHaveCount(0);
++  await expect(page.getByTestId("save")).toBeDisabled();
++});
++
++test("closing and reopening restores the source caret and pixel scroll", async ({ page }) => {
++  const text = Array.from({ length: 250 }, (_, i) => `第 ${i + 1} 行 · 阅读位置`).join("\n");
++  const content = page.getByTestId("editor").locator(".cm-content");
++  await content.click(); await page.keyboard.press("Control+a"); await page.keyboard.insertText(text);
++  await page.keyboard.press("Control+s");
++  await expect(page.getByTestId("save")).toBeDisabled();
++  await page.getByTestId("view-mode-select").selectOption("source");
++  await content.click(); await page.keyboard.press("Control+End");
++  await expect.poll(() => page.evaluate(key => Object.values(JSON.parse(localStorage.getItem(key)!).positions as Record<string, { position: { view: { selection: { from: number } } } }>)[0]?.position.view.selection.from, key)).toBe(text.length);
++  const scroller = page.getByTestId("editor").locator(".cm-scroller");
++  await expect.poll(() => scroller.evaluate(node => node.scrollTop)).toBeGreaterThan(1000);
++  const old = await scroller.evaluate(node => node.scrollTop);
++  await page.getByRole("button", { name: "关闭 README.md" }).click();
++  await page.getByTestId("tree-item-README.md").click();
++  await expect(page.getByTestId("view-mode-select")).toHaveValue("source");
++  await expect.poll(() => scroller.evaluate(node => node.scrollTop)).toBeGreaterThan(old - 60);
++  await expect(page.getByTestId("statusbar")).toContainText("250");
++  await content.focus(); await page.keyboard.insertText("!");
++  await expect(content).toContainText("第 250 行 · 阅读位置!");
++});
++
++test("captures preview scrolling immediately before closing and waits for rendered layout", async ({ page }) => {
++  const text = Array.from({ length: 180 }, (_, i) => `## 段落 ${i + 1}\n\n这里是第 ${i + 1} 段的阅读内容。`).join("\n\n");
++  await page.getByTestId("editor").locator(".cm-content").click();
++  await page.keyboard.press("Control+a"); await page.keyboard.insertText(text); await page.keyboard.press("Control+s");
++  await expect(page.getByTestId("save")).toBeDisabled();
++  await page.getByTestId("view-mode-select").selectOption("preview");
++  await expect(page.getByTestId("preview").locator("h2")).toHaveCount(180);
++  await page.waitForTimeout(150);
++  const position = await page.evaluate(() => {
++    const preview = document.querySelector<HTMLElement>('[data-testid="preview"]')!;
++    preview.scrollTop = 6400;
++    preview.dispatchEvent(new Event("scroll"));
++    const top = preview.scrollTop;
++    document.querySelector<HTMLButtonElement>('[data-testid="close-document-tab"]')!.click();
++    return top;
++  });
++  await expect(page.getByRole("tab")).toHaveCount(0);
++  await page.getByTestId("tree-item-README.md").click();
++  await expect(page.getByTestId("preview").locator("h2")).toHaveCount(180);
++  await expect.poll(() => page.getByTestId("preview").evaluate(node => node.scrollTop)).toBeGreaterThan(position - 30);
++  const stored = await page.evaluate(key => JSON.parse(localStorage.getItem(key)!), key);
++  expect(stored.bookmarks).toHaveLength(0);
++  expect(JSON.stringify(stored)).not.toContain(text);
++});
++
++test("bookmarks and original document reading position survive page restart", async ({ page }) => {
++  const content = page.getByTestId("editor").locator(".cm-content");
++  await content.click(); await page.keyboard.press("Control+End");
++  const oldLine = await page.getByTestId("statusbar").textContent();
++  await page.keyboard.press("Control+Shift+b");
++  await expect(page.getByRole("button", { name: /打开书签：/ })).toHaveCount(1);
++  await page.getByRole("button", { name: "关闭 README.md" }).click();
++  await page.reload();
++  await page.getByTestId("open-workspace").click();
++  await page.getByTestId("show-bookmarks").click();
++  await expect(page.getByRole("button", { name: /打开书签：/ })).toHaveCount(1);
++  await page.getByRole("button", { name: /打开书签：/ }).click();
++  await expect(page.getByRole("tab")).toHaveCount(1);
++  const position = await page.evaluate(key => Object.values(JSON.parse(localStorage.getItem(key)!).positions as Record<string, { position: { anchor: { offset: number } } }>)[0]?.position.anchor.offset, key);
++  expect(position).toBeGreaterThan(0);
++  expect(oldLine).toContain("行");
++});
++
++test("fresh shared storage and storage events retain another window's bookmarks", async ({ page, context }) => {
++  const other = await context.newPage();
++  await other.goto("/");
++  await other.getByTestId("open-workspace").click();
++  await other.getByTestId("tree-item-README.md").click();
++  await page.getByTestId("add-bookmark").click();
++  await other.getByTestId("show-bookmarks").click();
++  await expect(other.getByRole("button", { name: /打开书签：/ })).toHaveCount(1);
++  await other.getByTestId("editor").locator(".cm-content").click();
++  await other.keyboard.press("Control+End"); await other.getByTestId("add-bookmark").click();
++  await expect(page.getByRole("button", { name: /打开书签：/ })).toHaveCount(2);
++  await expect(other.getByRole("button", { name: /打开书签：/ })).toHaveCount(2);
++  await other.close();
++});
++
++test("removing a root hides its bookmarks and reloading it exposes them again", async ({ page }) => {
++  await page.getByTestId("add-bookmark").click();
++  await page.getByTestId("remove-workspace-sample-workspace").click();
++  const count = await page.evaluate(key => JSON.parse(localStorage.getItem(key)!).bookmarks.length, key);
++  expect(count).toBe(1);
++  await page.getByTestId("open-workspace").click();
++  await page.getByTestId("show-bookmarks").click();
++  await expect(page.getByRole("button", { name: /打开书签：/ })).toHaveCount(1);
++});
++
++test("bookmark controls remain reachable for plain text and headingless Markdown", async ({ page }) => {
++  for (const name of ["note.txt", "plain.md"]) {
++    await page.getByTestId("new-file").click();
++    await page.getByTestId("tree-create-input").fill(name); await page.getByTestId("tree-create-input").press("Enter");
++    await expect(page.getByTestId("status-path")).toHaveText(name);
++    await page.getByTestId("editor").locator(".cm-content").click();
++    await page.keyboard.insertText(`没有标题的 ${name} 正文`);
++    await page.getByTestId("add-bookmark").click();
++    await expect(page.getByRole("region", { name: "书签列表" })).toBeVisible();
++  }
++  await expect(page.getByRole("button", { name: /打开书签：/ })).toHaveCount(2);
++});
++
++test("renaming migrates bookmarks and confirmed deletion removes only that file's records", async ({ page }) => {
++  await page.getByTestId("editor").locator(".cm-content").click(); await page.keyboard.press("Control+End");
++  await page.getByTestId("add-bookmark").click();
++  await page.getByTestId("tree-rename-README.md").click();
++  await page.getByTestId("tree-rename-input").fill("renamed.md"); await page.getByTestId("tree-rename-input").press("Enter");
++  await page.getByRole("button", { name: "重命名", exact: true }).click();
++  await expect(page.getByTestId("status-path")).toHaveText("renamed.md");
++  await page.getByTestId("add-bookmark").click();
++  await expect(page.getByRole("button", { name: /打开书签：/ })).toHaveCount(1);
++  await page.getByRole("button", { name: /打开书签：/ }).click();
++  await expect(page.getByRole("tab")).toHaveCount(1);
++  const state = await page.evaluate(key => JSON.parse(localStorage.getItem(key)!), key);
++  expect(state.bookmarks[0].path).toBe("renamed.md");
++  await page.getByTestId("tree-remove-renamed.md").click();
++  await page.getByTestId("confirm-cancel").click();
++  await expect(page.getByRole("button", { name: /打开书签：/ })).toHaveCount(1);
++  await page.getByTestId("tree-remove-renamed.md").click();
++  await page.getByTestId("confirm-ok").click();
++  await expect(page.getByTestId("tree-item-renamed.md")).toHaveCount(0);
++  await expect(page.getByRole("button", { name: /打开书签：/ })).toHaveCount(0);
++});
++
++test("split-mode preview bookmarks scroll both visible views without replacing source text", async ({ page }) => {
++  const preview = page.getByTestId("preview"); const target = preview.locator("h2").first();
++  await target.click({ button: "right" }); await page.getByRole("menuitem", { name: "为此处添加书签" }).click();
++  await preview.evaluate(node => { node.scrollTop = node.scrollHeight; node.dispatchEvent(new Event("scroll")); });
++  await page.getByRole("button", { name: /打开书签：/ }).click();
++  await expect(page.getByTestId("view-mode-select")).toHaveValue("split");
++  await expect(target).toBeInViewport();
++  await expect(page.getByTestId("save")).toBeDisabled();
++  const state = await page.evaluate(key => JSON.parse(localStorage.getItem(key)!), key);
++  const view = Object.values(state.positions)[0] as { position: { view: { selection: { from: number; to: number } } } };
++  expect(view.position.view.selection.from).toBe(view.position.view.selection.to);
++});
++
++test("cancel preserves a draft, discard closes it, and automatic reading records omit new draft snippets", async ({ page }) => {
++  const secret = "尚未保存的特有草稿片段";
++  const content = page.getByTestId("editor").locator(".cm-content");
++  await content.click(); await page.keyboard.press("Control+End"); await page.keyboard.insertText(secret);
++  expect(await page.evaluate(key => localStorage.getItem(key), key)).not.toContain(secret);
++  await page.getByRole("button", { name: "关闭 README.md" }).click();
++  await page.getByRole("button", { name: "取消", exact: true }).click();
++  await expect(content).toContainText(secret);
++  await page.getByRole("button", { name: "关闭 README.md" }).click();
++  await page.getByRole("button", { name: "全部丢弃", exact: true }).click();
++  await expect(page.getByRole("tab")).toHaveCount(0);
++  expect(await page.evaluate(key => localStorage.getItem(key), key)).not.toContain(secret);
++  await page.getByTestId("tree-item-README.md").click();
++  await expect(content).not.toContainText(secret);
++});
++
++test("split-mode toolbar bookmarks follow the last operated reading surface", async ({ page }) => {
++  const content = page.getByTestId("editor").locator(".cm-content");
++  await content.click(); await page.keyboard.press("Control+a");
++  await page.keyboard.insertText(Array.from({ length: 120 }, (_, i) => `## 部分 ${i + 1}\n\n阅读内容 ${i + 1}`).join("\n\n"));
++  await page.keyboard.press("Control+s"); await page.keyboard.press("Control+Home");
++  const preview = page.getByTestId("preview");
++  await expect(preview.locator("h2")).toHaveCount(120);
++  await preview.focus();
++  const offset = await preview.evaluate(node => {
++    node.scrollTop = 6000;
++    node.dispatchEvent(new Event("scroll"));
++    const viewport = node.getBoundingClientRect();
++    const first = Array.from(node.querySelectorAll<HTMLElement>("[data-source-start][data-source-end]")).find(candidate => {
++      const rect = candidate.getBoundingClientRect();
++      return rect.height > 0 && rect.bottom > viewport.top + 8 && rect.top < viewport.bottom;
++    });
++    return Number(first?.dataset.sourceStart);
++  });
++  expect(offset).toBeGreaterThan(0);
++  await page.getByTestId("add-bookmark").click();
++  expect(await page.evaluate(key => JSON.parse(localStorage.getItem(key)!).bookmarks[0].anchor.offset, key)).toBe(offset);
++  await content.focus(); await page.keyboard.press("Control+Home");
++  await page.keyboard.press("Control+Shift+b");
++  const offsets = await page.evaluate(key => JSON.parse(localStorage.getItem(key)!).bookmarks.map((bookmark: { anchor: { offset: number } }) => bookmark.anchor.offset), key);
++  expect(offsets).toEqual(expect.arrayContaining([offset, 0]));
++  await page.getByRole("button", { name: "大纲", exact: true }).click();
++  await page.getByTestId("outline-item-99").click();
++  await expect(preview.getByRole("heading", { name: "部分 100", exact: true })).toBeInViewport();
++  await expect.poll(() => preview.evaluate(node => {
++    const viewport = node.getBoundingClientRect();
++    return Array.from(node.querySelectorAll<HTMLElement>("[data-source-start][data-source-end]")).find(candidate => {
++      const rect = candidate.getBoundingClientRect();
++      return rect.height > 0 && rect.bottom > viewport.top + 8 && rect.top < viewport.bottom;
++    })?.textContent;
++  })).toBe("部分 100");
++  await page.keyboard.press("Control+Shift+b");
++  const contexts = await page.evaluate(key => JSON.parse(localStorage.getItem(key)!).bookmarks.map((bookmark: { anchor: { context: string } }) => bookmark.anchor.context), key);
++  expect(contexts).toContain("## 部分 100");
++});
++
++test("preview scrolling keeps updating reading memory after repeated mode changes", async ({ page }) => {
++  const content = page.getByTestId("editor").locator(".cm-content");
++  await content.click(); await page.keyboard.press("Control+a");
++  await page.keyboard.insertText(Array.from({ length: 120 }, (_, i) => `## 部分 ${i + 1}\n\n阅读内容 ${i + 1}`).join("\n\n"));
++  await page.keyboard.press("Control+s"); await page.keyboard.press("Control+Home");
++  await expect(page.getByTestId("preview").locator("h2")).toHaveCount(120);
++  for (const mode of ["preview", "split", "preview"]) await page.getByTestId("view-mode-select").selectOption(mode);
++  await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
++  const top = await page.getByTestId("preview").evaluate(node => { node.scrollTop = 4500; node.dispatchEvent(new Event("scroll")); return node.scrollTop; });
++  expect(top).toBeGreaterThan(1000);
++  await expect.poll(() => page.evaluate(key => Object.values(JSON.parse(localStorage.getItem(key)!).positions as Record<string, { position: { view: { previewScrollTop: number } } }>)[0].position.view.previewScrollTop, key)).toBe(top);
++});
++
++test("a restored split view defaults new toolbar bookmarks to the visible preview", async ({ page }) => {
++  const content = page.getByTestId("editor").locator(".cm-content");
++  await content.click(); await page.keyboard.press("Control+End");
++  await page.getByRole("button", { name: "关闭 README.md" }).click();
++  await page.reload(); await page.getByTestId("open-workspace").click();
++  await page.getByTestId("tree-item-README.md").click();
++  await expect(page.getByTestId("view-mode-select")).toHaveValue("split");
++  await expect(page.getByTestId("preview").locator("h1")).toBeVisible();
++  await page.getByTestId("add-bookmark").click();
++  const expected = await page.getByTestId("preview").evaluate(node => {
++    const viewport = node.getBoundingClientRect();
++    return Number(Array.from(node.querySelectorAll<HTMLElement>("[data-source-start][data-source-end]")).find(candidate => {
++      const rect = candidate.getBoundingClientRect();
++      return rect.height > 0 && rect.bottom > viewport.top + 8 && rect.top < viewport.bottom;
++    })?.dataset.sourceStart);
++  });
++  const state = await page.evaluate(key => JSON.parse(localStorage.getItem(key)!), key);
++  expect(state.bookmarks[0].anchor.offset).toBe(expected);
++  const view = Object.values(state.positions)[0] as { position: { view: { selection: { from: number } } } };
++  expect(expected).toBeLessThan(view.position.view.selection.from);
++});
+diff --git a/e2e/workbench-ui.spec.ts b/e2e/workbench-ui.spec.ts
+index 93c787c..eab0527 100644
+--- a/e2e/workbench-ui.spec.ts
++++ b/e2e/workbench-ui.spec.ts
+@@ -46,6 +46,25 @@ async function openReport(page: Page) {
+   await page.getByTestId("view-mode-select").selectOption("preview");
+   await expect(page.getByRole("heading", { name: "清晰的阅读工作台", exact: true })).toBeVisible();
+   await expect(page.locator(".katex")).toBeVisible();
++  // Visible Markdown can precede the next-frame reading-position restore and
++  // selection's smooth scroll. A late scroll legitimately dismisses hover help.
++  await page.evaluate(async () => {
++    await document.fonts.ready;
++    await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
++  });
++  let previous: string | undefined;
++  let stableSamples = 0;
++  await expect.poll(async () => {
++    const snapshot = await page.getByTestId("preview").evaluate(element => {
++      const source = element.closest(".document-panel")?.querySelector(".cm-scroller");
++      return JSON.stringify([element.scrollTop, element.scrollHeight, element.clientHeight, source?.scrollTop ?? 0]);
++    });
++    stableSamples = snapshot === previous ? stableSamples + 1 : 1;
++    previous = snapshot;
++    return stableSamples;
++  }, { intervals: [50, 75, 100] }).toBeGreaterThanOrEqual(4);
++  // Ensure the next hover starts with a real pointerover after initialization.
++  await leaveHint(page);
+ }
+ 
+ async function capture(page: Page, name: string) {
+diff --git a/playwright.release.config.ts b/playwright.release.config.ts
+index 80cd069..e1b0656 100644
+--- a/playwright.release.config.ts
++++ b/playwright.release.config.ts
+@@ -4,7 +4,7 @@ import base from "./playwright.config";
+ // Exercise bundled worker/assets, not only Vite's development module graph.
+ export default defineConfig({
+   ...base,
+-  testMatch: ["export.spec.ts", "mermaid.spec.ts", "workspace-search.spec.ts", "p0-completion.spec.ts", "math.spec.ts", "document-tabs.spec.ts", "appearance.spec.ts", "code-copy-feedback.spec.ts", "code-block-surfaces.spec.ts", "context-menus.spec.ts", "expressive-ui.spec.ts", "workbench-ui.spec.ts"],
++  testMatch: ["reading-library.spec.ts", "export.spec.ts", "mermaid.spec.ts", "workspace-search.spec.ts", "p0-completion.spec.ts", "math.spec.ts", "document-tabs.spec.ts", "appearance.spec.ts", "code-copy-feedback.spec.ts", "code-block-surfaces.spec.ts", "context-menus.spec.ts", "expressive-ui.spec.ts", "workbench-ui.spec.ts", "compact-toolbar.spec.ts"],
+   use: { ...base.use, baseURL: "http://localhost:14720" },
+   webServer: {
+     command: "npm run preview -- --port 14720 --strictPort",
+diff --git a/src/App.reading.test.tsx b/src/App.reading.test.tsx
+new file mode 100644
+index 0000000..2b64d33
+--- /dev/null
++++ b/src/App.reading.test.tsx
+@@ -0,0 +1,127 @@
++import { beforeEach, describe, expect, it, vi } from "vitest";
++import { fireEvent, render, screen, waitFor } from "@testing-library/react";
++import App from "./App";
++import { SAMPLE_WORKSPACE } from "./storage/environment";
++import { DEFAULT_DOCUMENT_VIEW, DOCUMENT_LAYOUT_KEY } from "./workspace/documentTabs";
++import { SETTINGS_KEY } from "./settings/settings";
++import { READING_STATE_KEY, addReadingBookmark, emptyReadingState, getReadingPosition, loadReadingState, putReadingPosition, saveReadingState } from "./workspace/readingState";
++
++vi.mock("./components/SourceEditor", () => import("./test/FakeSourceEditor"));
++const reference = { root: "memory://sample-workspace", path: "README.md" };
++async function open(): Promise<HTMLTextAreaElement> {
++  fireEvent.click(screen.getByTestId("open-workspace"));
++  fireEvent.click(await screen.findByTestId("tree-item-README.md"));
++  return screen.findByTestId("editor") as Promise<HTMLTextAreaElement>;
++}
++function select(editor: HTMLTextAreaElement, offset: number): void {
++  fireEvent.focus(editor);
++  editor.setSelectionRange(offset, offset);
++  fireEvent.keyUp(editor, { key: "ArrowRight" });
++}
++describe("App reading library", () => {
++  beforeEach(() => {
++    for (const key of [READING_STATE_KEY, DOCUMENT_LAYOUT_KEY, SETTINGS_KEY]) localStorage.removeItem(key);
++  });
++  it("adds, deduplicates, renames and deletes bookmarks without editing the document", async () => {
++    render(<App />); const editor = await open();
++    const initial = editor.value;
++    select(editor, initial.indexOf("## 图片渲染"));
++    fireEvent.click(screen.getByTestId("add-bookmark"));
++    expect(screen.getByRole("region", { name: "书签列表" })).toBeInTheDocument();
++    expect(loadReadingState().bookmarks).toHaveLength(1);
++    fireEvent.keyDown(window, { key: "B", ctrlKey: true, shiftKey: true });
++    expect(loadReadingState().bookmarks).toHaveLength(1);
++    fireEvent.click(screen.getByRole("button", { name: /修改书签名称/ }));
++    const input = screen.getByRole("textbox", { name: /修改书签名称/ });
++    fireEvent.change(input, { target: { value: "重要图片" } });
++    fireEvent.keyDown(input, { key: "Enter" });
++    expect(loadReadingState().bookmarks[0].label).toBe("重要图片");
++    expect(editor.value).toBe(initial);
++    expect(screen.getByTestId("save")).toBeDisabled();
++    fireEvent.click(screen.getByRole("button", { name: "删除书签：重要图片" }));
++    expect(loadReadingState().bookmarks).toHaveLength(0);
++  });
++  it("restores a closed document's selection on reopening", async () => {
++    render(<App />); const editor = await open();
++    const offset = editor.value.indexOf("## 图片渲染");
++    select(editor, offset);
++    expect(getReadingPosition(loadReadingState(), reference)?.view.selection.from).toBe(offset);
++    fireEvent.click(screen.getByRole("button", { name: "关闭 README.md" }));
++    await waitFor(() => expect(screen.queryByTestId("editor")).toBeNull());
++    fireEvent.click(screen.getByTestId("tree-item-README.md"));
++    const reopened = await screen.findByTestId("editor") as HTMLTextAreaElement;
++    fireEvent.focus(reopened);
++    expect(reopened.selectionStart).toBe(offset);
++  });
++  it("relocates an old reading anchor when disk text has changed", async () => {
++    const text = SAMPLE_WORKSPACE[reference.path]; const old = "新增旧行\n" + text;
++    const offset = old.indexOf("## 图片渲染");
++    saveReadingState(putReadingPosition(emptyReadingState(), reference, old,
++      { ...DEFAULT_DOCUMENT_VIEW, mode: "source", selection: { from: offset, to: offset }, sourceScrollTop: 700 }));
++    render(<App />); const editor = await open(); fireEvent.focus(editor);
++    expect(editor.selectionStart).toBe(text.indexOf("## 图片渲染"));
++    expect(getReadingPosition(loadReadingState(), reference)?.view.sourceScrollTop).toBe(0);
++  });
++  it("reads another window's newer bookmarks immediately before mutation", async () => {
++    render(<App />); const editor = await open();
++    const remote = addReadingBookmark(loadReadingState(), reference, editor.value, editor.value.indexOf("## 图片渲染"), "另一个窗口");
++    saveReadingState(remote.state);
++    select(editor, 0); fireEvent.click(screen.getByTestId("add-bookmark"));
++    expect(loadReadingState().bookmarks.map(bookmark => bookmark.label)).toContain("另一个窗口");
++    expect(loadReadingState().bookmarks).toHaveLength(2);
++    const changed = { ...loadReadingState(), bookmarks: [] };
++    saveReadingState(changed);
++    fireEvent(window, new StorageEvent("storage", { key: READING_STATE_KEY }));
++    expect(screen.queryByRole("button", { name: "打开书签：另一个窗口" })).toBeNull();
++  });
++  it("keeps session bookmarks usable after consecutive quota failures", async () => {
++    render(<App />); const editor = await open();
++    const original = Storage.prototype.setItem;
++    vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key, value) {
++      if (key === READING_STATE_KEY) throw new DOMException("quota", "QuotaExceededError");
++      original.call(this, key, value);
++    });
++    select(editor, 0); fireEvent.click(screen.getByTestId("add-bookmark"));
++    select(editor, editor.value.indexOf("## 图片渲染")); fireEvent.click(screen.getByTestId("add-bookmark"));
++    expect(screen.getAllByRole("button", { name: /打开书签：/ })).toHaveLength(2);
++    fireEvent.click(screen.getAllByRole("button", { name: /删除书签：/ })[0]);
++    expect(screen.getAllByRole("button", { name: /打开书签：/ })).toHaveLength(1);
++  });
++  it("retains bookmarks when a root is removed from the application", async () => {
++    render(<App />); await open(); fireEvent.click(screen.getByTestId("add-bookmark"));
++    fireEvent.click(screen.getByRole("button", { name: "从程序中移除 sample-workspace" }));
++    await waitFor(() => expect(screen.queryByTestId("tree-item-README.md")).toBeNull());
++    expect(loadReadingState().bookmarks).toHaveLength(1);
++  });
++  it("ignores corrupt storage and continues to open files", async () => {
++    localStorage.setItem(READING_STATE_KEY, "{bad json");
++    render(<App />); const editor = await open();
++    expect(editor.value).toContain("示例工作区");
++    fireEvent.click(screen.getByTestId("add-bookmark"));
++    expect(loadReadingState().bookmarks).toHaveLength(1);
++  });
++  it("never overwrites a future-version reading record", async () => {
++    const future = JSON.stringify({ version: 2, important: "future format" });
++    localStorage.setItem(READING_STATE_KEY, future);
++    render(<App />); const editor = await open();
++    select(editor, 0); fireEvent.click(screen.getByTestId("add-bookmark"));
++    expect(screen.getAllByRole("button", { name: /打开书签：/ })).toHaveLength(1);
++    expect(localStorage.getItem(READING_STATE_KEY)).toBe(future);
++  });
++  it("shows bookmark management for headingless documents", async () => {
++    render(<App />); const editor = await open();
++    fireEvent.change(editor, { target: { value: "没有标题的普通段落", selectionStart: 0, selectionEnd: 0 } });
++    fireEvent.click(screen.getByTestId("add-bookmark"));
++    expect(screen.getByRole("region", { name: "书签列表" })).toBeInTheDocument();
++    expect(screen.getAllByRole("button", { name: /打开书签：/ })).toHaveLength(1);
++  });
++  it("stores baseline-only automatic anchors while a draft is dirty", async () => {
++    render(<App />); const editor = await open();
++    const secret = "尚未保存并准备丢弃的独特片段";
++    fireEvent.change(editor, { target: { value: secret, selectionStart: 5, selectionEnd: 5 } });
++    select(editor, 5);
++    const stored = localStorage.getItem(READING_STATE_KEY)!;
++    expect(stored).not.toContain(secret);
++    expect(getReadingPosition(loadReadingState(), reference)?.textLength).toBe(SAMPLE_WORKSPACE[reference.path].length);
++  });
++});
+diff --git a/src/App.test.tsx b/src/App.test.tsx
+index 44ffc7b..842c7ac 100644
+--- a/src/App.test.tsx
++++ b/src/App.test.tsx
+@@ -4,6 +4,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
+ import App from "./App";
+ import { DOCUMENT_LAYOUT_KEY } from "./workspace/documentTabs";
+ import { SETTINGS_KEY } from "./settings/settings";
++import { READING_STATE_KEY } from "./workspace/readingState";
+ 
+ // 编辑器内核（CodeMirror 6）在 jsdom 里起不来；App 层测试关心的是主链路与状态语义，
+ // 用同接口的 textarea 替身。真编辑器由 SourceEditor.test.tsx 与端到端（真实浏览器）覆盖。
+@@ -20,6 +21,7 @@ vi.mock("./components/SourceEditor", () => import("./test/FakeSourceEditor"));
+  */
+ describe("App", () => {
+   beforeEach(() => {
++    window.localStorage.removeItem(READING_STATE_KEY);
+     window.localStorage.removeItem(DOCUMENT_LAYOUT_KEY);
+     window.localStorage.removeItem(SETTINGS_KEY);
+   });
+diff --git a/src/App.tsx b/src/App.tsx
+index c2e8516..08beffc 100644
+--- a/src/App.tsx
++++ b/src/App.tsx
+@@ -13,6 +13,16 @@ import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
+ 
+ import "./App.css";
+ import "./reading-studio.css";
++import "./reading-library.css";
++import { BookmarksPanel } from "./components/BookmarksPanel";
++import { previewReadingOffset } from "./workspace/readingDom";
++import {
++  READING_STATE_KEY, loadReadingState, parseReadingState, saveReadingState,
++  getReadingPosition, restoreReadingView, putReadingPosition, readingDocumentId,
++  addReadingBookmark, renameReadingBookmark, removeReadingBookmark,
++  remapReadingPath, removeReadingPath, resolveReadingAnchor, captureReadingPosition,
++  type ReadingState, type Bookmark,
++} from "./workspace/readingState";
+ import { QuickOpen, indexFiles } from "./components/QuickOpen";
+ import { WorkspaceSearch } from "./components/WorkspaceSearch";
+ import { relocateSearchHit, type SearchHit } from "./search/workspaceSearch";
+@@ -89,12 +99,21 @@ import { applyDocumentTabDrop, documentTabDropIntentAtPoint, previewDocumentTabD
+ import type { DirtyDocumentReference } from "./workspace/confirm";
+ import { SplitHandle } from "./components/SplitHandle";
+ import { useCloseGuard } from "./workspace/useCloseGuard";
+-import { useWorkspace } from "./workspace/useWorkspace";
++import { useWorkspace, type OpenFileState } from "./workspace/useWorkspace";
+ import { useSettings } from "./settings/useSettings";
+ import { subscribeToDroppedPaths } from "./runtime/openPathEvents";
+ import { subscribeToPendingOpenPaths } from "./runtime/pendingOpenPaths";
+ import type { UnlistenFn } from "@tauri-apps/api/event";
+ 
++function rememberReadingPosition(state: ReadingState, reference: DocumentReference, file: OpenFileState, view: DocumentViewState, previewOffset?: number): ReadingState {
++  if (file.text === file.baselineText) return putReadingPosition(state, reference, file.text, view, view.selection.from, previewOffset);
++  // Automatic reading metadata must not retain source snippets from discarded drafts.
++  const draftPosition = captureReadingPosition(file.text, view, view.selection.from, previewOffset);
++  const baselineView = restoreReadingView(file.baselineText, draftPosition);
++  const baselinePreview = draftPosition.previewAnchor ? resolveReadingAnchor(file.baselineText, draftPosition.previewAnchor).from : undefined;
++  return putReadingPosition(state, reference, file.baselineText, baselineView, baselineView.selection.from, baselinePreview);
++}
++
+ type DocumentTabDropHint =
+   | { kind: "insert"; paneId: DocumentPaneId; index: number }
+   | { kind: "panel"; paneId: DocumentPaneId; position: DocumentSplitEdge | "center" };
+@@ -223,6 +242,11 @@ function ReaderApp() {
+   workspaceRef.current = workspace;
+   const { settings, update: updateSettings } = useSettings();
+   const [documentLayout, setDocumentLayout] = useState<DocumentLayout>(() => readDocumentLayout(documentLayoutKey));
++  const [readingState, setReadingState] = useState<ReadingState>(loadReadingState);
++  const readingStateRef = useRef(readingState);
++  readingStateRef.current = readingState;
++  const readingStorageWarning = useRef(false);
++  const [sidebarPage, setSidebarPage] = useState<"outline" | "bookmarks">("outline");
+   const documentLayoutRef = useRef(documentLayout);
+   documentLayoutRef.current = documentLayout;
+   const [caret, setCaret] = useState<CaretPosition>({ line: 1, column: 1 });
+@@ -295,6 +319,75 @@ function ReaderApp() {
+     };
+   }, [viewMenuOpen]);
+ 
++  const changeReadingState = useCallback((change: (current: ReadingState) => ReadingState): void => {
++    // Read immediately before mutation so another window's newer entries survive.
++    let current = readingStateRef.current;
++    try {
++      const raw = window.localStorage.getItem(READING_STATE_KEY);
++      if (raw !== null && !readingStorageWarning.current) {
++        const version = (JSON.parse(raw) as { version?: unknown } | null)?.version;
++        if (version !== undefined && version !== 1) {
++          readingStorageWarning.current = true;
++          noticeRef.current("阅读记录来自其他版本，本次会话的变化不会覆盖它");
++        } else current = parseReadingState(raw);
++      }
++    } catch { /* Retain the session data when storage is unavailable. */ }
++    const next = change(current);
++    readingStateRef.current = next;
++    setReadingState(next);
++    // After a write failure this window stays session-only until reopened;
++    // it cannot later overwrite another window's successful newer edits.
++    if (readingStorageWarning.current) return;
++    if (saveReadingState(next)) readingStorageWarning.current = false;
++    else {
++      if (!readingStorageWarning.current) noticeRef.current("阅读记录无法持久保存，本次会话仍可使用书签");
++      readingStorageWarning.current = true;
++    }
++  }, []);
++
++  useEffect(() => {
++    const receive = (event: StorageEvent): void => {
++      if (event.key !== READING_STATE_KEY && event.key !== null) return;
++      if (readingStorageWarning.current) return;
++      const next = loadReadingState();
++      readingStateRef.current = next;
++      setReadingState(next);
++    };
++    window.addEventListener("storage", receive);
++    return () => window.removeEventListener("storage", receive);
++  }, []);
++
++  const rememberVisibleDocuments = useCallback((): void => {
++    const layout = documentLayoutRef.current;
++    changeReadingState(current => {
++      let next = current;
++      for (const paneId of ["primary", "secondary"] as const) {
++        const pane = layout[paneId];
++        const reference = pane.tabs.find(tab => tab.id === pane.activeId);
++        if (!reference) continue;
++        const file = workspaceRef.current?.fileFor(reference.root, reference.path);
++        if (!file) continue;
++        const panel = document.querySelector(`[data-testid="document-panel-${paneId}"]`);
++        const preview = panel?.querySelector<HTMLElement>(".preview");
++        const source = panel?.querySelector<HTMLElement>(".cm-scroller");
++        const prior = layout.views[reference.id] ?? DEFAULT_DOCUMENT_VIEW;
++        const view = withLatestDocumentScroll(prior, prior.mode !== "preview" ? source?.scrollTop : undefined,
++          prior.mode !== "source" && preview?.querySelector("article") ? preview.scrollTop : undefined);
++        next = rememberReadingPosition(next, reference, file, view,
++          view.mode !== "source" ? previewReadingOffset(preview ?? null, view.selection.from) : undefined);
++      }
++      return next;
++    });
++  }, [changeReadingState]);
++
++  useEffect(() => {
++    const flush = (): void => { rememberVisibleDocuments(); writeDocumentLayout(documentLayoutRef.current, documentLayoutKey); };
++    window.addEventListener("pagehide", flush);
++    const onVisibility = (): void => { if (document.visibilityState === "hidden") flush(); };
++    document.addEventListener("visibilitychange", onVisibility);
++    return () => { window.removeEventListener("pagehide", flush); document.removeEventListener("visibilitychange", onVisibility); };
++  }, [rememberVisibleDocuments, documentLayoutKey]);
++
+   const commitDocumentLayout = useCallback((change: (current: DocumentLayout) => DocumentLayout): void => {
+     const next = change(documentLayoutRef.current);
+     const openIds = new Set([...next.primary.tabs, ...next.secondary.tabs].map((reference) => reference.id));
+@@ -311,19 +404,27 @@ function ReaderApp() {
+   const addOpenedDocument = useCallback((current: DocumentLayout, reference: DocumentReference, targetPane: DocumentPaneId): DocumentLayout => {
+     const existed = paneForDocument(current, reference.id) !== null;
+     const next = addDocumentToLayout(current, reference, targetPane);
+-    if (existed || isMarkdownPath(reference.path)) return next;
++    if (existed) return next;
++    const file = workspace.fileFor(reference.root, reference.path);
++    const position = getReadingPosition(readingStateRef.current, reference);
++    if (file && position) {
++      const view = restoreReadingView(file.text, position);
++      return { ...next, views: { ...next.views, [reference.id]: { ...view, mode: isMarkdownPath(reference.path) ? view.mode : "source" } } };
++    }
++    if (isMarkdownPath(reference.path)) return next;
+     return {
+       ...next,
+       views: { ...next.views, [reference.id]: { ...DEFAULT_DOCUMENT_VIEW, mode: "source" } },
+     };
+-  }, []);
++  }, [workspace.fileFor]);
+ 
+   const openDocument = useCallback(async (path: string, root: string, targetPane?: DocumentPaneId): Promise<void> => {
++    rememberVisibleDocuments();
+     const opened = await workspace.openFile(path, root);
+     if (!opened) return;
+     const reference = documentReference(root, path);
+     commitDocumentLayout((current) => addOpenedDocument(current, reference, targetPane ?? current.focusedPane));
+-  }, [addOpenedDocument, commitDocumentLayout, workspace.openFile]);
++  }, [addOpenedDocument, commitDocumentLayout, workspace.openFile, rememberVisibleDocuments]);
+ 
+   const openExternalPath = useCallback(async (path: string): Promise<void> => {
+     const target = await workspace.openExternalPath(path);
+@@ -432,15 +533,19 @@ function ReaderApp() {
+     }));
+   }, [commitDocumentLayout, focusedDocumentId]);
+ 
+-  const filePath = focusedFile?.path ?? null;
+-  const fileIsMarkdown = filePath !== null && isMarkdownPath(filePath);
+-
+   // 大纲（R-22）：标题来自预览渲染后的真实 DOM
+   const [headings, setHeadings] = useState<HeadingInfo[]>([]);
+   const primaryPreviewRef = useRef<HTMLDivElement | null>(null);
+   const secondaryPreviewRef = useRef<HTMLDivElement | null>(null);
+   const previewRef = documentLayout.focusedPane === "primary" ? primaryPreviewRef : secondaryPreviewRef;
+   const [pendingAnchor, setPendingAnchor] = useState<string | null>(null);
++  const readingSurfacesRef = useRef<Record<string, "source" | "preview">>({});
++  const handlePreviewHeadingHandled = useCallback((anchor: string): void => {
++    const layout = documentLayoutRef.current;
++    const id = layout[layout.focusedPane].activeId;
++    if (id) readingSurfacesRef.current[id] = "preview";
++    setPendingAnchor(current => current === anchor ? null : current);
++  }, []);
+ 
+   const handlePrimaryHeadings = useCallback((next: HeadingInfo[]): void => {
+     if (documentLayoutRef.current.focusedPane === "primary") setHeadings(next);
+@@ -468,6 +573,9 @@ function ReaderApp() {
+     const container = previewRef.current;
+     if (container === null) return;
+     const target = resolveAnchor(container, `#${anchor}`);
++    const layout = documentLayoutRef.current;
++    const id = layout[layout.focusedPane].activeId;
++    if (target && id) readingSurfacesRef.current[id] = "preview";
+     target?.scrollIntoView({ block: "start", behavior: "smooth" });
+   }, [previewRef]);
+ 
+@@ -484,22 +592,15 @@ function ReaderApp() {
+     [mode, scrollToHeading],
+   );
+ 
+-  useEffect(() => {
+-    if (pendingAnchor === null) return;
+-    const container = previewRef.current;
+-    if (container === null) return;
+-    const target = resolveAnchor(container, `#${pendingAnchor}`);
+-    target?.scrollIntoView({ block: "start", behavior: "smooth" });
+-    if (target) setPendingAnchor(null);
+-  }, [pendingAnchor, mode, headings]);
+-
+   // R-11：脏着关窗口要拦一下。浏览器预览形态走 beforeunload（尽力而为），
+   // Tauri 形态用原生对话框，确认后才真正关窗。
+   // 关闭窗口时的保护也走同一个应用内确认框（原生确认框在本环境会静默放行）
+   // 关闭窗口时的保护也走同一个应用内确认框（原生确认框在本环境会静默放行）
+   const onDocumentWindowClose = useCallback((): void => {
++    rememberVisibleDocuments();
++    writeDocumentLayout(documentLayoutRef.current, documentLayoutKey);
+     if (windowLabel !== "main") unregisterDetachedWindow(windowLabel);
+-  }, [windowLabel]);
++  }, [windowLabel, rememberVisibleDocuments, documentLayoutKey]);
+   useCloseGuard(workspace.hasDirtyDocuments, environment.kind, confirmDiscard, workspace.documents, onDocumentWindowClose);
+ 
+   // R-02 / R-34：先接收命令行与第二实例路径，再决定是否恢复上次工作区。
+@@ -584,7 +685,14 @@ function ReaderApp() {
+       const references = [...layout.primary.tabs, ...(layout.split ? layout.secondary.tabs : [])];
+       for (const reference of references) {
+         if (cancelled || restoredDocumentIdsRef.current.has(reference.id) || !workspace.providerFor(reference.root)) continue;
+-        if (await workspace.openFile(reference.path, reference.root)) restoredDocumentIdsRef.current.add(reference.id);
++        const position = getReadingPosition(readingStateRef.current, reference);
++        if (await workspace.openFile(reference.path, reference.root)) {
++          restoredDocumentIdsRef.current.add(reference.id);
++          const file = workspace.fileFor(reference.root, reference.path);
++          if (!cancelled && file && position) commitDocumentLayout(current => ({
++            ...current, views: { ...current.views, [reference.id]: restoreReadingView(file.text, position) },
++          }));
++        }
+       }
+       if (cancelled) return;
+       const current = documentLayoutRef.current;
+@@ -594,7 +702,7 @@ function ReaderApp() {
+     };
+     void restore();
+     return () => { cancelled = true; };
+-  }, [registeredRootsKey, workspaceRestoreReady, workspace.workspaces.length, workspace.activateDocument, workspace.openFile, workspace.providerFor]);
++  }, [registeredRootsKey, workspaceRestoreReady, workspace.workspaces.length, workspace.activateDocument, workspace.openFile, workspace.providerFor, workspace.fileFor, commitDocumentLayout]);
+ 
+   // Ctrl+S / Cmd+S 保存。只注册一次监听，用 ref 取到最新的 save，避免每次渲染都重绑。
+   const saveRef = useRef(workspace.save);
+@@ -644,6 +752,7 @@ function ReaderApp() {
+   }, []);
+ 
+   const activateTab = useCallback((id: string, paneId?: DocumentPaneId): void => {
++    rememberVisibleDocuments();
+     const current = documentLayoutRef.current;
+     const owner = paneForDocument(current, id);
+     if (!owner) return;
+@@ -654,7 +763,7 @@ function ReaderApp() {
+       const active = activateDocumentInLayout(layout, id);
+       return paneId ? { ...active, focusedPane: paneId } : active;
+     });
+-  }, [commitDocumentLayout, workspace.activateDocument]);
++  }, [commitDocumentLayout, workspace.activateDocument, rememberVisibleDocuments]);
+ 
+   const focusDocumentPane = useCallback((paneId: DocumentPaneId): void => {
+     const pane = documentLayoutRef.current[paneId];
+@@ -1156,6 +1265,7 @@ function ReaderApp() {
+   const closeTabs = useCallback(async (references: DocumentReference[]): Promise<void> => {
+     if (references.length === 0) return;
+     if (!(await confirmDiscard(references.map(reference => ({ workspaceRoot: reference.root, path: reference.path }))))) return;
++    rememberVisibleDocuments();
+     let next = documentLayoutRef.current;
+     for (const reference of references) {
+       next = closeDocumentInLayout(next, reference.id);
+@@ -1167,21 +1277,23 @@ function ReaderApp() {
+       ?? next.primary.tabs.find((tab) => tab.id === next.primary.activeId)
+       ?? next.secondary.tabs.find((tab) => tab.id === next.secondary.activeId);
+     if (selected) workspace.activateDocument(selected.root, selected.path);
+-  }, [commitDocumentLayout, confirmDiscard, workspace.activateDocument, workspace.closeDocument]);
++  }, [commitDocumentLayout, confirmDiscard, workspace.activateDocument, workspace.closeDocument, rememberVisibleDocuments]);
+   const closeTab = useCallback((reference: DocumentReference) => closeTabs([reference]), [closeTabs]);
+ 
+   const closeSplitPane = useCallback(async (): Promise<void> => {
+     const current = documentLayoutRef.current;
+     if (!current.split) return;
+     if (!(await confirmDiscard(current.secondary.tabs.map((reference) => ({ workspaceRoot: reference.root, path: reference.path }))))) return;
++    rememberVisibleDocuments();
+     for (const reference of current.secondary.tabs) workspace.closeDocument(reference.root, reference.path);
+     const next = closeSecondaryPane(current);
+     commitDocumentLayout(() => next);
+     const selected = next.primary.tabs.find((tab) => tab.id === next.primary.activeId);
+     if (selected) workspace.activateDocument(selected.root, selected.path);
+-  }, [commitDocumentLayout, confirmDiscard, workspace.activateDocument, workspace.closeDocument]);
++  }, [commitDocumentLayout, confirmDiscard, workspace.activateDocument, workspace.closeDocument, rememberVisibleDocuments]);
+ 
+   const closeWorkspace = useCallback(async (root: string): Promise<void> => {
++    rememberVisibleDocuments();
+     if (!(await workspace.closeWorkspace(root))) return;
+     const next = removeDocumentsFromLayout(documentLayoutRef.current, (reference) =>
+       documentReference(root, reference.path).id === reference.id,
+@@ -1190,10 +1302,11 @@ function ReaderApp() {
+     const selectedPane = next[next.focusedPane];
+     const selected = selectedPane.tabs.find((tab) => tab.id === selectedPane.activeId);
+     if (selected) workspace.activateDocument(selected.root, selected.path);
+-  }, [commitDocumentLayout, workspace.activateDocument, workspace.closeWorkspace]);
++  }, [commitDocumentLayout, workspace.activateDocument, workspace.closeWorkspace, rememberVisibleDocuments]);
+ 
+   const removeWorkspacePath = useCallback(async (path: string, root: string): Promise<void> => {
+     if (!(await workspace.removeEntry(path, root))) return;
++    changeReadingState(current => removeReadingPath(current, root, path));
+     const next = removeDocumentsFromLayout(documentLayoutRef.current, (reference) =>
+       documentReference(root, reference.path).id === reference.id && isUnderPath(reference.path, path),
+     );
+@@ -1201,27 +1314,94 @@ function ReaderApp() {
+     const selectedPane = next[next.focusedPane];
+     const selected = selectedPane.tabs.find((tab) => tab.id === selectedPane.activeId);
+     if (selected) workspace.activateDocument(selected.root, selected.path);
+-  }, [commitDocumentLayout, workspace.activateDocument, workspace.removeEntry]);
++  }, [commitDocumentLayout, workspace.activateDocument, workspace.removeEntry, changeReadingState]);
+ 
+   const renameWorkspacePath = useCallback(async (path: string, newName: string, root: string): Promise<void> => {
++    rememberVisibleDocuments();
+     if (!(await workspace.renameEntry(path, newName, root))) return;
+     const target = joinRelPath(dirnameOf(path), newName);
+-    const oldId = documentReference(root, path).id;
+-    const newId = documentReference(root, target).id;
+-    const retainedState = editorStatesRef.current.get(oldId);
+-    if (retainedState) {
+-      editorStatesRef.current.delete(oldId);
+-      editorStatesRef.current.set(newId, retainedState);
++    changeReadingState(current => remapReadingPath(current, root, path, target));
++    const layout = documentLayoutRef.current;
++    for (const reference of [...layout.primary.tabs, ...layout.secondary.tabs]) {
++      if (documentReference(root, reference.path).id !== reference.id || !isUnderPath(reference.path, path)) continue;
++      const newId = documentReference(root, target + reference.path.slice(path.length)).id;
++      const retainedState = editorStatesRef.current.get(reference.id);
++      if (retainedState) {
++        editorStatesRef.current.delete(reference.id);
++        editorStatesRef.current.set(newId, retainedState);
++      }
++      const surface = readingSurfacesRef.current[reference.id];
++      if (surface) {
++        delete readingSurfacesRef.current[reference.id];
++        readingSurfacesRef.current[newId] = surface;
++      }
+     }
+     commitDocumentLayout((current) => remapDocumentsInLayout(current, root, path, target));
+-  }, [commitDocumentLayout, workspace.renameEntry]);
++  }, [commitDocumentLayout, workspace.renameEntry, rememberVisibleDocuments, changeReadingState]);
+ 
+   const updateDocumentView = useCallback((id: string, change: (current: DocumentViewState) => DocumentViewState): void => {
+     commitDocumentLayout((current) => {
+-      if (paneForDocument(current, id) === null) return current;
+-      return { ...current, views: { ...current.views, [id]: change(current.views[id] ?? { ...DEFAULT_DOCUMENT_VIEW }) } };
++      const paneId = paneForDocument(current, id);
++      if (paneId === null) return current;
++      const view = change(current.views[id] ?? { ...DEFAULT_DOCUMENT_VIEW });
++      const reference = current[paneId].tabs.find(tab => tab.id === id);
++      const file = reference && workspace.fileFor(reference.root, reference.path);
++      if (reference && file) {
++        const preview = document.querySelector<HTMLElement>(`[data-testid="document-panel-${paneId}"] .preview`);
++        changeReadingState(state => rememberReadingPosition(state, reference, file, view,
++          view.mode !== "source" ? previewReadingOffset(preview, view.selection.from) : undefined));
++      }
++      return { ...current, views: { ...current.views, [id]: view } };
+     });
+-  }, [commitDocumentLayout]);
++  }, [commitDocumentLayout, changeReadingState, workspace.fileFor]);
++
++  const addBookmark = useCallback((reference: DocumentReference, offset?: number): void => {
++    const file = workspace.fileFor(reference.root, reference.path);
++    if (!file) return;
++    const layout = documentLayoutRef.current;
++    const paneId = paneForDocument(layout, reference.id);
++    const view = layout.views[reference.id] ?? DEFAULT_DOCUMENT_VIEW;
++    const preview = paneId ? document.querySelector<HTMLElement>(`[data-testid="document-panel-${paneId}"] .preview`) : null;
++    const inPreview = view.mode === "preview" || (view.mode === "split" && readingSurfacesRef.current[reference.id] !== "source");
++    const anchor = offset ?? (inPreview ? previewReadingOffset(preview, view.selection.from) : view.selection.from);
++    try {
++      changeReadingState(current => addReadingBookmark(current, reference, file.text, anchor).state);
++      setSidebarPage("bookmarks");
++      updateSettings({ showOutline: true });
++      workspace.notice("书签已添加，可在侧栏跳转、改名或删除");
++    } catch (error) { workspace.notice(`无法添加书签：${String(error)}`); }
++  }, [workspace.fileFor, workspace.notice, changeReadingState, updateSettings]);
++
++  const openBookmark = useCallback(async (bookmark: Bookmark): Promise<void> => {
++    rememberVisibleDocuments();
++    const key = readingDocumentId(bookmark.root, bookmark.path);
++    const root = workspace.workspaces.find(candidate => readingDocumentId(candidate.root, "x") === readingDocumentId(bookmark.root, "x"))?.root;
++    if (!root) { workspace.notice("请先重新加载书签所在的文件夹"); return; }
++    const layout = documentLayoutRef.current;
++    const existing = [...layout.primary.tabs, ...layout.secondary.tabs].find(tab => readingDocumentId(tab.root, tab.path) === key);
++    const reference = existing ?? documentReference(root, bookmark.path);
++    if (!await workspace.openFile(reference.path, reference.root)) return;
++    const file = workspace.fileFor(reference.root, reference.path);
++    if (!file) return;
++    const resolved = resolveReadingAnchor(file.text, bookmark.anchor);
++    const range = { from: resolved.from, to: resolved.from };
++    commitDocumentLayout(current => {
++      const next = addOpenedDocument(current, reference, current.focusedPane);
++      return { ...next, views: { ...next.views, [reference.id]: { ...(next.views[reference.id] ?? DEFAULT_DOCUMENT_VIEW), selection: range } } };
++    });
++    setSearchNavigation({ documentId: reference.id, range, requestId: ++searchNavigationId.current });
++    workspace.notice(`已跳转到书签：${bookmark.label}`);
++  }, [rememberVisibleDocuments, workspace.workspaces, workspace.openFile, workspace.fileFor, workspace.notice, commitDocumentLayout, addOpenedDocument]);
++
++  useEffect(() => {
++    const handler = (event: KeyboardEvent): void => {
++      if (!(event.ctrlKey || event.metaKey) || !event.shiftKey || event.key.toLowerCase() !== "b" || !focusedReference) return;
++      event.preventDefault();
++      addBookmark(focusedReference);
++    };
++    window.addEventListener("keydown", handler, true);
++    return () => window.removeEventListener("keydown", handler, true);
++  }, [focusedReference, addBookmark]);
+ 
+   const changeOuterSplitRatio = useCallback((ratio: number): void => {
+     commitDocumentLayout((current) => ({ ...current, ratio }));
+@@ -1366,6 +1546,11 @@ function ReaderApp() {
+     const panelDropPosition = documentTabDropHint?.kind === "panel" && documentTabDropHint.paneId === paneId
+       ? documentTabDropHint.position
+       : null;
++    const markReadingSurface = (target: EventTarget | null): void => {
++      if (!activeReference || !(target instanceof Element)) return;
++      if (target.closest('[data-testid="preview"]')) readingSurfacesRef.current[activeReference.id] = "preview";
++      else if (target.closest('[data-testid="editor"]')) readingSurfacesRef.current[activeReference.id] = "source";
++    };
+ 
+     const handleRelativeLink = async (href: string): Promise<void> => {
+       if (!activeReference || !file) return;
+@@ -1386,12 +1571,15 @@ function ReaderApp() {
+         aria-label={paneId === "primary" ? "主文档面板" : "第二文档面板"}
+         data-testid={`document-panel-${paneId}`}
+         data-pane-id={paneId}
+-        onPointerDownCapture={() => {
++        onPointerDownCapture={event => {
++          markReadingSurface(event.target);
+           if (documentLayoutRef.current.focusedPane !== paneId) focusDocumentPane(paneId);
+         }}
+-        onFocusCapture={() => {
++        onFocusCapture={event => {
++          markReadingSurface(event.target);
+           if (documentLayoutRef.current.focusedPane !== paneId) focusDocumentPane(paneId);
+         }}
++        onWheelCapture={event => markReadingSurface(event.target)}
+       >
+         <div className="document-panel-header" data-motion-surface onContextMenu={(event) => showPaneMenu(event, paneId)}
+           onKeyDown={(event) => { if (isContextMenuKey(event)) showPaneMenu(event, paneId); }}>
+@@ -1478,6 +1666,13 @@ function ReaderApp() {
+         ) : null}
+         </div>
+         <EditorPane
++          previewHeading={documentLayout.focusedPane === paneId ? pendingAnchor : null}
++          onPreviewHeadingHandled={handlePreviewHeadingHandled}
++          previewRestoreOffset={activeReference && file ? (() => {
++            const position = getReadingPosition(readingState, activeReference);
++            return position?.previewAnchor ? resolveReadingAnchor(file.text, position.previewAnchor).from : undefined;
++          })() : undefined}
++          onBookmark={activeReference ? offset => addBookmark(activeReference, offset) : undefined}
+           exportBusy={exportBusy}
+           onExport={activeReference && file ? format => {
+             const provider = workspace.providerFor(activeReference.root);
+@@ -1775,7 +1970,7 @@ function ReaderApp() {
+                   );
+                 })}
+               </nav>
+-              {settings.showOutline && fileIsMarkdown && headings.length > 0 ? (
++              {settings.showOutline ? (
+                 <>
+                   {/* 大纲高度（R-39）：上下拖动，只改 --outline-h */}
+                   <ResizeHandle
+@@ -1791,11 +1986,20 @@ function ReaderApp() {
+                     testId="outline-resize"
+                     onCommit={(next) => updateSettings({ outlineHeight: next })}
+                   />
+-                  <section className="outline-pane" aria-label="大纲">
+-                    <div className="sidebar-head"><Icon name="outline" size={14} />大纲
+-                      <span className="sidebar-section-count">{headings.length}</span>
++                  <section className="outline-pane" aria-label={sidebarPage === "outline" ? "大纲" : "书签"}>
++                    <div className="sidebar-head reading-panel-switch">
++                      <button type="button" aria-pressed={sidebarPage === "outline"} onClick={() => setSidebarPage("outline")}><Icon name="outline" size={14} />大纲</button>
++                      <button type="button" aria-pressed={sidebarPage === "bookmarks"} data-testid="show-bookmarks" onClick={() => setSidebarPage("bookmarks")}><Icon name="book" size={14} />书签</button>
++                      <span className="sidebar-section-count">{sidebarPage === "outline" ? headings.length : readingState.bookmarks.length}</span>
+                     </div>
+-                    <Outline activeId={activeHeading} headings={headings} onSelect={handleOutlineSelect} />
++                    {sidebarPage === "outline" ? <Outline activeId={activeHeading} headings={headings} onSelect={handleOutlineSelect} /> : <BookmarksPanel
++                      bookmarks={readingState.bookmarks}
++                      loadedRoots={workspaceRoots}
++                      onOpen={bookmark => void openBookmark(bookmark)}
++                      onRename={(id, label) => { changeReadingState(current => renameReadingBookmark(current, id, label)); workspace.notice("书签名称已更新"); }}
++                      onRemove={id => { changeReadingState(current => removeReadingBookmark(current, id)); workspace.notice("书签已删除"); }}
++                      onAdd={focusedReference ? () => addBookmark(focusedReference) : undefined}
++                    />}
+                   </section>
+                 </>
+               ) : null}
+diff --git a/src/components/BookmarksPanel.test.tsx b/src/components/BookmarksPanel.test.tsx
+new file mode 100644
+index 0000000..8f49fba
+--- /dev/null
++++ b/src/components/BookmarksPanel.test.tsx
+@@ -0,0 +1,162 @@
++import { fireEvent, render, screen, within } from "@testing-library/react";
++import { describe, expect, it, vi } from "vitest";
++import type { Bookmark } from "../workspace/readingState";
++import { BookmarksPanel, type BookmarksPanelProps } from "./BookmarksPanel";
++
++function bookmark(overrides: Partial<Bookmark> = {}): Bookmark {
++  return { id: "bookmark-1", root: "D:/notes", path: "research/report.md", label: "返回论证",
++    anchor: { offset: 120, line: 8, context: "下一段的内容" }, createdAt: 1, ...overrides };
++}
++
++function mount(overrides: Partial<BookmarksPanelProps> = {}) {
++  const props: BookmarksPanelProps = { bookmarks: [bookmark()], loadedRoots: ["D:/notes"],
++    onOpen: vi.fn(), onRename: vi.fn(), onRemove: vi.fn(), onAdd: vi.fn(), ...overrides };
++  return { ...render(<BookmarksPanel {...props} />), props };
++}
++
++function rename(label = "返回论证") {
++  fireEvent.click(screen.getByRole("button", { name: `修改书签名称：${label}` }));
++  return screen.getByRole("textbox", { name: `修改书签名称：${label}` });
++}
++
++describe("BookmarksPanel", () => {
++  it("offers a compact empty state and an explicit add action", () => {
++    const { props } = mount({ bookmarks: [] });
++    expect(screen.getByText("还没有阅读书签")).toBeInTheDocument();
++    fireEvent.click(screen.getByRole("button", { name: "添加当前位置书签" }));
++    expect(props.onAdd).toHaveBeenCalledTimes(1);
++    expect(screen.queryByRole("tab")).not.toBeInTheDocument();
++  });
++
++  it("omits the add action when the active document cannot be bookmarked", () => {
++    mount({ bookmarks: [], onAdd: undefined });
++    expect(screen.queryByRole("button", { name: "添加当前位置书签" })).not.toBeInTheDocument();
++  });
++
++  it("shows the label, file, relative path, root, target line and native jump control", () => {
++    const item = bookmark();
++    const { props } = mount({ bookmarks: [item] });
++    expect(screen.getByText("report.md")).toBeInTheDocument();
++    expect(screen.getByText("research/report.md")).toBeInTheDocument();
++    expect(screen.getByText("D:/notes")).toBeInTheDocument();
++    expect(screen.getByText("第 8 行")).toBeInTheDocument();
++    const jump = screen.getByRole("button", { name: "打开书签：返回论证" });
++    expect(jump).toHaveAttribute("type", "button");
++    expect(jump.tabIndex).toBe(0);
++    jump.focus();
++    expect(jump).toHaveFocus();
++    fireEvent.click(jump);
++    expect(props.onOpen).toHaveBeenCalledExactlyOnceWith(item);
++  });
++
++  it("groups by document identity, merging Windows spelling variants without mixing roots", () => {
++    mount({ bookmarks: [bookmark(), bookmark({ id: "second", root: "d:\\NOTES\\", path: "RESEARCH\\REPORT.md", label: "下一节" }),
++      bookmark({ id: "third", root: "E:/notes", label: "其他资料" })], loadedRoots: ["d:\\notes\\", "E:/notes"] });
++    expect(document.querySelectorAll(".bookmark-document")).toHaveLength(2);
++    const first = screen.getByRole("list", { name: "D:/notes / research/report.md 的书签" });
++    expect(within(first).getAllByRole("button", { name: /^打开书签/ })).toHaveLength(2);
++    const second = screen.getByRole("list", { name: "E:/notes / research/report.md 的书签" });
++    expect(within(second).getByRole("button", { name: "打开书签：其他资料" })).toBeInTheDocument();
++  });
++
++  it("hides unloaded directories without deleting their bookmarks and restores them on reload", () => {
++    const second = bookmark({ id: "hidden", root: "E:/archive", label: "存档" });
++    const { props, rerender } = mount({ bookmarks: [bookmark(), second] });
++    expect(screen.queryByRole("button", { name: "打开书签：存档" })).not.toBeInTheDocument();
++    expect(screen.getByRole("status")).toHaveTextContent("另有 1 个书签，重新加载对应目录后可查看");
++    expect(props.onRemove).not.toHaveBeenCalled();
++    rerender(<BookmarksPanel {...props} loadedRoots={["D:/notes", "E:/archive"]} />);
++    expect(screen.getByRole("button", { name: "打开书签：存档" })).toBeInTheDocument();
++    expect(screen.queryByRole("status")).not.toBeInTheDocument();
++  });
++
++  it("focuses and selects the name, trims Enter submission, and submits only once", () => {
++    const { props } = mount();
++    const input = rename();
++    expect(input).toHaveFocus();
++    expect((input as HTMLInputElement).selectionStart).toBe(0);
++    expect((input as HTMLInputElement).selectionEnd).toBe("返回论证".length);
++    expect(input).toHaveAttribute("maxlength", "80");
++    fireEvent.change(input, { target: { value: "  新的名字  " } });
++    fireEvent.keyDown(input, { key: "Enter" });
++    fireEvent.blur(input);
++    expect(props.onRename).toHaveBeenCalledExactlyOnceWith("bookmark-1", "新的名字");
++    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
++  });
++
++  it("commits on blur and clamps a programmatic value to the 80 character limit", () => {
++    const { props } = mount();
++    const input = rename();
++    fireEvent.change(input, { target: { value: "x".repeat(120) } });
++    expect(input).toHaveValue("x".repeat(80));
++    fireEvent.blur(input);
++    expect(props.onRename).toHaveBeenCalledExactlyOnceWith("bookmark-1", "x".repeat(80));
++  });
++
++  it("cancels with Escape even if blur follows", () => {
++    const { props } = mount();
++    const input = rename();
++    fireEvent.change(input, { target: { value: "取消的内容" } });
++    fireEvent.keyDown(input, { key: "Escape" });
++    fireEvent.blur(input);
++    expect(props.onRename).not.toHaveBeenCalled();
++    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
++  });
++
++  it("does not submit blank or unchanged names", () => {
++    const { props } = mount();
++    const empty = rename();
++    fireEvent.change(empty, { target: { value: "   " } });
++    fireEvent.keyDown(empty, { key: "Enter" });
++    expect(props.onRename).not.toHaveBeenCalled();
++    const unchanged = rename();
++    fireEvent.blur(unchanged);
++    expect(props.onRename).not.toHaveBeenCalled();
++  });
++
++  it("deletes an item being renamed without first committing its unfinished draft", () => {
++    const { props } = mount();
++    const input = rename();
++    fireEvent.change(input, { target: { value: "不应提交" } });
++    const remove = screen.getByRole("button", { name: "删除书签：返回论证" });
++    expect(fireEvent.pointerDown(remove)).toBe(false);
++    fireEvent.click(remove);
++    fireEvent.blur(input);
++    expect(props.onRemove).toHaveBeenCalledExactlyOnceWith("bookmark-1");
++    expect(props.onRename).not.toHaveBeenCalled();
++    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
++  });
++
++  it("cancels an edit when another window removes the bookmark", () => {
++    const { props, rerender } = mount();
++    const input = rename();
++    fireEvent.change(input, { target: { value: "旧的编辑" } });
++    rerender(<BookmarksPanel {...props} bookmarks={[]} />);
++    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
++    fireEvent.blur(input);
++    expect(props.onRename).not.toHaveBeenCalled();
++  });
++
++  it("cancels stale edits when bookmark props change instead of overwriting an external rename", () => {
++    const { props, rerender } = mount();
++    const input = rename();
++    fireEvent.change(input, { target: { value: "旧的编辑" } });
++    rerender(<BookmarksPanel {...props} bookmarks={[bookmark({ label: "外部修改" })]} />);
++    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
++    expect(screen.getByRole("button", { name: "打开书签：外部修改" })).toBeInTheDocument();
++    fireEvent.blur(input);
++    expect(props.onRename).not.toHaveBeenCalled();
++  });
++
++  it("cancels editing when its root is unloaded and keeps the hidden reminder", () => {
++    const { props, rerender } = mount();
++    const input = rename();
++    fireEvent.change(input, { target: { value: "未加载目录" } });
++    rerender(<BookmarksPanel {...props} loadedRoots={[]} />);
++    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
++    expect(screen.getByRole("status")).toHaveTextContent("另有 1 个书签");
++    fireEvent.blur(input);
++    expect(props.onRename).not.toHaveBeenCalled();
++    expect(props.onRemove).not.toHaveBeenCalled();
++  });
++});
+diff --git a/src/components/BookmarksPanel.tsx b/src/components/BookmarksPanel.tsx
+new file mode 100644
+index 0000000..5156a0e
+--- /dev/null
++++ b/src/components/BookmarksPanel.tsx
+@@ -0,0 +1,120 @@
++import { useEffect, useMemo, useRef, useState } from "react";
++import { readingDocumentId, type Bookmark } from "../workspace/readingState";
++import { Icon } from "./Icon";
++
++export interface BookmarksPanelProps {
++  bookmarks: Bookmark[];
++  loadedRoots: string[];
++  onOpen(bookmark: Bookmark): void;
++  onRename(id: string, label: string): void;
++  onRemove(id: string): void;
++  onAdd?(): void;
++}
++
++interface NameEditor { id: string; draft: string; original: string }
++
++function basename(path: string): string {
++  const parts = path.replace(/\\/g, "/").split("/").filter(Boolean);
++  return parts[parts.length - 1] || path;
++}
++
++/** A document's bookmarks stay distinct even when another root has the same file name. */
++export function BookmarksPanel({ bookmarks, loadedRoots, onOpen, onRename, onRemove, onAdd }: BookmarksPanelProps) {
++  const rootsKey = loadedRoots.map(root => readingDocumentId(root, "x")).join("\0");
++  const visible = useMemo(() => {
++    const roots = new Set(loadedRoots.map(root => readingDocumentId(root, "x")));
++    return bookmarks.filter(bookmark => roots.has(readingDocumentId(bookmark.root, "x")));
++  }, [bookmarks, rootsKey]);
++  const groups = useMemo(() => {
++    const grouped = new Map<string, Bookmark[]>();
++    for (const bookmark of visible) {
++      const id = readingDocumentId(bookmark.root, bookmark.path) ?? `${bookmark.root}/${bookmark.path}`;
++      const group = grouped.get(id);
++      if (group) group.push(bookmark);
++      else grouped.set(id, [bookmark]);
++    }
++    return [...grouped.entries()];
++  }, [visible]);
++  const hiddenCount = bookmarks.length - visible.length;
++  const [editor, setEditor] = useState<NameEditor | null>(null);
++  // Clear synchronously before callbacks: Enter followed by blur must only submit once.
++  const editorRef = useRef(editor);
++  const input = useRef<HTMLInputElement>(null);
++  const editingBookmark = editor ? visible.find(bookmark => bookmark.id === editor.id) : undefined;
++  const editingSnapshot = editingBookmark ? JSON.stringify(editingBookmark) : "";
++  const editingValid = Boolean(editor && editingSnapshot === editor.original);
++
++  const cancelEdit = (): void => {
++    editorRef.current = null;
++    setEditor(null);
++  };
++  useEffect(() => {
++    if (editor && !editingValid) {
++      editorRef.current = null;
++      setEditor(null);
++    }
++  }, [editor, editingValid]);
++  useEffect(() => { if (editor?.id && editingValid) { input.current?.focus(); input.current?.select(); } }, [editor?.id, editingValid]);
++
++  const startEdit = (bookmark: Bookmark): void => {
++    const next = { id: bookmark.id, draft: bookmark.label, original: JSON.stringify(bookmark) };
++    editorRef.current = next;
++    setEditor(next);
++  };
++  const submitEdit = (): void => {
++    const pending = editorRef.current;
++    if (!pending) return;
++    const current = visible.find(bookmark => bookmark.id === pending.id);
++    const label = pending.draft.trim().slice(0, 80);
++    cancelEdit();
++    if (current && JSON.stringify(current) === pending.original && label && label !== current.label) {
++      onRename(current.id, label);
++    }
++  };
++
++  return <section className="bookmarks-panel" aria-label="书签列表">
++    <div className="bookmarks-summary">
++      <span>{visible.length ? `${visible.length} 个阅读位置` : "阅读书签"}</span>
++      {onAdd ? <button type="button" className="btn bookmark-add" aria-label="添加当前位置书签" title="添加当前位置书签" onClick={onAdd}>
++        <Icon name="book" size={14} /><span>添加当前位置</span>
++      </button> : null}
++    </div>
++    <div className="bookmarks-scroll">
++      {groups.length ? <ul className="bookmark-documents">{groups.map(([key, entries]) => {
++        const first = entries[0];
++        return <li className="bookmark-document" key={key}>
++          <div className="bookmark-document-heading" title={`${first.root}\n${first.path}`}>
++            <Icon name="book" size={15} />
++            <strong>{basename(first.path)}</strong><span>{entries.length}</span>
++          </div>
++          <div className="bookmark-document-location"><span title={first.path}>{first.path}</span><span title={first.root}>{first.root}</span></div>
++          <ul className="bookmark-entries" aria-label={`${first.root} / ${first.path} 的书签`}>
++            {entries.map(bookmark => <li className={`bookmark-entry${editingValid && editor?.id === bookmark.id ? " is-editing" : ""}`} key={bookmark.id}>
++              {editingValid && editor?.id === bookmark.id ? <input ref={input} className="bookmark-name-input"
++                aria-label={`修改书签名称：${bookmark.label}`} maxLength={80} value={editor.draft}
++                onChange={event => {
++                  const next = { ...editor, draft: event.target.value.slice(0, 80) };
++                  editorRef.current = next;
++                  setEditor(next);
++                }} onBlur={submitEdit} onKeyDown={event => {
++                  if (event.key === "Enter") { event.preventDefault(); event.stopPropagation(); submitEdit(); }
++                  if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); cancelEdit(); }
++                }} /> : <button type="button" className="bookmark-jump" aria-label={`打开书签：${bookmark.label}`}
++                  title={`${bookmark.label}\n${bookmark.path} · 第 ${bookmark.anchor.line} 行`} onClick={() => onOpen(bookmark)}>
++                  <span>{bookmark.label}</span><small>第 {bookmark.anchor.line} 行</small>
++                </button>}
++              <div className="bookmark-actions">
++                {!(editingValid && editor?.id === bookmark.id) ? <button type="button" className="btn bookmark-action"
++                  aria-label={`修改书签名称：${bookmark.label}`} title="修改名称" onClick={() => startEdit(bookmark)}><Icon name="edit" size={14} /></button> : null}
++                <button type="button" className="btn bookmark-action bookmark-remove" aria-label={`删除书签：${bookmark.label}`} title="删除书签"
++                  onPointerDown={event => { if (editorRef.current) event.preventDefault(); }}
++                  onClick={() => { if (editorRef.current?.id === bookmark.id) cancelEdit(); onRemove(bookmark.id); }}><Icon name="trash" size={14} /></button>
++              </div>
++            </li>)}
++          </ul>
++        </li>;
++      })}</ul> : <div className="bookmarks-empty"><Icon name="book" size={25} /><p>还没有阅读书签</p><span>在正文停留的位置添加书签，随时回来继续阅读。</span></div>}
++    </div>
++    {hiddenCount ? <p className="bookmarks-hidden" role="status">另有 {hiddenCount} 个书签，重新加载对应目录后可查看</p> : null}
++  </section>;
++}
+diff --git a/src/components/EditorPane.test.tsx b/src/components/EditorPane.test.tsx
+index 3e0e79f..2ff67d7 100644
+--- a/src/components/EditorPane.test.tsx
++++ b/src/components/EditorPane.test.tsx
+@@ -5,7 +5,7 @@
+  * 根因就是此前只有源码视图。这里把它变成断言，防止将来有人把默认改回源码。
+  */
+ 
+-import { fireEvent, render, screen } from "@testing-library/react";
++import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+ import { describe, expect, it, vi } from "vitest";
+ import { useState } from "react";
+ 
+@@ -262,6 +262,114 @@ describe("EditorPane · 视图模式", () => {
+ });
+ 
+ describe("EditorPane · 既有行为不能被视觉改动破坏", () => {
++  it("rearms preview readiness when the same pane switches split and preview, allowing scroll updates", async () => {
++    const frames: FrameRequestCallback[] = [];
++    const raf = vi.spyOn(window, "requestAnimationFrame").mockImplementation(callback => frames.push(callback));
++    const scrollTo = vi.fn();
++    const originalScrollTo = HTMLElement.prototype.scrollTo;
++    HTMLElement.prototype.scrollTo = scrollTo;
++    const flushFrames = (): void => { act(() => { for (const frame of frames.splice(0)) frame(0); }); };
++    try {
++      const changed = vi.fn();
++      renderPane({
++        file: file("scroll.md", "# Reading\n\nFirst paragraph\n\nSecond paragraph"),
++        viewState: { mode: "split", selection: { from: 0, to: 0 }, caretLine: 1, caretColumn: 1, sourceScrollTop: 0, previewScrollTop: 240 },
++        previewRef: { current: null }, onViewStateChange: changed,
++      });
++      const preview = screen.getByTestId("preview");
++      await waitFor(() => expect(frames.length).toBeGreaterThan(0));
++      flushFrames();
++      for (const [mode, top] of [["preview", 125], ["split", 175]] as const) {
++        scrollTo.mockClear();
++        fireEvent.change(screen.getByTestId("view-mode-select"), { target: { value: mode } });
++        // Both modes reuse the preview DOM; its rendered callback must still run.
++        expect(screen.getByTestId("preview")).toBe(preview);
++        expect(frames.length).toBeGreaterThan(0);
++        flushFrames();
++        expect(scrollTo).toHaveBeenCalledWith({ top: 240, behavior: "instant" });
++        changed.mockClear();
++        preview.scrollTop = top;
++        fireEvent.scroll(preview);
++        expect(changed).not.toHaveBeenCalled();
++        await waitFor(() => expect(changed).toHaveBeenCalledWith(expect.objectContaining({ previewScrollTop: top })));
++      }
++    } finally {
++      raf.mockRestore();
++      HTMLElement.prototype.scrollTo = originalScrollTo;
++    }
++  });
++
++  it("keeps navigation pending across stale preview DOM and an obsolete rendered frame until current source is mapped", async () => {
++    const frames: FrameRequestCallback[] = [];
++    const raf = vi.spyOn(window, "requestAnimationFrame").mockImplementation(callback => frames.push(callback));
++    const scrollIntoView = vi.fn();
++    const originalScrollIntoView = HTMLElement.prototype.scrollIntoView;
++    HTMLElement.prototype.scrollIntoView = scrollIntoView;
++    const flushFrames = (): void => { act(() => { for (const frame of frames.splice(0)) frame(0); }); };
++    try {
++      const previewRef = { current: null };
++      const handled = vi.fn();
++      const { view, handlers } = renderPane({ file: file("moving.md", "# Before\n\nObsolete paragraph"), previewRef });
++      const preview = screen.getByTestId("preview");
++      await waitFor(() => expect(frames.length).toBeGreaterThan(0));
++      scrollIntoView.mockClear();
++      const next = `# Updated\n\n${"New material before the target.\n\n".repeat(8)}Latest destination\n\nAfter target`;
++      const from = next.indexOf("Latest destination");
++      view.rerender(<EditorPaneHarness {...handlers} file={file("moving.md", next)} isDirty={true} externallyChanged={false}
++        busy={false} splitRatio={0.5} previewRef={previewRef}
++        navigation={{ requestId: 17, range: { from, to: from + "Latest destination".length } }} onNavigationHandled={handled} />);
++      // Debouncing deliberately leaves the old article while the new source is pending.
++      expect(screen.getByTestId("preview")).toBe(preview);
++      expect(screen.getByRole("heading", { name: "Before" })).toBeInTheDocument();
++      expect(screen.queryByRole("heading", { name: "Updated" })).toBeNull();
++      expect(handled).toHaveBeenCalledExactlyOnceWith(17);
++      expect(scrollIntoView).not.toHaveBeenCalled();
++      // The old onRendered frame must not consume the new navigation request.
++      flushFrames();
++      expect(scrollIntoView).not.toHaveBeenCalled();
++      await screen.findByRole("heading", { name: "Updated" });
++      expect(screen.queryByRole("heading", { name: "Before" })).toBeNull();
++      await waitFor(() => expect(frames.length).toBeGreaterThan(0));
++      flushFrames();
++      const instantTargets = scrollIntoView.mock.calls.flatMap((args, index) => args[0]?.behavior === "instant"
++        ? [scrollIntoView.mock.contexts[index] as HTMLElement] : []);
++      expect(instantTargets).toHaveLength(1);
++      expect(instantTargets[0]).toHaveTextContent("Latest destination");
++      expect(instantTargets[0]).toHaveAttribute("data-source-start", String(from));
++      expect(instantTargets[0].isConnected).toBe(true);
++      expect(handled).toHaveBeenCalledTimes(1);
++    } finally {
++      raf.mockRestore();
++      HTMLElement.prototype.scrollIntoView = originalScrollIntoView;
++    }
++  });
++
++  it("restores saved preview scrolling before applying an explicit heading jump", async () => {
++    const scrollTo = vi.fn();
++    const scrollIntoView = vi.fn();
++    const originalScrollTo = HTMLElement.prototype.scrollTo;
++    const originalScrollIntoView = HTMLElement.prototype.scrollIntoView;
++    HTMLElement.prototype.scrollTo = scrollTo;
++    HTMLElement.prototype.scrollIntoView = scrollIntoView;
++    try {
++      const handled = vi.fn();
++      renderPane({
++        file: file("jump.md", "# Start\n\n## Destination\n\nend"),
++        viewState: { mode: "split", selection: { from: 0, to: 0 }, caretLine: 1, caretColumn: 1, sourceScrollTop: 0, previewScrollTop: 240 },
++        previewRef: { current: null }, previewHeading: "destination", onPreviewHeadingHandled: handled,
++      });
++      await waitFor(() => expect(handled).toHaveBeenCalledWith("destination"));
++      expect(scrollTo).toHaveBeenCalledWith({ top: 240, behavior: "instant" });
++      expect(scrollIntoView).toHaveBeenCalledWith({ block: "start", behavior: "smooth" });
++      const headingCall = scrollIntoView.mock.calls.findIndex((args, index) => args[0]?.behavior === "smooth"
++        && (scrollIntoView.mock.contexts[index] as HTMLElement).textContent === "Destination");
++      expect(headingCall).toBeGreaterThanOrEqual(0);
++      expect(scrollTo.mock.invocationCallOrder[0]).toBeLessThan(scrollIntoView.mock.invocationCallOrder[headingCall]);
++    } finally {
++      HTMLElement.prototype.scrollTo = originalScrollTo;
++      HTMLElement.prototype.scrollIntoView = originalScrollIntoView;
++    }
++  });
+   it("文档工具栏不再显示难理解的行尾标签", () => {
+     renderPane({ file: { ...file("windows.md"), eol: "crlf" } });
+     expect(screen.queryByTestId("eol-chip")).toBeNull();
+diff --git a/src/components/EditorPane.tsx b/src/components/EditorPane.tsx
+index 4505330..b214f24 100644
+--- a/src/components/EditorPane.tsx
++++ b/src/components/EditorPane.tsx
+@@ -25,6 +25,8 @@ import type { SourceRange } from "../markdown/sourceRanges";
+ import { DEFAULT_DOCUMENT_VIEW, type DocumentViewState } from "../workspace/documentTabs";
+ import { isContextMenuKey, useContextMenu, type ContextMenuItem, type ContextMenuTrigger } from "./ContextMenu";
+ import { copyText } from "../runtime/clipboard";
++import { scrollPreviewToOffset } from "../workspace/readingDom";
++import { resolveAnchor } from "../markdown/render";
+ 
+ export type ViewMode = "source" | "split" | "preview";
+ 
+@@ -37,6 +39,10 @@ export function isMarkdownPath(path: string): boolean {
+ }
+ 
+ export interface EditorPaneProps {
++  previewRestoreOffset?: number;
++  previewHeading?: string | null;
++  onPreviewHeadingHandled?(heading: string): void;
++  onBookmark?(offset?: number): void;
+   onExport?(format: "html" | "pdf"): void;
+   exportBusy?: boolean;
+   onQuickOpen?(): void;
+@@ -84,6 +90,10 @@ export interface EditorPaneProps {
+ }
+ 
+ export function EditorPane({
++  previewRestoreOffset,
++  previewHeading,
++  onPreviewHeadingHandled,
++  onBookmark,
+   onExport,
+   exportBusy = false,
+   onQuickOpen,
+@@ -131,13 +141,27 @@ export function EditorPane({
+   const editorRef = useRef<SourceEditorHandle>(null);
+   const [sourceRange, setSourceRange] = useState<SourceRange>(viewState.selection);
+   const appliedNavigation = useRef<number | null>(null);
++  const pendingPreviewNavigation = useRef<SourceRange | null>(null);
++  const readyPreviewSource = useRef<string | null>(null);
++  const currentSource = useRef(file?.text);
++  currentSource.current = file?.text;
++  const previewRestoreOffsetRef = useRef(previewRestoreOffset);
++  previewRestoreOffsetRef.current = previewRestoreOffset;
++  const previewRestore = useRef({ documentId, mode, pending: true });
++  if (previewRestore.current.documentId !== documentId || previewRestore.current.mode !== mode) {
++    previewRestore.current = { documentId, mode, pending: true };
++  }
+   const [caretLine, setCaretLine] = useState(viewState.caretLine);
+   const viewStateRef = useRef(viewState);
+   const onViewStateChangeRef = useRef(onViewStateChange);
+   viewStateRef.current = viewState;
+   onViewStateChangeRef.current = onViewStateChange;
+   const patchViewState = useCallback((change: Partial<DocumentViewState>): void => {
+-    onViewStateChangeRef.current?.({ ...viewStateRef.current, ...change });
++    const next = { ...viewStateRef.current, ...change };
++    // Selection, caret and scroll callbacks can share one CodeMirror update.
++    // Merge the next callback into this immediate state, before React renders.
++    viewStateRef.current = next;
++    onViewStateChangeRef.current?.(next);
+   }, []);
+   const handleCaretChange = useCallback(
+     (position: { line: number; column: number }): void => {
+@@ -176,17 +200,51 @@ export function EditorPane({
+     }
+     appliedNavigation.current = navigation.requestId;
+     editorRef.current?.selectRange(navigation.range);
+-    editorRef.current?.focus();
++    if (mode !== "source") {
++      const container = previewRef?.current;
++      pendingPreviewNavigation.current = navigation.range;
++      if (!previewRestore.current.pending && readyPreviewSource.current === file?.text
++        && container && scrollPreviewToOffset(container, navigation.range.from)) pendingPreviewNavigation.current = null;
++      if (mode === "preview") container?.focus();
++      else editorRef.current?.focus();
++    } else editorRef.current?.focus();
+     onNavigationHandled?.(navigation.requestId);
+-  }, [navigation?.requestId, sourceRange.from, sourceRange.to, documentId, onNavigationHandled]);
++  }, [navigation?.requestId, sourceRange.from, sourceRange.to, documentId, onNavigationHandled, mode, previewRef]);
++
++  const handlePreviewReady = useCallback((source: string): void => {
++    const container = previewRef?.current;
++    if (!container?.querySelector("article")) return;
++    readyPreviewSource.current = source;
++    const restore = previewRestore.current;
++    window.requestAnimationFrame(() => {
++      if (!container.isConnected || previewRestore.current !== restore || currentSource.current !== source) return;
++      if (restore.pending) {
++        const view = viewStateRef.current;
++        if (view.previewScrollTop > 0) container.scrollTo?.({ top: view.previewScrollTop, behavior: "instant" });
++        else if ((previewRestoreOffsetRef.current ?? view.selection.from) > 0) scrollPreviewToOffset(container, previewRestoreOffsetRef.current ?? view.selection.from);
++        restore.pending = false;
++      }
++      const range = pendingPreviewNavigation.current;
++      if (range && scrollPreviewToOffset(container, range.from)) pendingPreviewNavigation.current = null;
++      // Explicit links and outline clicks take precedence over a saved position.
++      // Run after initial restoration so its animation frame cannot reset the jump.
++      if (previewHeading) {
++        const target = resolveAnchor(container, `#${previewHeading}`);
++        if (target) {
++          target.scrollIntoView({ block: "start", behavior: "smooth" });
++          onPreviewHeadingHandled?.(previewHeading);
++        }
++      }
++    });
++  }, [previewRef, previewHeading, onPreviewHeadingHandled, mode]);
+ 
+   useEffect(() => {
+     const container = previewRef?.current;
+     if (!container || mode === "source") return;
+-    container.scrollTop = viewState.previewScrollTop;
+     let pending = false;
+     let timer: number | null = null;
+     const onScroll = (): void => {
++      if (previewRestore.current.pending) return;
+       if (pending) return;
+       pending = true;
+       timer = window.setTimeout(() => {
+@@ -246,6 +304,7 @@ export function EditorPane({
+     { id: "preview", label: "切换到预览", icon: "preview", disabled: !markdown || mode === "preview", onSelect: () => onModeChange("preview") },
+     { id: "split", label: "源码与预览分屏", icon: "split", disabled: !markdown || mode === "split", onSelect: () => onModeChange("split") },
+     { separator: true },
++    ...(onBookmark ? [{ id: "bookmark", label: "添加当前位置书签", icon: "book" as const, shortcut: "Ctrl+Shift+B", onSelect: () => onBookmark() }] : []),
+     { id: "save", label: "保存文档", icon: "save", shortcut: "Ctrl+S", disabled: busy || !isDirty, onSelect: onSave },
+     ];
+   };
+@@ -280,6 +339,8 @@ export function EditorPane({
+         />
+ 
+         <div className="doc-controls" role="group" aria-label="文档操作">
++          {onBookmark ? <button type="button" className="btn reading-bookmark-button" aria-label="添加书签" data-testid="add-bookmark"
++            data-ui-hint="添加当前位置书签" data-ui-shortcut="Ctrl Shift B" onClick={() => onBookmark()}><Icon name="book" size={15} /></button> : null}
+           <span className="doc-meta">
+             <span className={`chip encoding-chip${notUtf8 ? " chip-warn" : ""}`} data-motion-surface
+               aria-disabled={busy || undefined} title="选择保存时使用的文件编码（UTF-8、GBK 等）">
+@@ -433,6 +494,8 @@ export function EditorPane({
+             contextMenuItems={documentMenuItems}
+             containerRef={previewRef}
+             onHeadings={onHeadings}
++            onRendered={handlePreviewReady}
++            onBookmark={onBookmark}
+             onNotice={onNotice}
+             onOpenRelative={onOpenRelative}
+             imageSrc={imageSrc}
+diff --git a/src/components/PreviewPane.layout.test.tsx b/src/components/PreviewPane.layout.test.tsx
+new file mode 100644
+index 0000000..11e0adc
+--- /dev/null
++++ b/src/components/PreviewPane.layout.test.tsx
+@@ -0,0 +1,129 @@
++import { act, render, screen, waitFor } from "@testing-library/react";
++import { beforeEach, describe, expect, it, vi } from "vitest";
++import type { MermaidResult } from "../markdown/mermaid";
++import { PreviewPane } from "./PreviewPane";
++
++const { renderDiagrams } = vi.hoisted(() => ({ renderDiagrams: vi.fn() }));
++vi.mock("../markdown/mermaid", () => ({ renderMermaidBlocks: renderDiagrams }));
++
++interface DiagramTask {
++  container: HTMLElement;
++  signal: AbortSignal;
++  resolve(result: MermaidResult): void;
++}
++
++let tasks: DiagramTask[];
++beforeEach(() => {
++  tasks = [];
++  renderDiagrams.mockReset();
++  renderDiagrams.mockImplementation((container: HTMLElement, { signal }: { signal: AbortSignal }) => new Promise<MermaidResult>(resolve => {
++    tasks.push({ container, signal, resolve });
++  }));
++});
++
++async function complete(task: DiagramTask, result = { rendered: 0, failed: 0 }): Promise<void> {
++  await act(async () => { task.resolve(result); await Promise.resolve(); });
++}
++
++describe("PreviewPane layout readiness", () => {
++  it("waits for a delayed diagram's final DOM before notifying position restoration", async () => {
++    const markdown = "# Diagram\n\n```mermaid\ngraph TD; A-->B\n```\n\n## Continue here";
++    const ready = vi.fn(() => expect(screen.getByTestId("preview").querySelector(".mermaid-diagram svg")).not.toBeNull());
++    render(<PreviewPane markdown={markdown} debounceMs={0} onRendered={ready} />);
++    expect(screen.getByRole("heading", { name: "Continue here" })).toBeInTheDocument();
++    expect(tasks).toHaveLength(1);
++    expect(ready).not.toHaveBeenCalled();
++    const diagram = document.createElement("div");
++    diagram.className = "mermaid-diagram";
++    diagram.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="500" height="900"></svg>';
++    tasks[0].container.querySelector("pre")!.append(diagram);
++    await complete(tasks[0], { rendered: 1, failed: 0 });
++    expect(ready).toHaveBeenCalledExactlyOnceWith(markdown);
++  });
++
++  it("reports normal readiness when there are no diagrams", async () => {
++    const markdown = "# Plain text\n\nNo diagram resources needed";
++    const ready = vi.fn();
++    renderDiagrams.mockResolvedValue({ rendered: 0, failed: 0 });
++    render(<PreviewPane markdown={markdown} debounceMs={0} onRendered={ready} />);
++    await waitFor(() => expect(ready).toHaveBeenCalledExactlyOnceWith(markdown));
++  });
++
++  it("does not treat an aborted old diagram task as current layout readiness", async () => {
++    const old = "# Old\n\n```mermaid\ngraph TD; A-->B\n```";
++    const current = "# Current\n\n```mermaid\ngraph TD; C-->D\n```";
++    const ready = vi.fn();
++    const { rerender } = render(<PreviewPane markdown={old} debounceMs={0} onRendered={ready} />);
++    const oldTask = tasks[0];
++    rerender(<PreviewPane markdown={current} debounceMs={0} onRendered={ready} />);
++    await screen.findByRole("heading", { name: "Current" });
++    expect(tasks).toHaveLength(2);
++    expect(oldTask.signal.aborted).toBe(true);
++    await complete(oldTask, { rendered: 1, failed: 0 });
++    expect(ready).not.toHaveBeenCalled();
++    await complete(tasks[1], { rendered: 1, failed: 0 });
++    expect(ready).toHaveBeenCalledExactlyOnceWith(current);
++  });
++
++  it("does not reuse completed A readiness after A→B→A while the newest diagrams are pending", async () => {
++    const a = "# A\n\n```mermaid\ngraph TD; A-->B\n```";
++    const b = "# B\n\n```mermaid\ngraph TD; B-->C\n```";
++    const ready = vi.fn();
++    const { rerender } = render(<PreviewPane markdown={a} debounceMs={0} onRendered={ready} />);
++    await complete(tasks[0], { rendered: 1, failed: 0 });
++    expect(ready).toHaveBeenCalledExactlyOnceWith(a);
++    ready.mockClear();
++    rerender(<PreviewPane markdown={b} debounceMs={0} onRendered={ready} />);
++    await screen.findByRole("heading", { name: "B" });
++    rerender(<PreviewPane markdown={a} debounceMs={0} onRendered={ready} />);
++    await screen.findByRole("heading", { name: "A" });
++    expect(tasks).toHaveLength(3);
++    expect(tasks[0].signal.aborted).toBe(true);
++    expect(tasks[1].signal.aborted).toBe(true);
++    expect(ready).not.toHaveBeenCalled();
++    await complete(tasks[1], { rendered: 1, failed: 0 });
++    expect(ready).not.toHaveBeenCalled();
++    await complete(tasks[2], { rendered: 1, failed: 0 });
++    expect(ready).toHaveBeenCalledExactlyOnceWith(a);
++  });
++
++  it("uses a changed callback after layout completion without rerendering the diagrams", async () => {
++    const markdown = "# Stable\n\n```mermaid\ngraph TD; A-->B\n```";
++    const first = vi.fn(), pending = vi.fn(), current = vi.fn();
++    const { rerender } = render(<PreviewPane markdown={markdown} debounceMs={0} onRendered={first} />);
++    rerender(<PreviewPane markdown={markdown} debounceMs={0} onRendered={pending} />);
++    expect(renderDiagrams).toHaveBeenCalledTimes(1);
++    expect(first).not.toHaveBeenCalled();
++    expect(pending).not.toHaveBeenCalled();
++    await complete(tasks[0], { rendered: 1, failed: 0 });
++    expect(first).not.toHaveBeenCalled();
++    expect(pending).toHaveBeenCalledExactlyOnceWith(markdown);
++    rerender(<PreviewPane markdown={markdown} debounceMs={0} onRendered={current} />);
++    expect(current).toHaveBeenCalledExactlyOnceWith(markdown);
++    expect(renderDiagrams).toHaveBeenCalledTimes(1);
++    expect(tasks[0].signal.aborted).toBe(false);
++  });
++
++  it("keeps the old preview non-ready for a new source during its debounce interval", async () => {
++    const ready = vi.fn();
++    const { rerender } = render(<PreviewPane markdown="# Old" debounceMs={120} onRendered={ready} />);
++    rerender(<PreviewPane markdown="# New" debounceMs={120} onRendered={ready} />);
++    expect(screen.getByRole("heading", { name: "Old" })).toBeInTheDocument();
++    await complete(tasks[0]);
++    expect(ready).not.toHaveBeenCalled();
++    await screen.findByRole("heading", { name: "New" });
++    expect(tasks).toHaveLength(2);
++    await complete(tasks[1]);
++    expect(ready).toHaveBeenCalledExactlyOnceWith("# New");
++  });
++
++  it("does not notify readiness after the pane has unmounted", async () => {
++    const ready = vi.fn();
++    const { unmount } = render(<PreviewPane markdown="# Closed" debounceMs={0} onRendered={ready} />);
++    const task = tasks[0];
++    unmount();
++    expect(task.signal.aborted).toBe(true);
++    await complete(task);
++    expect(ready).not.toHaveBeenCalled();
++  });
++});
+diff --git a/src/components/PreviewPane.test.tsx b/src/components/PreviewPane.test.tsx
+index 212e237..931bf7f 100644
+--- a/src/components/PreviewPane.test.tsx
++++ b/src/components/PreviewPane.test.tsx
+@@ -9,7 +9,7 @@
+  *   - **注入内容不能落到 DOM 里**（R-20，与渲染管线测试形成两层防线）。
+  */
+ 
+-import { act, fireEvent, render, screen } from "@testing-library/react";
++import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+ import { useState } from "react";
+ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+ 
+@@ -35,6 +35,15 @@ afterEach(() => {
+ });
+ 
+ describe("PreviewPane · 渲染", () => {
++  it("adds a bookmark at the right-clicked source block and reports rendered readiness", async () => {
++    const onBookmark = vi.fn(); const onRendered = vi.fn();
++    const markdown = "# 标题\n\n需要回来阅读的段落";
++    const { container } = render(<ContextMenuProvider><PreviewPane markdown={markdown} debounceMs={0} onBookmark={onBookmark} onRendered={onRendered} /></ContextMenuProvider>);
++    fireEvent.contextMenu(container.querySelector("article p")!);
++    fireEvent.click(screen.getByRole("menuitem", { name: "为此处添加书签" }));
++    expect(onBookmark).toHaveBeenCalledWith(markdown.indexOf("需要"));
++    await waitFor(() => expect(onRendered).toHaveBeenCalledWith(markdown));
++  });
+   it("context editing uses the formula source and keeps inline textarea's native menu", () => {
+     const onSourceEdit = vi.fn();
+     const markdown = "前文 \\(P_{\\mathrm{flex}}(t)\\) 后文";
+diff --git a/src/components/PreviewPane.tsx b/src/components/PreviewPane.tsx
+index a603771..1c61a77 100644
+--- a/src/components/PreviewPane.tsx
++++ b/src/components/PreviewPane.tsx
+@@ -46,6 +46,9 @@ export interface HeadingInfo {
+ }
+ 
+ export interface PreviewPaneProps {
++  /** Source mappings and asynchronous diagrams are ready for position restoration. */
++  onRendered?(source: string): void;
++  onBookmark?(offset: number): void;
+   contextMenuItems?: () => ContextMenuItem[];
+   markdown: string;
+   /** Current CodeMirror selection (R-40), measured in UTF-16 source offsets. */
+@@ -76,6 +79,8 @@ export interface PreviewPaneProps {
+ }
+ 
+ export function PreviewPane({
++  onRendered,
++  onBookmark,
+   contextMenuItems,
+   markdown,
+   sourceRange,
+@@ -97,6 +102,7 @@ export function PreviewPane({
+   // 而"边打字边重算"被节流。两者各自的期望行为都满足。
+   const debounced = useDebouncedValue(markdown, debounceMs);
+   const { html, source: settled, error: renderError } = useRenderedMarkdown(debounced, imageSrc);
++  const [layoutReady, setLayoutReady] = useState<{ html: string; source: string; signal: AbortSignal } | null>(null);
+   const internalRef = useRef<HTMLDivElement>(null);
+   const containerRef = externalContainerRef ?? internalRef;
+   /** 点击放大中的图片（R-18）；null 表示没有 */
+@@ -264,6 +270,11 @@ export function PreviewPane({
+     const href = target?.closest("a")?.getAttribute("href");
+     const sharedItems = contextMenuItems?.() ?? [];
+     const items: ContextMenuItem[] = [
++      ...(onBookmark ? [{ id: "bookmark-block", label: "为此处添加书签", icon: "book" as const, disabled: settled !== markdown, onSelect: () => {
++        const mapped = target?.closest("[data-source-start]") ?? editable;
++        const offset = Number(mapped?.getAttribute("data-source-start") ?? editable?.getAttribute("data-block-start") ?? editable?.getAttribute("data-edit-start") ?? 0);
++        onBookmark(Number.isFinite(offset) ? offset : 0);
++      } }] : []),
+       { id: "edit-block", label: "编辑此区块", icon: "edit", disabled: !editable || settled !== markdown || !(onSourceEdit || onChange), onSelect: () => beginEditTarget(target) },
+       ...(code !== undefined && code !== null ? [{ id: "copy-code", label: "复制代码", icon: "code" as const, onSelect: () => { void copyText(code, onNotice, "代码已复制"); } }] : []),
+       ...(href ? [{ id: "copy-link", label: "复制链接地址", icon: "link" as const, onSelect: () => { void copyText(href, onNotice, "链接地址已复制"); } }] : []),
+@@ -436,15 +447,31 @@ export function PreviewPane({
+     );
+   }, [html, containerRef, onHeadings]);
+ 
+-  // Controls live outside editable code so labels never become document text.
++  useEffect(() => {
++    if (layoutReady && !layoutReady.signal.aborted && layoutReady.html === html
++      && layoutReady.source === settled && settled === markdown) onRendered?.(settled);
++  }, [html, settled, markdown, layoutReady, onRendered]);
++
++  // Diagrams can expand the document asynchronously. Restore a reading position
++  // only after this HTML/source batch has its final diagrams or error fallbacks.
+   useEffect(() => {
+     const container = containerRef.current;
+     if (!container) return;
+     const request = new AbortController();
+-    void renderMermaidBlocks(container, { signal: request.signal });
++    const ready = (): void => {
++      if (!request.signal.aborted && container.isConnected) setLayoutReady({ html, source: settled, signal: request.signal });
++    };
++    void renderMermaidBlocks(container, { signal: request.signal }).then(ready).catch(error => {
++      if (request.signal.aborted || !container.isConnected) return;
++      currentPropsRef.current.onNotice?.(`图表预览处理失败：${String(error)}`);
++      ready();
++    });
+     return () => request.abort();
+-  }, [html, containerRef]);
++    // Callback/mode changes must not redraw diagrams on the same rendered DOM.
++    // A completed task's aborted signal also prevents stale A→B→A readiness.
++  }, [html, settled]);
+ 
++  // Controls live outside editable code so labels never become document text.
+   useEffect(() => {
+     const container = containerRef.current;
+     if (!container) return;
+diff --git a/src/components/SourceEditor.tsx b/src/components/SourceEditor.tsx
+index 4629a1f..5d46c73 100644
+--- a/src/components/SourceEditor.tsx
++++ b/src/components/SourceEditor.tsx
+@@ -468,8 +468,12 @@ export const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(fu
+   }, [selection?.from, selection?.to, path, value]);
+ 
+   useEffect(() => {
+-    const scroller = viewRef.current?.scrollDOM;
+-    if (scroller && scroller.scrollTop !== scrollTop) scroller.scrollTop = scrollTop;
++    const view = viewRef.current;
++    if (!view) return;
++    if (view.scrollDOM.scrollTop !== scrollTop) view.scrollDOM.scrollTop = scrollTop;
++    // CodeMirror must finish measuring its initial document before a saved
++    // scroll offset can be applied; a pre-layout assignment otherwise clamps to 0.
++    view.requestMeasure({ read: () => null, write: () => { if (viewRef.current === view) view.scrollDOM.scrollTop = scrollTop; } });
+   }, [scrollTop, path]);
+ 
+   return <div className="source-editor" data-testid="editor">
+diff --git a/src/docs.test.ts b/src/docs.test.ts
+index 700c946..da5e64b 100644
+--- a/src/docs.test.ts
++++ b/src/docs.test.ts
+@@ -20,6 +20,7 @@ import spec from "../docs/spec.md?raw";
+ import readme from "../README.md?raw";
+ import p1Features from "../docs/p1-features.md?raw";
+ import p1Release from "../docs/p1-release.md?raw";
++import readingLibrary from "../docs/reading-library.md?raw";
+ import cargoManifest from "../src-tauri/Cargo.toml?raw";
+ import packageManifest from "../package.json?raw";
+ import releaseBuildGuard from "../src-tauri/build.rs?raw";
+@@ -51,9 +52,9 @@ describe("docs/requirements.md", () => {
+     expect(requirements, `变更记录里没有 ${version} 的条目`).toContain(`### ${version}（`);
+   });
+ 
+-  it("需求编号无缺号（R-01~R-47、NFR-01~NFR-10）", () => {
++  it("需求编号无缺号（R-01~R-49、NFR-01~NFR-10）", () => {
+     const missing: string[] = [];
+-    for (let index = 1; index <= 47; index += 1) {
++    for (let index = 1; index <= 49; index += 1) {
+       const id = `R-${String(index).padStart(2, "0")}`;
+       if (!requirements.includes(id)) missing.push(id);
+     }
+@@ -175,6 +176,89 @@ describe("README.md", () => {
+   });
+ });
+ 
++describe("阅读书签与位置记忆文档", () => {
++  it("追加 R-48/R-49、D48 与当前版本并保留历史基线", () => {
++    expect(requirements).toContain("| 文档版本 | **v0.20** |");
++    expect(requirements).toContain("### v0.20（2026-10-01）");
++    expect(requirements).toContain("| R-48 | 阅读书签 |");
++    expect(requirements).toContain("| R-49 | 关闭后阅读位置记忆 |");
++    expect(spec).toContain("| 当前版本 | **spec v25**");
++    expect(spec).toContain("#### D48 ·");
++    expect(spec).toContain("### spec v25（2026-10-01）");
++    expect(spec).toContain("### spec v24（2026-10-01）");
++  });
++
++  it("描述真实添加入口与复用既有侧栏空间", () => {
++    for (const anchor of ["添加书签", "Ctrl+Shift+B", "为此处添加书签", "大纲 / 书签", "不增加工具栏行"]) {
++      expect(readingLibrary).toContain(anchor);
++      expect(readme).toContain(anchor);
++    }
++    for (const anchor of ["Enter", "失焦提交", "Esc", "空名不提交", "目标行", "根目录"]) expect(readingLibrary).toContain(anchor);
++  });
++
++  it("公开所有本地记录预算与版本化安全校验", () => {
++    for (const anchor of ["200 个书签", "200 份文档位置", "80 字符", "160 字符", "1 MiB", "版本化 localStorage", "Windows/UNC"]) {
++      expect(readingLibrary).toContain(anchor);
++      expect(requirements).toContain(anchor);
++    }
++    expect(readingLibrary).toContain("mdreader.reading.v1");
++    expect(readingLibrary).toContain("拒绝越界路径");
++  });
++
++  it("区别已保存 baseline 自动片段和用户主动保存草稿片段", () => {
++    for (const text of [readingLibrary, readme, spec, requirements]) {
++      expect(text).toContain("已保存 baseline");
++      expect(text).toContain("主动保存");
++      expect(text).toContain("草稿片段");
++      expect(text).toContain("没有未保存全文恢复");
++    }
++    expect(readingLibrary).toContain("当前草稿中的新片段不会自动存入阅读位置");
++    expect(readingLibrary).toContain("源码和预览分别保存锚点");
++    expect(readingLibrary).toContain("距旧行最近");
++    expect(readingLibrary).toContain("回退到原行号");
++    expect(readingLibrary).toContain("像素滚动可能有近似偏移");
++  });
++
++  it("保留写入失败/未来版本的会话降级与多窗口覆盖边界", () => {
++    for (const anchor of ["写入失败", "未来版本", "本窗口本次会话", "仅内存", "一次状态栏通知", "直到重开", "不会再覆盖其他窗口记录"]) {
++      expect(readingLibrary).toContain(anchor);
++    }
++    for (const anchor of ["每次写入前读取最新记录", "storage", "同一位置最后写入为准", "localStorage 无跨窗口事务"]) expect(readingLibrary).toContain(anchor);
++    expect(readingLibrary).toContain("关闭后不会持久保留");
++    expect(readingLibrary).toContain("不会被该窗口用内存状态反写覆盖");
++  });
++
++  it("区别根目录移除保留、改名迁移与真实回收清理", () => {
++    for (const anchor of ["从程序移除根目录后记录保留", "重新加载该根目录后书签重显", "文件或目录改名会迁移记录", "真正回收文件/目录成功后清理相关记录", "清理 WebView 数据会清除阅读记录和书签"]) {
++      expect(readingLibrary).toContain(anchor);
++    }
++    expect(readingLibrary).toContain("外部工具改名不会自动推断文件新身份");
++  });
++
++  it("当前路线移除已实现阅读功能并继续公开其他待办", () => {
++    const roadmap = requirements.slice(requirements.indexOf("## 12. "), requirements.indexOf("## 13. "));
++    const outOfScope = requirements.slice(requirements.indexOf("## 7. "), requirements.indexOf("## 8. "));
++    const readmeRemaining = readme.slice(readme.indexOf("**仍需推进**"), readme.indexOf("**既有取舍**"));
++    const specRemaining = spec.match(/^\| 后续功能 \|[^\n]+/m)?.[0] ?? "";
++    for (const current of [roadmap, outOfScope, readmeRemaining, specRemaining]) {
++      expect(current).not.toContain("书签");
++      expect(current).not.toContain("位置记忆");
++      for (const anchor of ["Git", "长图导出", "文件关联"]) expect(current).toContain(anchor);
++    }
++    for (const anchor of ["WebView2 PDF", "完整 WCAG AA 审计", "Windows 10", "跨机器性能"]) expect(readingLibrary).toContain(anchor);
++  });
++
++  it("最新验收引用阅读发布记录而前序 P1 结果保持历史身份", () => {
++    expect(readme).toContain("docs/reading-library.md");
++    expect(readme).toContain("docs/reading-library-release.md");
++    expect(readme).toContain("此前批次的检查记录");
++    expect(spec).toContain("最新执行结果及 EXE 身份见 [reading-library-release.md]");
++    expect(requirements).toContain("最新检查与 EXE 身份见 [reading-library-release.md]");
++    expect(readingLibrary).toContain("不预填测试总量或 EXE 哈希");
++    expect(readingLibrary).not.toMatch(/SHA-256[^\n]*[a-f0-9]{64}/);
++  });
++});
++
+ describe("发布 EXE 构建配置", () => {
+   it("发布命令启用嵌入式前端并生成根目录 EXE", () => {
+     expect(cargoManifest).toContain('custom-protocol = ["tauri/custom-protocol"]');
+diff --git a/src/reading-library.css b/src/reading-library.css
+new file mode 100644
+index 0000000..d71c423
+--- /dev/null
++++ b/src/reading-library.css
+@@ -0,0 +1,81 @@
++/* Reading library controls use the workspace's semantic colors in every theme. */
++.reading-panel-switch { display: flex; align-items: center; gap: 4px; flex: none; }
++.reading-panel-switch button {
++  display: inline-flex; align-items: center; gap: 5px; padding: 5px 9px;
++  border: 0; border-radius: 7px; background: transparent; color: var(--fg-secondary);
++  font: inherit; cursor: pointer; transition: background-color 140ms, color 140ms;
++}
++.reading-panel-switch button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
++.reading-panel-switch button:hover { background: var(--bg-hover); }
++.reading-panel-switch button:active { background: var(--bg-pressed); }
++.reading-panel-switch button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
++.reading-panel-switch .sidebar-section-count { margin-left: auto; }
++.outline-pane:has(.bookmarks-panel) { display: flex; flex-direction: column; overflow: hidden; }
++.doc-controls .reading-bookmark-button { padding-inline: 8px; flex: none; }
++.bookmarks-panel {
++  display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0;
++  height: 100%; color: var(--fg); font-family: var(--font-ui);
++}
++.bookmarks-summary {
++  display: flex; align-items: center; justify-content: space-between; gap: 6px;
++  min-width: 0; padding: 7px 9px; color: var(--fg-secondary); font-size: 11px;
++  border-bottom: 1px solid var(--separator);
++}
++.bookmarks-summary > span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
++.bookmarks-panel .bookmark-add {
++  display: flex; align-items: center; flex: none; gap: 4px; min-height: 28px;
++  height: 28px; padding: 0 7px; font-size: 11px; color: var(--accent);
++  background: var(--accent-soft); border: 1px solid transparent; border-radius: 7px;
++}
++.bookmarks-scroll { flex: 1; min-width: 0; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 8px 6px; }
++.bookmark-documents, .bookmark-entries { list-style: none; margin: 0; padding: 0; }
++.bookmark-document + .bookmark-document { margin-top: 14px; }
++.bookmark-document-heading { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 3px 6px; font-size: 12px; }
++.bookmark-document-heading .ui-icon { color: var(--accent); }
++.bookmark-document-heading strong { min-width: 0; flex: 1; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
++.bookmark-document-heading > span { flex: none; font-size: 10px; color: var(--fg-secondary); font-variant-numeric: tabular-nums; }
++.bookmark-document-location { display: grid; gap: 2px; min-width: 0; padding: 0 6px 5px 27px; font-size: 10px; line-height: 1.4; color: var(--fg-secondary); }
++.bookmark-document-location > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
++.bookmark-entry {
++  display: flex; align-items: center; gap: 2px; min-width: 0; padding: 2px;
++  border: 1px solid transparent; border-radius: 8px; background: transparent;
++  transition: background-color var(--motion-fast, 120ms), border-color var(--motion-fast, 120ms), box-shadow var(--motion-fast, 120ms);
++}
++.bookmark-entry:hover { background: var(--bg-hover); }
++.bookmark-entry:focus-within, .bookmark-entry.is-editing { background: var(--accent-soft); border-color: var(--accent-ring); }
++.bookmark-jump {
++  display: flex; flex-direction: column; justify-content: center; gap: 3px;
++  min-width: 0; flex: 1; min-height: 40px; padding: 5px 7px; font: inherit;
++  text-align: left; color: inherit; background: transparent; border: 0; border-radius: 6px;
++  cursor: pointer; transition: background-color var(--motion-fast, 120ms), color var(--motion-fast, 120ms);
++}
++.bookmark-jump > span { display: block; width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
++.bookmark-jump > small { color: var(--fg-secondary); font-size: 10px; font-variant-numeric: tabular-nums; }
++.bookmark-jump:hover { color: var(--accent); }
++.bookmark-jump:active { background: var(--bg-pressed); }
++.bookmark-actions { display: flex; align-items: center; flex: none; gap: 1px; }
++.bookmarks-panel .bookmark-action {
++  display: grid; place-items: center; width: 27px; height: 29px; min-height: 29px;
++  padding: 0; color: var(--fg-secondary); background: transparent; border: 1px solid transparent; border-radius: 6px;
++}
++.bookmarks-panel .bookmark-action:hover { color: var(--accent); background: var(--accent-soft); }
++.bookmarks-panel .bookmark-remove:hover { color: var(--danger); background: var(--danger-soft); }
++.bookmarks-panel .btn:active { background: var(--bg-pressed); }
++.bookmarks-panel .btn, .bookmarks-panel .bookmark-jump {
++  transform: none; transition: background-color var(--motion-fast, 120ms), border-color var(--motion-fast, 120ms), color var(--motion-fast, 120ms), box-shadow var(--motion-fast, 120ms);
++}
++.bookmarks-panel .btn:hover, .bookmarks-panel .btn:active { transform: none; }
++.bookmarks-panel button:focus-visible, .bookmark-name-input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
++.bookmark-name-input {
++  min-width: 0; flex: 1; width: 0; margin: 4px; padding: 6px; font: 12px var(--font-ui);
++  color: var(--fg); background: var(--bg-solid); border: 1px solid var(--accent-ring); border-radius: 6px;
++}
++.bookmarks-empty { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 25px 12px; color: var(--fg-secondary); text-align: center; }
++.bookmarks-empty .ui-icon { color: var(--accent); }
++.bookmarks-empty p { margin: 0; color: var(--fg); font-size: 12px; }
++.bookmarks-empty > span { max-width: 230px; font-size: 11px; line-height: 1.7; }
++.bookmarks-hidden { flex: none; margin: 0; padding: 9px 10px; border-top: 1px solid var(--separator); font-size: 10px; line-height: 1.6; color: var(--fg-secondary); overflow-wrap: anywhere; }
++@media (prefers-reduced-motion: reduce) {
++  .reading-panel-switch button { transition: none; }
++  .bookmarks-panel .btn, .bookmarks-panel .bookmark-jump, .bookmarks-panel .bookmark-entry { transition: none; animation: none; }
++}
+diff --git a/src/workspace/readingDom.test.ts b/src/workspace/readingDom.test.ts
+new file mode 100644
+index 0000000..cd97fb8
+--- /dev/null
++++ b/src/workspace/readingDom.test.ts
+@@ -0,0 +1,28 @@
++import { describe, expect, it, vi } from "vitest";
++import { previewReadingOffset, scrollPreviewToOffset } from "./readingDom";
++
++describe("preview reading anchors", () => {
++  it("captures the first visible source span and skips offscreen and hidden nodes", () => {
++    const host = document.createElement("div");
++    host.innerHTML = '<p data-source-start="0" data-source-end="10">old</p><span data-source-start="12" data-source-end="15">hidden</span><p data-source-start="20" data-source-end="40">visible</p>';
++    vi.spyOn(host, "getBoundingClientRect").mockReturnValue({ top: 100, bottom: 400 } as DOMRect);
++    const nodes = host.children;
++    vi.spyOn(nodes[0], "getBoundingClientRect").mockReturnValue({ top: 0, bottom: 90, height: 90 } as DOMRect);
++    vi.spyOn(nodes[1], "getBoundingClientRect").mockReturnValue({ top: 0, bottom: 0, height: 0 } as DOMRect);
++    vi.spyOn(nodes[2], "getBoundingClientRect").mockReturnValue({ top: 120, bottom: 150, height: 30 } as DOMRect);
++    expect(previewReadingOffset(host, 7)).toBe(20);
++    expect(previewReadingOffset(null, 7)).toBe(7);
++  });
++  it("jumps to mapped source and falls back to the nearest remaining block", () => {
++    const host = document.createElement("div");
++    host.innerHTML = '<p data-source-start="5" data-source-end="15">first</p><p data-source-start="20" data-source-end="40">second</p>';
++    const first = vi.fn(); const last = vi.fn();
++    (host.children[0] as HTMLElement).scrollIntoView = first;
++    (host.children[1] as HTMLElement).scrollIntoView = last;
++    expect(scrollPreviewToOffset(host, 9)).toBe(true);
++    expect(first).toHaveBeenCalledWith({ block: "start", behavior: "instant" });
++    scrollPreviewToOffset(host, 100);
++    expect(last).toHaveBeenCalled();
++    expect(scrollPreviewToOffset(document.createElement("div"), 0)).toBe(false);
++  });
++});
+diff --git a/src/workspace/readingDom.ts b/src/workspace/readingDom.ts
+new file mode 100644
+index 0000000..c2de1df
+--- /dev/null
++++ b/src/workspace/readingDom.ts
+@@ -0,0 +1,27 @@
++/** Source anchors stay useful when preview width or document content changes. */
++function mappedNodes(container: HTMLElement): HTMLElement[] {
++  return Array.from(container.querySelectorAll<HTMLElement>("[data-source-start][data-source-end]"));
++}
++
++export function previewReadingOffset(container: HTMLElement | null, fallback = 0): number {
++  if (!container) return fallback;
++  const viewport = container.getBoundingClientRect();
++  const node = mappedNodes(container).find(candidate => {
++    const rect = candidate.getBoundingClientRect();
++    return rect.height > 0 && rect.bottom > viewport.top + 8 && rect.top < viewport.bottom;
++  });
++  const offset = Number(node?.getAttribute("data-source-start"));
++  return node && Number.isFinite(offset) ? Math.max(0, offset) : fallback;
++}
++
++export function scrollPreviewToOffset(container: HTMLElement, offset: number): boolean {
++  const nodes = mappedNodes(container);
++  const node = nodes.find(candidate => {
++    const from = Number(candidate.getAttribute("data-source-start"));
++    const to = Number(candidate.getAttribute("data-source-end"));
++    return from <= offset && to >= offset;
++  }) ?? nodes.find(candidate => Number(candidate.getAttribute("data-source-start")) >= offset) ?? nodes[nodes.length - 1];
++  if (!node) return false;
++  node.scrollIntoView?.({ block: "start", behavior: "instant" });
++  return true;
++}
+diff --git a/src/workspace/readingState.test.ts b/src/workspace/readingState.test.ts
+new file mode 100644
+index 0000000..b3799fc
+--- /dev/null
++++ b/src/workspace/readingState.test.ts
+@@ -0,0 +1,464 @@
++import { afterEach, describe, expect, it, vi } from "vitest";
++import { DEFAULT_DOCUMENT_VIEW, documentReference, type DocumentViewState } from "./documentTabs";
++import {
++  READING_STATE_KEY,
++  READING_STATE_LIMITS,
++  addReadingBookmark,
++  captureReadingAnchor,
++  captureReadingPosition,
++  emptyReadingState,
++  getReadingPosition,
++  loadReadingState,
++  parseReadingState,
++  putReadingPosition,
++  readingDocumentId,
++  remapReadingPath,
++  removeReadingBookmark,
++  removeReadingPath,
++  renameReadingBookmark,
++  resolveReadingAnchor,
++  restoreReadingView,
++  saveReadingState,
++  type ReadingState,
++} from "./readingState";
++
++const reference = documentReference("C:\\Docs", "guide.md");
++const source = "# 标题\n第一段阅读内容\nSecond paragraph\n最后一行";
++const view: DocumentViewState = {
++  ...DEFAULT_DOCUMENT_VIEW,
++  mode: "preview",
++  selection: { from: 8, to: 10 },
++  caretLine: 2,
++  caretColumn: 4,
++  sourceScrollTop: 210,
++  previewScrollTop: 640,
++};
++
++function persisted(state: ReadingState): { version: number } & ReadingState {
++  return { version: 1, ...state };
++}
++
++afterEach(() => {
++  vi.restoreAllMocks();
++  localStorage.clear();
++});
++
++describe("reading anchors and document views", () => {
++  it("captures a one-based line and an exact, bounded fragment beginning at a UTF-16 offset", () => {
++    const text = "first\n前文🙂目标" + "甲".repeat(300) + "\nnext";
++    const offset = text.indexOf("目标");
++    const anchor = captureReadingAnchor(text, offset);
++    expect(anchor).toEqual({ offset, line: 2, context: text.slice(offset, offset + 160) });
++    expect(resolveReadingAnchor(text, anchor)).toEqual({ from: offset, to: offset + 160 });
++  });
++
++  it("treats CRLF as one line and excludes the trailing carriage return from context", () => {
++    expect(captureReadingAnchor("one\r\ntwo\r\nthree", 5)).toEqual({ offset: 5, line: 2, context: "two" });
++  });
++
++  it.each([NaN, Infinity, -Infinity, -10])("clamps an invalid anchor offset %s", offset => {
++    expect(captureReadingAnchor("abc", offset)).toEqual({ offset: 0, line: 1, context: "abc" });
++  });
++
++  it("clamps offsets past EOF and resolves empty text safely", () => {
++    expect(captureReadingAnchor("abc", 9)).toEqual({ offset: 3, line: 1, context: "" });
++    expect(resolveReadingAnchor("", { offset: 200, line: 50, context: "missing" })).toEqual({ from: 0, to: 0 });
++  });
++
++  it("recovers moved text and retains its position inside a source line", () => {
++    const anchor = captureReadingAnchor("heading\nprefix target suffix\nend", 15);
++    const changed = "new heading\nextra\nheading\nprefix target suffix\nend";
++    expect(resolveReadingAnchor(changed, anchor)).toEqual({ from: changed.indexOf("target"), to: changed.indexOf("target") + "target suffix".length });
++  });
++
++  it("chooses the duplicate context on the nearest old source line", () => {
++    const anchor = { offset: 50, line: 4, context: "repeated" };
++    const text = "repeated\none\ntwo\nrepeated\nlast\nrepeated";
++    expect(resolveReadingAnchor(text, anchor).from).toBe(text.indexOf("repeated", 1));
++  });
++
++  it("chooses the nearer line on either side when the target line no longer contains context", () => {
++    const text = "first\nneedle\nthird\nfourth\nchanged\nneedle\nlast";
++    expect(resolveReadingAnchor(text, { offset: 0, line: 5, context: "needle" }).from).toBe(text.lastIndexOf("needle"));
++  });
++
++  it("falls back to the original line when context was changed or a blank line was bookmarked", () => {
++    expect(resolveReadingAnchor("first\nchanged\nend", { offset: 7, line: 2, context: "old" })).toEqual({ from: 6, to: 13 });
++    expect(resolveReadingAnchor("first\n\nend", { offset: 6, line: 2, context: "" })).toEqual({ from: 6, to: 6 });
++    expect(resolveReadingAnchor("first\nlast", { offset: 500, line: 900, context: "old" })).toEqual({ from: 6, to: 10 });
++  });
++
++  it("keeps view mode, selection, caret and both scroll positions when the text is unchanged", () => {
++    const position = captureReadingPosition(source, view);
++    expect(restoreReadingView(source, position)).toEqual(view);
++    expect(position.textHash).toMatch(/^fnv1a:[0-9a-f]{8}$/);
++    expect(position.textLength).toBe(source.length);
++  });
++
++  it("keeps the source selection while capturing a different preview viewport anchor", () => {
++    const offset = source.indexOf("Second");
++    const position = captureReadingPosition(source, view, offset);
++    expect(position.view.selection).toEqual(view.selection);
++    expect(position.anchor.offset).toBe(offset);
++    const updated = "插入一行\n" + source;
++    expect(restoreReadingView(updated, position)).toMatchObject({
++      mode: "preview",
++      selection: { from: updated.indexOf("Second"), to: updated.indexOf("Second") },
++      caretLine: 4,
++      caretColumn: 1,
++      sourceScrollTop: 0,
++      previewScrollTop: 0,
++    });
++  });
++
++  it("keeps independent source and preview anchors in split mode when the viewports diverge", () => {
++    const text = "heading\nsource caret target\nmiddle\npreview visible target\nend";
++    const sourceOffset = text.indexOf("source");
++    const previewOffset = text.indexOf("preview");
++    const splitView: DocumentViewState = { ...view, mode: "split", selection: { from: sourceOffset, to: sourceOffset + 6 } };
++    const position = captureReadingPosition(text, splitView, sourceOffset, previewOffset);
++    expect(position.anchor).toEqual(captureReadingAnchor(text, sourceOffset));
++    expect(position.previewAnchor).toEqual(captureReadingAnchor(text, previewOffset));
++    expect(position.view.selection).toEqual(splitView.selection);
++
++    const changed = "new first line\n" + text.replace("middle\n", "middle\nextra preview line\n");
++    const restored = restoreReadingView(changed, position);
++    expect(restored.selection).toEqual({ from: changed.indexOf("source"), to: changed.indexOf("source") });
++    expect(restored.sourceScrollTop).toBe(0);
++    expect(restored.previewScrollTop).toBe(0);
++    expect(resolveReadingAnchor(changed, position.previewAnchor!).from).toBe(changed.indexOf("preview visible"));
++    expect(restored.selection.from).not.toBe(resolveReadingAnchor(changed, position.previewAnchor!).from);
++  });
++
++  it("persists an independent preview anchor through put, parse and load", () => {
++    const previewOffset = source.indexOf("Second");
++    const state = putReadingPosition(emptyReadingState(), reference, source, { ...view, mode: "split" }, view.selection.from, previewOffset);
++    expect(getReadingPosition(state, reference)?.anchor.offset).toBe(view.selection.from);
++    expect(getReadingPosition(state, reference)?.previewAnchor?.offset).toBe(previewOffset);
++    expect(saveReadingState(state)).toBe(true);
++    expect(loadReadingState()).toEqual(state);
++  });
++
++  it("retains compatibility with old v1 positions that have no preview anchor", () => {
++    const state = putReadingPosition(emptyReadingState(), reference, source, view);
++    const parsed = parseReadingState(persisted(state));
++    expect(parsed).toEqual(state);
++    expect(getReadingPosition(parsed, reference)).not.toHaveProperty("previewAnchor");
++    expect(restoreReadingView(source, getReadingPosition(parsed, reference)!)).toEqual(view);
++  });
++
++  it("accepts an explicit preview offset at zero rather than treating it as absent", () => {
++    const position = captureReadingPosition(source, view, view.selection.from, 0);
++    expect(position.previewAnchor).toEqual(captureReadingAnchor(source, 0));
++    expect(position.anchor.offset).toBe(view.selection.from);
++  });
++
++  it("independently falls back to each old line if its source context was removed", () => {
++    const text = "heading\nold source\nmiddle\nold preview\nend";
++    const position = captureReadingPosition(text, { ...view, mode: "split" }, text.indexOf("old source"), text.indexOf("old preview"));
++    const changed = "heading\nnew source\nmiddle\nnew preview\nend";
++    expect(restoreReadingView(changed, position).selection.from).toBe(changed.indexOf("new source"));
++    expect(resolveReadingAnchor(changed, position.previewAnchor!).from).toBe(changed.indexOf("new preview"));
++  });
++
++  it("detects same-length content changes and discards obsolete pixel scroll positions", () => {
++    const text = "one\nreading here\nend";
++    const position = captureReadingPosition(text, { ...view, selection: { from: 4, to: 7 } });
++    const restored = restoreReadingView(text.replace("one", "two"), position);
++    expect(restored).toMatchObject({ selection: { from: 4, to: 4 }, sourceScrollTop: 0, previewScrollTop: 0 });
++  });
++
++  it("defensively clamps corrupt view numbers without mutating the caller's view", () => {
++    const corrupt = { ...view, selection: { from: -5, to: Infinity }, caretLine: NaN, caretColumn: 2e20, sourceScrollTop: NaN, previewScrollTop: 2e20 };
++    const position = captureReadingPosition("abc", corrupt);
++    expect(position.view).toMatchObject({ selection: { from: 0, to: 0 }, caretLine: 1, caretColumn: 1e9, sourceScrollTop: 0, previewScrollTop: 1e7 });
++    expect(corrupt.selection).toEqual({ from: -5, to: Infinity });
++    position.view.selection = { from: 30, to: 40 };
++    expect(restoreReadingView("abc", position).selection).toEqual({ from: 3, to: 3 });
++  });
++});
++
++describe("bounded reading-state persistence", () => {
++  it("round trips v1 data through storage without saving entire documents or drafts", () => {
++    const text = "private draft ".repeat(1000);
++    let state = putReadingPosition(emptyReadingState(), reference, text, view);
++    state = addReadingBookmark(state, reference, text, 0).state;
++    expect(saveReadingState(state)).toBe(true);
++    const json = localStorage.getItem(READING_STATE_KEY)!;
++    expect(json.length).toBeLessThan(1500);
++    expect(json).not.toContain(text);
++    expect(loadReadingState()).toEqual(state);
++    expect(parseReadingState(json)).toEqual(state);
++  });
++
++  it.each([null, [], 42, "{", { version: 2 }, { positions: {}, bookmarks: [] }])("safely rejects malformed or unknown schema %j", raw => {
++    expect(parseReadingState(raw)).toEqual(emptyReadingState());
++  });
++
++  it("does not read inherited schema fields or custom prototypes", () => {
++    expect(parseReadingState(Object.create({ version: 1, bookmarks: [] }))).toEqual(emptyReadingState());
++    expect(parseReadingState(new Date())).toEqual(emptyReadingState());
++  });
++
++  it("ignores prototype keys and reconstructs document keys from safe references", () => {
++    const state = putReadingPosition(emptyReadingState(), reference, source, view);
++    const entry = Object.values(state.positions)[0];
++    const raw = JSON.parse(JSON.stringify({ version: 1, positions: { attacker: entry }, bookmarks: [] })) as Record<string, unknown>;
++    const positions = raw.positions as Record<string, unknown>;
++    Object.defineProperty(positions, "__proto__", { enumerable: true, value: { polluted: true } });
++    Object.defineProperty(positions, "constructor", { enumerable: true, value: entry });
++    expect(parseReadingState(raw)).toEqual(state);
++    expect(({} as Record<string, unknown>).polluted).toBeUndefined();
++  });
++
++  it("rejects invalid anchor, text hash, lengths and timestamps rather than trusting unbounded values", () => {
++    const state = putReadingPosition(emptyReadingState(), reference, source, view);
++    const entry = Object.values(state.positions)[0];
++    for (const patch of [{ textLength: NaN }, { textLength: 1e20 }, { updatedAt: Infinity }, { updatedAt: -1 }, { textHash: "not-a-hash" }, { anchor: { ...entry.position.anchor, line: 0 } }, { anchor: { ...entry.position.anchor, offset: source.length + 1 } }, { anchor: { ...entry.position.anchor, context: "x".repeat(161) } }]) {
++      expect(parseReadingState({ version: 1, positions: { unsafe: { ...entry, position: { ...entry.position, ...patch } } } }).positions).toEqual({});
++    }
++  });
++
++  it("rejects a position with a malformed optional preview anchor while allowing absent values", () => {
++    const state = putReadingPosition(emptyReadingState(), reference, source, view);
++    const entry = Object.values(state.positions)[0];
++    const valid = captureReadingAnchor(source, source.indexOf("Second"));
++    for (const previewAnchor of [null, [], "anchor", { ...valid, offset: source.length + 1 }, { ...valid, line: NaN }, { ...valid, context: "a".repeat(161) }, { ...valid, context: "line\nbreak" }]) {
++      expect(parseReadingState({ version: 1, positions: { invalid: { ...entry, position: { ...entry.position, previewAnchor } } } }).positions).toEqual({});
++    }
++    expect(parseReadingState({ version: 1, positions: { valid: { ...entry, position: { ...entry.position, previewAnchor: undefined } } } })).toEqual(state);
++  });
++
++  it("skips malformed bookmarks, duplicate IDs and duplicate file lines", () => {
++    const { state, bookmark } = addReadingBookmark(emptyReadingState(), reference, source, 0);
++    const raw = { version: 1, positions: {}, bookmarks: [bookmark, { ...bookmark, id: "other" }, { ...bookmark, anchor: { ...bookmark.anchor, line: 2 } }, { ...bookmark, id: "__proto__" }, { ...bookmark, id: "bad-id", createdAt: NaN }, { ...bookmark, id: "bad-context", anchor: { ...bookmark.anchor, context: "line\nbreak" } }] };
++    expect(parseReadingState(raw)).toEqual(state);
++  });
++
++  it("retains bounded labels and caps parsed bookmark collections", () => {
++    const bookmark = addReadingBookmark(emptyReadingState(), reference, source, 0).bookmark;
++    const bookmarks = Array.from({ length: 400 }, (_, index) => ({ ...bookmark, id: `bookmark-${index}`, anchor: { ...bookmark.anchor, line: index + 1 }, label: "a".repeat(500) }));
++    const result = parseReadingState({ version: 1, positions: {}, bookmarks });
++    expect(result.bookmarks).toHaveLength(200);
++    expect(result.bookmarks.every(item => item.label.length === 80)).toBe(true);
++  });
++
++  it("rejects JSON over 1 MiB including encoded multibyte strings", () => {
++    expect(parseReadingState(" ".repeat(READING_STATE_LIMITS.jsonBytes + 1))).toEqual(emptyReadingState());
++    const json = JSON.stringify({ version: 1, ignored: "甲".repeat(READING_STATE_LIMITS.jsonBytes / 2), positions: {}, bookmarks: [] });
++    expect(json.length).toBeLessThan(READING_STATE_LIMITS.jsonBytes);
++    expect(parseReadingState(json)).toEqual(emptyReadingState());
++  });
++
++  it("returns false without writing when a valid bounded collection still exceeds the total byte budget", () => {
++    const longRoot = "C:/" + "甲".repeat(3900);
++    let state = emptyReadingState();
++    for (let index = 0; index < 200; index++) state = addReadingBookmark(state, { root: longRoot, path: `doc-${index}.md` }, "line", 0).state;
++    const setItem = vi.fn();
++    expect(saveReadingState(state, { setItem })).toBe(false);
++    expect(setItem).not.toHaveBeenCalled();
++  });
++
++  it("loads safely and reports failed persistence when a storage API throws", () => {
++    expect(loadReadingState({ getItem: () => { throw new Error("denied"); } })).toEqual(emptyReadingState());
++    expect(saveReadingState(emptyReadingState(), { setItem: () => { throw new Error("quota"); } })).toBe(false);
++  });
++
++  it("does not throw when the browser localStorage property itself is inaccessible", () => {
++    const denied = vi.spyOn(globalThis, "localStorage", "get").mockImplementation(() => { throw new Error("blocked"); });
++    expect(loadReadingState()).toEqual(emptyReadingState());
++    expect(saveReadingState(emptyReadingState())).toBe(false);
++    denied.mockRestore();
++  });
++
++  it("catches hostile object getters and leaves ordinary records intact", () => {
++    expect(parseReadingState({ version: 1, get positions() { throw new Error("getter"); } })).toEqual(emptyReadingState());
++    const state = putReadingPosition(emptyReadingState(), reference, source, view);
++    expect(parseReadingState(persisted(state))).toEqual(state);
++  });
++});
++
++describe("reading positions and Windows path identity", () => {
++  it("deduplicates Windows path casing and separator differences without trusting a supplied id", () => {
++    const first = putReadingPosition(emptyReadingState(), reference, source, view);
++    const second = putReadingPosition(first, documentReference("c:/DOCS/", "./GUIDE.md"), source, { ...view, previewScrollTop: 100 });
++    expect(Object.keys(second.positions)).toHaveLength(1);
++    expect(getReadingPosition(second, reference)?.view.previewScrollTop).toBe(100);
++    expect(getReadingPosition(second, documentReference("C:\\DOCS", "guide.md"))?.view.previewScrollTop).toBe(100);
++    expect(getReadingPosition(first, reference)?.view.previewScrollTop).toBe(640);
++  });
++
++  it("canonicalizes drive roots and UNC shares for lookup", () => {
++    const refs = [{ root: "C:\\", path: "GUIDE.md" }, { root: "\\\\Server\\Share\\Docs", path: "Folder\\GUIDE.md" }];
++    for (const ref of refs) {
++      const state = putReadingPosition(emptyReadingState(), ref, source, view);
++      expect(getReadingPosition(state, { root: ref.root.toLowerCase(), path: ref.path.toLowerCase() })?.view).toEqual(view);
++      expect(readingDocumentId(ref.root, ref.path)).toBe(readingDocumentId(ref.root.toLowerCase(), ref.path.toLowerCase()));
++    }
++  });
++
++  it("does not collapse case-sensitive non-Windows roots or different workspaces", () => {
++    let state = putReadingPosition(emptyReadingState(), { root: "/docs", path: "Guide.md" }, source, view);
++    state = putReadingPosition(state, { root: "/docs", path: "guide.md" }, source, view);
++    state = putReadingPosition(state, { root: "C:/other", path: "guide.md" }, source, view);
++    expect(Object.keys(state.positions)).toHaveLength(3);
++  });
++
++  it.each(["../secret.md", "dir/../guide.md", "/absolute.md", "C:\\outside.md", "C:outside.md", "\\\\server\\share\\file.md", "file\u0000.md", "", "./", "bad:file.md", "__proto__/file.md"])("rejects unsafe relative path %j", path => {
++    const state = emptyReadingState();
++    const ref = { root: "C:/Docs", path };
++    expect(putReadingPosition(state, ref, source, view)).toBe(state);
++    expect(getReadingPosition(state, ref)).toBeNull();
++    expect(readingDocumentId(ref.root, ref.path)).toBeNull();
++    expect(() => addReadingBookmark(state, ref, source, 0)).toThrow(TypeError);
++    const valid = Object.values(putReadingPosition(state, reference, source, view).positions)[0];
++    expect(parseReadingState({ version: 1, positions: { hostile: { ...valid, ...ref } } }).positions).toEqual({});
++  });
++
++  it("keeps only 200 recent position records without removing bookmarks", () => {
++    const now = vi.spyOn(Date, "now");
++    let state = addReadingBookmark(emptyReadingState(), reference, source, 0).state;
++    for (let index = 0; index <= 200; index++) {
++      now.mockReturnValue(index);
++      state = putReadingPosition(state, { root: reference.root, path: `doc-${index}.md` }, source, view);
++    }
++    expect(Object.keys(state.positions)).toHaveLength(200);
++    expect(getReadingPosition(state, { root: reference.root, path: "doc-0.md" })).toBeNull();
++    expect(getReadingPosition(state, { root: reference.root, path: "doc-200.md" })?.updatedAt).toBe(200);
++    expect(state.bookmarks).toHaveLength(1);
++  });
++
++  it("keeps the latest new position when several updates share a timestamp", () => {
++    vi.spyOn(Date, "now").mockReturnValue(100);
++    let state = emptyReadingState();
++    for (let index = 0; index <= 200; index++) state = putReadingPosition(state, { root: reference.root, path: `doc-${index}.md` }, source, view);
++    expect(getReadingPosition(state, { root: reference.root, path: "doc-200.md" })).not.toBeNull();
++    expect(getReadingPosition(state, { root: reference.root, path: "doc-0.md" })).toBeNull();
++  });
++
++  it("chooses the newest normalized duplicate position while parsing", () => {
++    const position = captureReadingPosition(source, view);
++    const state = parseReadingState({ version: 1, positions: { first: { ...reference, position: { ...position, updatedAt: 10 } }, second: { root: "c:/DOCS", path: "GUIDE.md", position: { ...position, updatedAt: 20 } } } });
++    expect(Object.keys(state.positions)).toHaveLength(1);
++    expect(getReadingPosition(state, reference)?.updatedAt).toBe(20);
++  });
++});
++
++describe("bookmark lifecycle and path changes", () => {
++  it("uses a local stable ID and deduplicates bookmarks at different columns on the same file line", () => {
++    vi.spyOn(globalThis.crypto, "randomUUID").mockReturnValue("00000000-0000-4000-8000-000000000001");
++    const first = addReadingBookmark(emptyReadingState(), reference, source, 6, "读取第一段");
++    expect(first.bookmark.id).toBe("00000000-0000-4000-8000-000000000001");
++    const duplicate = addReadingBookmark(first.state, { root: "c:/docs", path: "GUIDE.md" }, source, 9, "different");
++    expect(duplicate.state).toBe(first.state);
++    expect(duplicate.bookmark).toBe(first.bookmark);
++  });
++
++  it("provides collision-safe IDs when crypto is unavailable or throws", () => {
++    vi.spyOn(globalThis.crypto, "randomUUID").mockImplementation(() => { throw new Error("unavailable"); });
++    vi.spyOn(Date, "now").mockReturnValue(100);
++    vi.spyOn(Math, "random").mockReturnValue(0.25);
++    const first = addReadingBookmark(emptyReadingState(), reference, source, 0);
++    const second = addReadingBookmark(first.state, reference, source, 6);
++    expect(first.bookmark.id).toMatch(/^bookmark-/);
++    expect(second.bookmark.id).not.toBe(first.bookmark.id);
++    expect(parseReadingState(persisted(second.state))).toEqual(second.state);
++  });
++
++  it("deduplicates a bookmark after inserted lines move its actual target", () => {
++    const text = "heading\nreading paragraph\nend";
++    const first = addReadingBookmark(emptyReadingState(), reference, text, text.indexOf("reading"));
++    const changed = "extra heading\n" + text;
++    const duplicate = addReadingBookmark(first.state, reference, changed, changed.indexOf("reading"));
++    expect(duplicate.state).toBe(first.state);
++    expect(duplicate.bookmark.id).toBe(first.bookmark.id);
++    expect(first.bookmark.anchor.line).toBe(2);
++  });
++
++  it("cleans and bounds bookmark names and provides a default for empty source lines", () => {
++    const first = addReadingBookmark(emptyReadingState(), reference, source, 0, "  标题\n\t" + "长".repeat(100));
++    expect(first.bookmark.label).toHaveLength(80);
++    expect(first.bookmark.label).not.toMatch(/[\n\t]/);
++    const blank = addReadingBookmark(first.state, reference, "first\n\nend", 6);
++    expect(blank.bookmark.label).toBe("第 2 行");
++  });
++
++  it("throws at 200 bookmarks without silently dropping earlier bookmarks", () => {
++    let state = emptyReadingState();
++    for (let index = 0; index < 200; index++) state = addReadingBookmark(state, { root: reference.root, path: `doc-${index}.md` }, source, 0).state;
++    expect(() => addReadingBookmark(state, reference, source, 0)).toThrow(RangeError);
++    expect(state.bookmarks).toHaveLength(200);
++    expect(addReadingBookmark(state, { root: reference.root, path: "doc-0.md" }, source, 0).state).toBe(state);
++  });
++
++  it("renames and removes one bookmark without mutating saved positions or the original state", () => {
++    let state = putReadingPosition(emptyReadingState(), reference, source, view);
++    const first = addReadingBookmark(state, reference, source, 0, "original");
++    state = first.state;
++    const renamed = renameReadingBookmark(state, first.bookmark.id, "renamed");
++    expect(renamed.bookmarks[0].label).toBe("renamed");
++    expect(state.bookmarks[0].label).toBe("original");
++    expect(renamed.positions).toBe(state.positions);
++    expect(renameReadingBookmark(state, "missing", "rename")).toBe(state);
++    expect(renameReadingBookmark(state, first.bookmark.id, "  ")).toBe(state);
++    const removed = removeReadingBookmark(renamed, first.bookmark.id);
++    expect(removed.bookmarks).toHaveLength(0);
++    expect(removed.positions).toBe(state.positions);
++    expect(removeReadingBookmark(state, "missing")).toBe(state);
++  });
++
++  it("renames a file or directory subtree in the same root while preserving anchors and history", () => {
++    const refs = [{ root: "C:/Docs", path: "folder/a.md" }, { root: "C:/Docs", path: "folder/deep/b.md" }, { root: "C:/Docs", path: "folder-other/c.md" }, { root: "C:/Other", path: "folder/a.md" }];
++    let state = emptyReadingState();
++    for (const ref of refs) {
++      state = putReadingPosition(state, ref, source, view);
++      state = addReadingBookmark(state, ref, source, 0).state;
++    }
++    const renamed = remapReadingPath(state, "c:\\DOCS", "FOLDER", "archive");
++    expect(getReadingPosition(renamed, { root: "C:/Docs", path: "archive/a.md" })?.view).toEqual(view);
++    expect(getReadingPosition(renamed, { root: "C:/Docs", path: "archive/deep/b.md" })?.view).toEqual(view);
++    expect(getReadingPosition(renamed, refs[2])).not.toBeNull();
++    expect(getReadingPosition(renamed, refs[3])).not.toBeNull();
++    expect(renamed.bookmarks.map(bookmark => bookmark.path)).toEqual(["archive/a.md", "archive/deep/b.md", "folder-other/c.md", "folder/a.md"]);
++    expect(renamed.bookmarks[0].anchor).toBe(state.bookmarks[0].anchor);
++    expect(getReadingPosition(state, refs[0])).not.toBeNull();
++    const fileRenamed = remapReadingPath(renamed, "C:/Docs", "archive/a.md", "archive/new.md");
++    expect(getReadingPosition(fileRenamed, { root: "C:/Docs", path: "archive/new.md" })).not.toBeNull();
++    expect(getReadingPosition(fileRenamed, { root: "C:/Docs", path: "archive/deep/b.md" })).not.toBeNull();
++  });
++
++  it("resolves position and same-line bookmark collisions when paths converge", () => {
++    const now = vi.spyOn(Date, "now").mockReturnValue(10);
++    let state = putReadingPosition(emptyReadingState(), { root: reference.root, path: "old.md" }, source, view);
++    state = addReadingBookmark(state, { root: reference.root, path: "old.md" }, source, 0).state;
++    now.mockReturnValue(20);
++    state = putReadingPosition(state, { root: reference.root, path: "new.md" }, source, { ...view, previewScrollTop: 100 });
++    state = addReadingBookmark(state, { root: reference.root, path: "new.md" }, source, 0).state;
++    const renamed = remapReadingPath(state, reference.root, "old.md", "new.md");
++    expect(Object.keys(renamed.positions)).toHaveLength(1);
++    expect(getReadingPosition(renamed, { root: reference.root, path: "new.md" })?.view.previewScrollTop).toBe(100);
++    expect(renamed.bookmarks).toHaveLength(1);
++  });
++
++  it("removes only matching file/subtree records, including a case-insensitive UNC root", () => {
++    const refs = [{ root: "\\\\Server\\Share", path: "folder/a.md" }, { root: "\\\\Server\\Share", path: "folder/deep/b.md" }, { root: "\\\\Server\\Share", path: "folder-other/c.md" }, { root: "\\\\Server\\Other", path: "folder/a.md" }];
++    let state = emptyReadingState();
++    for (const ref of refs) {
++      state = putReadingPosition(state, ref, source, view);
++      state = addReadingBookmark(state, ref, source, 0).state;
++    }
++    const removed = removeReadingPath(state, "\\\\server\\SHARE", "FOLDER");
++    expect(Object.keys(removed.positions)).toHaveLength(2);
++    expect(removed.bookmarks).toHaveLength(2);
++    expect(getReadingPosition(removed, refs[2])).not.toBeNull();
++    expect(getReadingPosition(removed, refs[3])).not.toBeNull();
++    expect(state.bookmarks).toHaveLength(4);
++  });
++
++  it("does not interpret removing a workspace as deleting its saved records", () => {
++    const state = addReadingBookmark(putReadingPosition(emptyReadingState(), reference, source, view), reference, source, 0).state;
++    expect(removeReadingPath(state, reference.root, "")).toBe(state);
++    expect(remapReadingPath(state, reference.root, "guide.md", "../unsafe.md")).toBe(state);
++    expect(remapReadingPath(state, reference.root, "GUIDE.md", "guide.md")).toBe(state);
++  });
++});
+diff --git a/src/workspace/readingState.ts b/src/workspace/readingState.ts
+new file mode 100644
+index 0000000..19820d1
+--- /dev/null
++++ b/src/workspace/readingState.ts
+@@ -0,0 +1,395 @@
++import { DEFAULT_DOCUMENT_VIEW, documentId, type DocumentReference, type DocumentViewState } from "./documentTabs";
++
++export const READING_STATE_KEY = "mdreader.reading.v1";
++export const READING_STATE_LIMITS = Object.freeze({ positions: 200, bookmarks: 200, context: 160, label: 80, jsonBytes: 1024 * 1024 });
++const MAX_INDEX = 1_000_000_000;
++const MAX_SCROLL = 10_000_000;
++const MAX_TIME = 8_640_000_000_000_000;
++const MAX_PATH = 4096;
++const MAX_CANDIDATES = 1000;
++const MAX_HASH_CACHE_LENGTH = 20 * 1024 * 1024;
++const HASH_PATTERN = /^fnv1a:[0-9a-f]{8}$/;
++const UNSAFE_KEYS = new Set(["__proto__", "prototype", "constructor"]);
++type Reference = Pick<DocumentReference, "root" | "path">;
++
++export interface ReadingAnchor {
++  offset: number;
++  /** One-based source line. */
++  line: number;
++  /** Exact source fragment beginning at offset, confined to that line. */
++  context: string;
++}
++
++export interface ReadingPosition {
++  view: DocumentViewState;
++  /** Source selection anchor; kept separate from preview's visible block. */
++  anchor: ReadingAnchor;
++  /** Optional for compatibility with earlier v1 reading records. */
++  previewAnchor?: ReadingAnchor;
++  textLength: number;
++  textHash: string;
++  updatedAt: number;
++}
++
++export interface Bookmark {
++  id: string;
++  root: string;
++  path: string;
++  label: string;
++  anchor: ReadingAnchor;
++  createdAt: number;
++}
++
++export interface ReadingState {
++  positions: Record<string, { root: string; path: string; position: ReadingPosition }>;
++  bookmarks: Bookmark[];
++}
++
++export function emptyReadingState(): ReadingState {
++  return { positions: {}, bookmarks: [] };
++}
++
++function record(value: unknown): Record<string, unknown> | null {
++  if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
++  const prototype: unknown = Object.getPrototypeOf(value);
++  return prototype === Object.prototype || prototype === null ? value as Record<string, unknown> : null;
++}
++
++function own(value: Record<string, unknown>, key: string): unknown {
++  return Object.prototype.hasOwnProperty.call(value, key) ? value[key] : undefined;
++}
++
++function integer(value: unknown, minimum: number, maximum: number): number | null {
++  return typeof value === "number" && Number.isSafeInteger(value) && value >= minimum && value <= maximum ? value : null;
++}
++
++function boundedNumber(value: unknown, minimum: number, maximum: number, fallback: number, floor = false): number {
++  if (typeof value !== "number" || !Number.isFinite(value)) return fallback;
++  const bounded = Math.min(maximum, Math.max(minimum, value));
++  return floor ? Math.floor(bounded) : bounded;
++}
++
++function normalizeReference(value: unknown): Reference | null {
++  const raw = record(value);
++  if (!raw) return null;
++  const rawRoot = own(raw, "root");
++  const rawPath = own(raw, "path");
++  if (typeof rawRoot !== "string" || typeof rawPath !== "string" || rawRoot.length > MAX_PATH || rawPath.length > MAX_PATH) return null;
++  if (rawRoot.trim() === "" || /[\u0000-\u001f\u007f]/.test(rawRoot + rawPath)) return null;
++  const unifiedRoot = rawRoot.replace(/\\/g, "/");
++  const windows = /^[a-z]:\//i.test(unifiedRoot) || unifiedRoot.startsWith("//");
++  let root = unifiedRoot.replace(/\/+$/, "");
++  if (root === "") root = "/";
++  if (/^[a-z]:$/i.test(root) && windows) root += "/";
++  if (windows) root = root.toLowerCase();
++  const unifiedPath = rawPath.replace(/\\/g, "/");
++  if (unifiedPath.startsWith("/") || /^[a-z]:/i.test(unifiedPath)) return null;
++  const parts = unifiedPath.split("/");
++  if (parts.includes("..")) return null;
++  const meaningful = parts.filter(part => part !== "" && part !== ".");
++  if (!meaningful.length || meaningful.some(part => /[<>:"|?*]/.test(part) || UNSAFE_KEYS.has(part))) return null;
++  let path = meaningful.join("/");
++  if (windows) path = path.toLowerCase();
++  return { root, path };
++}
++
++/** Canonical lookup key, including Windows drive roots and UNC shares. */
++export function readingDocumentId(root: string, path: string): string | null {
++  const reference = normalizeReference({ root, path });
++  return reference ? documentId(reference.root, reference.path) : null;
++}
++
++export function getReadingPosition(state: ReadingState, reference: Reference): ReadingPosition | null {
++  const id = readingDocumentId(reference.root, reference.path);
++  return id === null ? null : state.positions[id]?.position ?? null;
++}
++
++function safeView(value: unknown, length = MAX_INDEX): DocumentViewState {
++  const raw = record(value) ?? {};
++  const selection = record(own(raw, "selection")) ?? {};
++  const from = boundedNumber(own(selection, "from"), 0, length, 0, true);
++  const to = boundedNumber(own(selection, "to"), from, length, from, true);
++  const mode = own(raw, "mode");
++  return {
++    mode: mode === "source" || mode === "preview" || mode === "split" ? mode : DEFAULT_DOCUMENT_VIEW.mode,
++    selection: { from, to },
++    caretLine: boundedNumber(own(raw, "caretLine"), 1, MAX_INDEX, 1, true),
++    caretColumn: boundedNumber(own(raw, "caretColumn"), 1, MAX_INDEX, 1, true),
++    sourceScrollTop: boundedNumber(own(raw, "sourceScrollTop"), 0, MAX_SCROLL, 0),
++    previewScrollTop: boundedNumber(own(raw, "previewScrollTop"), 0, MAX_SCROLL, 0),
++  };
++}
++
++function safeAnchor(value: unknown, length = MAX_INDEX): ReadingAnchor | null {
++  const raw = record(value);
++  if (!raw) return null;
++  const offset = integer(own(raw, "offset"), 0, length);
++  const line = integer(own(raw, "line"), 1, MAX_INDEX);
++  const context = own(raw, "context");
++  if (offset === null || line === null || typeof context !== "string" || context.length > READING_STATE_LIMITS.context || /[\r\n\u0000]/.test(context)) return null;
++  return { offset, line, context };
++}
++
++function safePosition(value: unknown): ReadingPosition | null {
++  const raw = record(value);
++  if (!raw) return null;
++  const textLength = integer(own(raw, "textLength"), 0, MAX_INDEX);
++  const updatedAt = integer(own(raw, "updatedAt"), 0, MAX_TIME);
++  const textHash = own(raw, "textHash");
++  if (textLength === null || updatedAt === null || typeof textHash !== "string" || !HASH_PATTERN.test(textHash)) return null;
++  const anchor = safeAnchor(own(raw, "anchor"), textLength);
++  if (!anchor) return null;
++  const rawPreviewAnchor = own(raw, "previewAnchor");
++  const previewAnchor = rawPreviewAnchor === undefined ? undefined : safeAnchor(rawPreviewAnchor, textLength);
++  if (previewAnchor === null) return null;
++  return { view: safeView(own(raw, "view"), textLength), anchor, ...(previewAnchor === undefined ? {} : { previewAnchor }), textLength, textHash, updatedAt };
++}
++
++function labelText(value: unknown, fallback: string): string {
++  if (typeof value !== "string") return fallback.slice(0, READING_STATE_LIMITS.label);
++  return value.replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, READING_STATE_LIMITS.label) || fallback.slice(0, READING_STATE_LIMITS.label);
++}
++
++function bookmarkKey(bookmark: Pick<Bookmark, "root" | "path" | "anchor">): string {
++  return `${documentId(bookmark.root, bookmark.path)}\u0000${bookmark.anchor.line}`;
++}
++
++function safeBookmark(value: unknown): Bookmark | null {
++  const raw = record(value);
++  const reference = normalizeReference(raw);
++  if (!raw || !reference) return null;
++  const id = own(raw, "id");
++  const createdAt = integer(own(raw, "createdAt"), 0, MAX_TIME);
++  const anchor = safeAnchor(own(raw, "anchor"));
++  if (typeof id !== "string" || !/^[a-zA-Z0-9_-]{1,128}$/.test(id) || UNSAFE_KEYS.has(id) || createdAt === null || !anchor) return null;
++  return { id, ...reference, label: labelText(own(raw, "label"), `第 ${anchor.line} 行`), anchor, createdAt };
++}
++
++function newestPositions(entries: Array<{ root: string; path: string; position: ReadingPosition }>): ReadingState["positions"] {
++  const ordered = entries.map((entry, index) => ({ entry, index })).sort((a, b) => b.entry.position.updatedAt - a.entry.position.updatedAt || b.index - a.index);
++  const kept: Array<{ root: string; path: string; position: ReadingPosition }> = [];
++  const ids = new Set<string>();
++  for (const { entry } of ordered) {
++    const id = documentId(entry.root, entry.path);
++    if (ids.has(id)) continue;
++    ids.add(id);
++    kept.push(entry);
++    if (kept.length === READING_STATE_LIMITS.positions) break;
++  }
++  // Oldest-first insertion order preserves update order when timestamps tie.
++  return Object.fromEntries(kept.reverse().map(entry => [documentId(entry.root, entry.path), entry]));
++}
++
++/** Read only the bounded v1 schema; unknown versions never overwrite or migrate data. */
++export function parseReadingState(value: unknown): ReadingState {
++  try {
++    if (typeof value === "string") {
++      if (value.length > READING_STATE_LIMITS.jsonBytes || new TextEncoder().encode(value).byteLength > READING_STATE_LIMITS.jsonBytes) return emptyReadingState();
++      value = JSON.parse(value) as unknown;
++    }
++    const raw = record(value);
++    if (!raw || own(raw, "version") !== 1) return emptyReadingState();
++    const rawPositions = record(own(raw, "positions")) ?? {};
++    const entries: Array<{ root: string; path: string; position: ReadingPosition }> = [];
++    for (const key of Object.keys(rawPositions).slice(0, MAX_CANDIDATES)) {
++      if (UNSAFE_KEYS.has(key)) continue;
++      const entry = record(own(rawPositions, key));
++      const reference = normalizeReference(entry);
++      const position = entry && safePosition(own(entry, "position"));
++      if (reference && position) entries.push({ ...reference, position });
++    }
++    const rawBookmarks = own(raw, "bookmarks");
++    const candidates = Array.isArray(rawBookmarks) ? rawBookmarks.slice(0, MAX_CANDIDATES) : [];
++    const bookmarks: Bookmark[] = [];
++    const ids = new Set<string>();
++    const targets = new Set<string>();
++    for (const candidate of candidates) {
++      const bookmark = safeBookmark(candidate);
++      if (!bookmark || ids.has(bookmark.id) || targets.has(bookmarkKey(bookmark))) continue;
++      ids.add(bookmark.id);
++      targets.add(bookmarkKey(bookmark));
++      bookmarks.push(bookmark);
++      if (bookmarks.length === READING_STATE_LIMITS.bookmarks) break;
++    }
++    return { positions: newestPositions(entries), bookmarks };
++  } catch {
++    return emptyReadingState();
++  }
++}
++
++export function loadReadingState(storage?: Pick<Storage, "getItem">): ReadingState {
++  try {
++    return parseReadingState((storage ?? globalThis.localStorage).getItem(READING_STATE_KEY));
++  } catch {
++    return emptyReadingState();
++  }
++}
++
++/** False means the application must tell the user persistence was unavailable. */
++export function saveReadingState(state: ReadingState, storage?: Pick<Storage, "setItem">): boolean {
++  try {
++    const normalized = parseReadingState({ version: 1, ...state });
++    const json = JSON.stringify({ version: 1, ...normalized });
++    if (new TextEncoder().encode(json).byteLength > READING_STATE_LIMITS.jsonBytes) return false;
++    (storage ?? globalThis.localStorage).setItem(READING_STATE_KEY, json);
++    return true;
++  } catch {
++    return false;
++  }
++}
++
++let lastHashedText: string | null = null;
++let lastHash = "";
++
++function textHash(text: string): string {
++  if (text === lastHashedText) return lastHash;
++  let hash = 0x811c9dc5;
++  for (let index = 0; index < text.length; index++) hash = Math.imul(hash ^ text.charCodeAt(index), 0x01000193);
++  const result = `fnv1a:${(hash >>> 0).toString(16).padStart(8, "0")}`;
++  // Keep one bounded in-memory reference so scrolling an unchanged document does
++  // not rescan its contents. No full document text is written to storage.
++  lastHashedText = text.length <= MAX_HASH_CACHE_LENGTH ? text : null;
++  lastHash = result;
++  return result;
++}
++
++function lineAt(text: string, offset: number): { line: number; start: number; end: number } {
++  let line = 1;
++  let start = 0;
++  for (let index = text.indexOf("\n"); index !== -1 && index < offset; index = text.indexOf("\n", index + 1)) {
++    line++;
++    start = index + 1;
++  }
++  const newline = text.indexOf("\n", start);
++  const end = newline === -1 ? text.length : newline;
++  return { line, start, end };
++}
++
++function startOfLine(text: string, line: number): number {
++  let start = 0;
++  for (let current = 1; current < line; current++) {
++    const newline = text.indexOf("\n", start);
++    if (newline === -1) break;
++    start = newline + 1;
++  }
++  return start;
++}
++
++export function captureReadingAnchor(text: string, offset: number): ReadingAnchor {
++  const safeOffset = boundedNumber(offset, 0, Math.min(text.length, MAX_INDEX), 0, true);
++  const bounds = lineAt(text, safeOffset);
++  const contextEnd = Math.min(bounds.end, safeOffset + READING_STATE_LIMITS.context);
++  const fragment = text.slice(safeOffset, contextEnd).replace(/\r$/, "");
++  return { offset: safeOffset, line: bounds.line, context: /[\r\u0000]/.test(fragment) ? "" : fragment };
++}
++
++/** Choose the matching fragment on the nearest old line, then fall back to a clamped line. */
++export function resolveReadingAnchor(text: string, anchor: ReadingAnchor): { from: number; to: number } {
++  const safe = safeAnchor(anchor) ?? { offset: 0, line: 1, context: "" };
++  const lineStart = startOfLine(text, safe.line);
++  if (safe.context !== "") {
++    const next = text.indexOf(safe.context, lineStart);
++    const previous = text.lastIndexOf(safe.context, Math.max(-1, lineStart - 1));
++    const candidates = [next, previous].filter(index => index !== -1);
++    candidates.sort((a, b) => Math.abs(lineAt(text, a).line - safe.line) - Math.abs(lineAt(text, b).line - safe.line) || Math.abs(a - safe.offset) - Math.abs(b - safe.offset));
++    if (candidates.length) return { from: candidates[0], to: candidates[0] + safe.context.length };
++  }
++  const end = text.indexOf("\n", lineStart);
++  return { from: lineStart, to: end === -1 ? text.length : end };
++}
++
++export function captureReadingPosition(text: string, view: DocumentViewState, anchorOffset = view.selection.from, previewAnchorOffset?: number): ReadingPosition {
++  return {
++    view: safeView(view, Math.min(text.length, MAX_INDEX)),
++    anchor: captureReadingAnchor(text, anchorOffset),
++    ...(previewAnchorOffset === undefined ? {} : { previewAnchor: captureReadingAnchor(text, previewAnchorOffset) }),
++    textLength: Math.min(text.length, MAX_INDEX),
++    textHash: textHash(text),
++    updatedAt: Date.now(),
++  };
++}
++
++export function restoreReadingView(text: string, position: ReadingPosition): DocumentViewState {
++  const restored = safeView(position.view, Math.min(text.length, MAX_INDEX));
++  if (position.textLength === text.length && position.textHash === textHash(text)) return restored;
++  const { from } = resolveReadingAnchor(text, position.anchor);
++  const bounds = lineAt(text, from);
++  return { ...restored, selection: { from, to: from }, caretLine: bounds.line, caretColumn: from - bounds.start + 1, sourceScrollTop: 0, previewScrollTop: 0 };
++}
++
++export function putReadingPosition(state: ReadingState, reference: Reference, text: string, view: DocumentViewState, anchorOffset = view.selection.from, previewAnchorOffset?: number): ReadingState {
++  const normalized = normalizeReference(reference);
++  if (!normalized) return state;
++  const id = documentId(normalized.root, normalized.path);
++  const entries = Object.entries(state.positions).filter(([key]) => key !== id).map(([, entry]) => entry);
++  entries.push({ ...normalized, position: captureReadingPosition(text, view, anchorOffset, previewAnchorOffset) });
++  return { ...state, positions: newestPositions(entries) };
++}
++
++function newBookmarkId(bookmarks: Bookmark[]): string {
++  const used = new Set(bookmarks.map(bookmark => bookmark.id));
++  try {
++    const candidate = globalThis.crypto?.randomUUID?.();
++    if (candidate && !used.has(candidate)) return candidate;
++  } catch { /* The fallback also works in unavailable/insecure contexts. */ }
++  let candidate: string;
++  let attempt = 0;
++  do {
++    candidate = `bookmark-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}-${attempt++}`;
++  } while (used.has(candidate));
++  return candidate;
++}
++
++export function addReadingBookmark(state: ReadingState, reference: Reference, text: string, offset: number, label?: string): { state: ReadingState; bookmark: Bookmark } {
++  const normalized = normalizeReference(reference);
++  if (!normalized) throw new TypeError("书签文件路径无效");
++  const anchor = captureReadingAnchor(text, offset);
++  const id = documentId(normalized.root, normalized.path);
++  const existing = state.bookmarks.find(bookmark => documentId(bookmark.root, bookmark.path) === id && lineAt(text, resolveReadingAnchor(text, bookmark.anchor).from).line === anchor.line);
++  if (existing) return { state, bookmark: existing };
++  if (state.bookmarks.length >= READING_STATE_LIMITS.bookmarks) throw new RangeError("书签已达到 200 个，请先删除不需要的书签");
++  const bookmark: Bookmark = { id: newBookmarkId(state.bookmarks), ...normalized, label: labelText(label, anchor.context.trim() || `第 ${anchor.line} 行`), anchor, createdAt: Date.now() };
++  return { state: { ...state, bookmarks: [...state.bookmarks, bookmark] }, bookmark };
++}
++
++export function renameReadingBookmark(state: ReadingState, id: string, label: string): ReadingState {
++  const existing = state.bookmarks.find(bookmark => bookmark.id === id);
++  if (!existing) return state;
++  const nextLabel = labelText(label, existing.label);
++  if (nextLabel === existing.label) return state;
++  return { ...state, bookmarks: state.bookmarks.map(bookmark => bookmark.id === id ? { ...bookmark, label: nextLabel } : bookmark) };
++}
++
++export function removeReadingBookmark(state: ReadingState, id: string): ReadingState {
++  if (!state.bookmarks.some(bookmark => bookmark.id === id)) return state;
++  return { ...state, bookmarks: state.bookmarks.filter(bookmark => bookmark.id !== id) };
++}
++
++function pathMatches(reference: Reference, target: Reference): boolean {
++  return reference.root === target.root && (reference.path === target.path || reference.path.startsWith(`${target.path}/`));
++}
++
++export function remapReadingPath(state: ReadingState, root: string, sourcePath: string, targetPath: string): ReadingState {
++  const source = normalizeReference({ root, path: sourcePath });
++  const target = normalizeReference({ root, path: targetPath });
++  if (!source || !target || source.path === target.path) return state;
++  const remap = (entry: Reference): Reference => pathMatches(entry, source) ? { root: target.root, path: target.path + entry.path.slice(source.path.length) } : entry;
++  const entries = Object.values(state.positions).map(entry => ({ ...entry, ...remap(entry) }));
++  const bookmarks: Bookmark[] = [];
++  const targets = new Set<string>();
++  for (const original of state.bookmarks) {
++    const bookmark = { ...original, ...remap(original) };
++    const key = bookmarkKey(bookmark);
++    if (!targets.has(key)) { targets.add(key); bookmarks.push(bookmark); }
++  }
++  return { positions: newestPositions(entries), bookmarks };
++}
++
++export function removeReadingPath(state: ReadingState, root: string, path: string): ReadingState {
++  const reference = normalizeReference({ root, path });
++  if (!reference) return state;
++  return {
++    positions: Object.fromEntries(Object.entries(state.positions).filter(([, entry]) => !pathMatches(entry, reference))),
++    bookmarks: state.bookmarks.filter(bookmark => !pathMatches(bookmark, reference)),
++  };
++}

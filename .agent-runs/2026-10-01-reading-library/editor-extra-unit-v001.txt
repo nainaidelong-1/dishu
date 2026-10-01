@@ -1,0 +1,13 @@
+
+> mdreader@0.1.0 test
+> vitest run src/components/EditorPane.test.tsx
+
+
+ RUN  v5.0.0 D:/桌面/md阅读器
+
+
+ Test Files  1 passed (1)
+      Tests  34 passed (34)
+   Start at  21:42:20
+   Duration  3.89s (environment 33%, tests 27%, import 22%, transform 9%, setup 8%)
+

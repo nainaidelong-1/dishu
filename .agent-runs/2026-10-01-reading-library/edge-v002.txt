@@ -1,0 +1,17 @@
+[WebServer] (node:28196) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+
+Running 6 tests using 2 workers
+
+(node:29076) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:14088) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ok 1 [edge] › e2e\reading-library.spec.ts:11:1 › bookmarks manage and jump in a preview without duplicating the tab (2.2s)
+  ok 2 [edge] › e2e\reading-library.spec.ts:31:1 › closing and reopening restores the source caret and pixel scroll (2.7s)
+  ok 4 [edge] › e2e\reading-library.spec.ts:77:1 › bookmarks and original document reading position survive page restart (1.5s)
+  ok 3 [edge] › e2e\reading-library.spec.ts:52:1 › captures preview scrolling immediately before closing and waits for rendered layout (2.9s)
+  ok 6 [edge] › e2e\reading-library.spec.ts:110:1 › removing a root hides its bookmarks and reloading it exposes them again (1.2s)
+  ok 5 [edge] › e2e\reading-library.spec.ts:95:1 › fresh shared storage and storage events retain another window's bookmarks (3.4s)
+
+  6 passed (10.4s)

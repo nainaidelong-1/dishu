@@ -3,7 +3,7 @@
 | 项 | 内容 |
 |---|---|
 | 文档性质 | **活文档**：记录「决定过什么」与「已做成什么」 |
-| 当前版本 | **spec v24**（2026-10-01） |
+| 当前版本 | **spec v25**（2026-10-01） |
 | 与需求文档的关系 | [`requirements.md`](requirements.md) 定义**要做什么**（R-xx / NFR-xx 编号为唯一需求标识）；本文档记录**决策轨迹、实现位置、验证方式与缺口** |
 | 更新时机 | **与代码改动同一个 commit 内更新**，不允许事后补 |
 
@@ -1074,9 +1074,25 @@ LF 表示单个换行字符，CRLF 表示回车加换行；这与 UTF-8 等文�
 
 ---
 
+#### D48 · 书签与有界阅读位置记忆（R-48 / R-49）
+
+**触发**：需求方继续增加功能；按此前路线推进书签和关闭后阅读位置记忆，并要求测试尽量不影响正常桌面工作。
+
+**权衡与决定**：复用单行工具栏的“添加书签”、Ctrl+Shift+B 和预览区块右键入口，大纲侧栏内部切换“大纲 / 书签”。书签按规范化的根目录与相对路径分组；移除根目录只暂时隐藏书签，重新加载再显示；应用内文件/目录改名迁移记录，真正回收后清理对应记录。
+
+自动阅读位置分别保存源码和预览锚点，有限上下文只从已保存 baseline 提取；当前草稿中的新片段不会自动进入持久化位置。显式书签是用户主动保存的位置，其名称/上下文可包含当前草稿片段。两者都不保存全文草稿，关闭或崩溃后的内容仍从磁盘读取。文本未变时复用像素滚动；文本改变时按上下文寻找距旧行最近的匹配，失效则回退原行号；字号或窗口变化可能产生近似偏移。
+
+`mdreader.reading.v1` 使用版本化 localStorage，字段、路径、数值与大小逐项校验，并规范化 Windows/UNC 身份。最多 200 个书签和最近 200 份文档位置、80 字符名称、160 字符上下文、1 MiB JSON。多窗口每次写前读最新值并监听 storage 事件；同一位置最后写入为准，localStorage 无跨窗口事务。写入失败或读取未来版本时，本窗口本次会话降为仅内存并一次状态栏通知；直到重开都不再覆盖其他窗口记录。
+
+**后果与验证边界**：清理 WebView 数据会删除阅读记录及书签，没有未保存全文恢复。新增纯函数、组件、应用和无头浏览器回归；实际执行结果及 EXE 身份由 [reading-library-release.md](reading-library-release.md)记录，本条不预填测试数量或构建哈希。原生目录选择/导出对话框与 WebView2 PDF、完整 AA 和跨机器性能仍按第 7 节披露。
+
+---
+
 ## 3. 实现清单（现状）
 
-2026-10-01 按 D47 增补全文搜索、Mermaid 与导出；当前完整验证及 EXE 身份见 [P1 发布记录](p1-release.md)。
+2026-10-01 按 D48 增补阅读书签及关闭后位置记忆；用法与边界见 [reading-library.md](reading-library.md)，最新执行结果及 EXE 身份见 [reading-library-release.md](reading-library-release.md)。
+
+2026-10-01 按 D47 增补全文搜索、Mermaid 与导出；此前批次的验证及 EXE 身份保留在 [P1 发布记录](p1-release.md)。
 
 2026-09-30 按 D46 实现连续工作台、图标功能提示与快速打开层次；当时验收及对比截图见 [工作台改版验收](workbench-ui-acceptance.md)。
 
@@ -1106,7 +1122,7 @@ LF 表示单个换行字符，CRLF 表示回车加换行；这与 UTF-8 等文�
 | `storage/text.ts` | 行尾探测 / 统一 / 还原 / 行数 | `text.test.ts` |
 | `storage/memory.ts` | 内存实现，作**测试替身与开发桩**；`writeFile` 真正推进 mtime | `memory.test.ts` |
 | `test/setup.ts` | 单元测试环境初始化（jest-dom + 手动 cleanup） | — |
-| `docs.test.ts` | **文档一致性检查**：版本、连续编号、当前缺口、P1 授权与路线 | 当前 15 例，最终执行结果见 p1-release.md |
+| `docs.test.ts` | **文档一致性检查**：版本、R-01–R-49 连续编号、当前缺口、P1 授权、阅读预算/存储边界与路线 | 最新执行结果见 reading-library-release.md |
 | `storage/tauri.ts` | **适配器**：command 包装 + 错误还原 + 监听器引用计数 | `tauri.test.ts` |
 | `storage/environment.ts` | 运行环境探测与装配（Tauri / 浏览器预览），含示例工作区 | `environment.test.ts` |
 | `workspace/useWorkspace.ts` | 工作区与多文档状态机：独立草稿、编码、冲突、保存/批量保存和关闭保护 | `useWorkspace.test.ts` |
@@ -1140,6 +1156,9 @@ LF 表示单个换行字符，CRLF 表示回车加换行；这与 UTF-8 等文�
 | search/workspaceSearch.ts、components/WorkspaceSearch.tsx | 所有根目录有界检索、草稿优先、取消、UTF-16 命中及源码定位 | search 单测、WorkspaceSearch/App 单测、workspace-search E2E |
 | markdown/mermaid.ts | 本地延迟加载、固定 strict、资源/CSS 转义预检、安全 SVG、队列与取消 | mermaid 单测、mermaid 生产 E2E |
 | export/snapshot.ts、export/runtime.ts、export/exportDocument.ts、export/export.css | 独立草稿快照/字体/图片、原生授权、异步打印、打印隔离和清理 | export 单测、export 开发/生产 E2E |
+| workspace/readingState.ts | 有界书签/位置结构、安全解析、Windows/UNC 身份、独立源码/预览锚点、上下文重定位、目录改名与回收清理 | readingState 单测 |
+| components/BookmarksPanel.tsx、reading-library.css | 原大纲区域切换书签列表；分组、跳转、行内改名、删除、隐藏目录提醒与减少动效 | BookmarksPanel 单测 |
+| App.tsx、EditorPane.tsx、PreviewPane.tsx、useWorkspace.ts | 工具栏/快捷键/预览右键添加、baseline 位置捕获与恢复、写前刷新/storage 同步、仅内存降级 | 应用/组件单测、阅读功能 E2E |
 
 ### 3.2 后端（src-tauri/src/）
 
@@ -1162,7 +1181,7 @@ LF 表示单个换行字符，CRLF 表示回车加换行；这与 UTF-8 等文�
 | `playwright.config.ts` | 端到端（本机 Edge，无头） |
 | `.gitattributes` | 行尾策略 |
 | `scripts/setup-tauri-toolchain.ps1` / `.bat` | 工具链自检与安装（默认只检查；`-Install` 才安装；`-Source` 换源） |
-| `docs/requirements.md` | 需求基线（当前 v0.19） |
+| `docs/requirements.md` | 需求基线（当前 v0.20） |
 
 ---
 
@@ -1261,6 +1280,8 @@ LF 表示单个换行字符，CRLF 表示回车加换行；这与 UTF-8 等文�
 | R-45 全文搜索 | search/workspaceSearch + WorkspaceSearch + storage 有界 API | **已就绪**；多根/草稿/定位/取消/截断测试 |
 | R-46 离线 Mermaid | markdown/mermaid + PreviewPane | **已就绪**；资源预检、SVG 净化、复制/双击和离线检查 |
 | R-47 HTML/PDF 导出 | export/* + App/EditorPane + export.rs | **已就绪**；保存选择与 WebView2 原生回调未实机检查 |
+| R-48 阅读书签 | readingState + BookmarksPanel + App/EditorPane/PreviewPane | **已实现**；工具栏/Ctrl+Shift+B/预览右键，分组、跳转、改名、删除与根目录保留；本轮执行证据见 reading-library-release.md |
+| R-49 关闭后阅读位置记忆 | readingState + App/useWorkspace + 源码/预览视图状态 | **已实现**；baseline 有限片段、分别锚点、内容变更重定位、容量校验、多窗口与仅内存降级；本轮执行证据见 reading-library-release.md |
 | NFR-08 测试基线 | 见第 6 节 | **已就绪** |
 | NFR-09 可扩展（StorageProvider 抽象） | `src/storage/types.ts` + 三个实现（内存 / Tauri / 契约测试桩） | **已就绪** |
 
@@ -1279,7 +1300,7 @@ npm run test:e2e   # 端到端（Playwright，本机 Edge，无头）
 
 **历史结果（2026-09-27 实测）**
 
-当前完整检查、构建及根目录 EXE 身份统一见 [p1-release.md](p1-release.md)。以下保留当时的数字，不代表本轮原生导出已实测。
+当前完整检查、构建及根目录 EXE 身份统一见 [reading-library-release.md](reading-library-release.md)。[p1-release.md](p1-release.md)保留此前 P1 批次结果；以下保留当时的数字，不代表本轮原生导出已实测。
 
 | 类型 | 工具 | 用例数 | 结果 |
 |---|---|---|---|
@@ -1358,7 +1379,7 @@ Rust 测试覆盖的重点（挑选说明，非全量）：
 
 ### 7.0 当前范围（2026-10-01）
 
-P0 功能状态见 p0-acceptance.md；R-45–R-47 的用法/限制见 p1-features.md，当前测试与发布身份见 p1-release.md。历史日志中的“未实现”仅代表当时，不覆盖当前实现清单。
+P0 功能状态见 p0-acceptance.md；R-45–R-47 的用法/限制见 p1-features.md；R-48/R-49 已实现，阅读用法/限制见 reading-library.md。当前测试与发布身份见 reading-library-release.md，p1-release.md 保留此前批次。历史日志中的“未实现”仅代表当时，不覆盖当前实现清单。
 
 ### 7.1 原生检查边界
 
@@ -1387,11 +1408,19 @@ P0 功能状态见 p0-acceptance.md；R-45–R-47 的用法/限制见 p1-feature
 | 包体与冷启动 | 主 chunk 超过 500 KB 的构建提示保留；Mermaid/导出按需切分，实测资源见 p1-release.md，更多裁剪尚可做 |
 | Rust 测试副作用 | 回收测试会向系统回收站放临时文件；本轮不清缓存 |
 | 分发与资源认证 | 尚无安装器、自动更新、签名或所有设备内存指标认证；标识符 com.mdreader.app 待正式发布确认 |
-| 后续功能 | 书签/关闭后位置记忆、Git 界面、长图导出、文件关联、高级 Diff/演示、插件/双链/国际化；见 requirements 第 12 节 |
+| 阅读持久化边界 | 源码/预览自动位置只保存已保存 baseline 的有限上下文，显式书签可含用户主动保存的草稿片段，没有未保存全文恢复；清理 WebView 数据会清阅读记录和书签；字号/窗口改变可有近似偏移；localStorage 无跨窗口事务，同一位置最后写入为准，写失败/未来版本后本窗口本次会话仅内存直到重开 |
+| 后续功能 | Git 界面、长图导出、文件关联、高级 Diff/演示、插件/双链/国际化；见 requirements 第 12 节 |
 
 ---
 
 ## 8. 变更记录
+
+### spec v25（2026-10-01）
+
+- D48 / R-48–R-49：复用工具栏与大纲侧栏，增加阅读书签、区块右键添加和关闭后位置记忆。
+- 有界版本化 localStorage、Windows/UNC 身份、源码/预览独立锚点、baseline 自动片段与主动书签片段、改名迁移/回收清理/移除保留。
+- 多窗口写前刷新与 storage 事件，最后写入及无事务边界；失败或未来版本后会话仅内存，重开前不再覆盖其他窗口记录。
+- 更新最新验收引用与路线、追加文档一致性检查，保留原生选择器/PDF、AA 与跨机器检查缺口；执行结果与发布身份见 reading-library-release.md。
 
 ### spec v24（2026-10-01）
 

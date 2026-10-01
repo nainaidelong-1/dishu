@@ -9,7 +9,7 @@
  *   - **注入内容不能落到 DOM 里**（R-20，与渲染管线测试形成两层防线）。
  */
 
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -35,6 +35,15 @@ afterEach(() => {
 });
 
 describe("PreviewPane · 渲染", () => {
+  it("adds a bookmark at the right-clicked source block and reports rendered readiness", async () => {
+    const onBookmark = vi.fn(); const onRendered = vi.fn();
+    const markdown = "# 标题\n\n需要回来阅读的段落";
+    const { container } = render(<ContextMenuProvider><PreviewPane markdown={markdown} debounceMs={0} onBookmark={onBookmark} onRendered={onRendered} /></ContextMenuProvider>);
+    fireEvent.contextMenu(container.querySelector("article p")!);
+    fireEvent.click(screen.getByRole("menuitem", { name: "为此处添加书签" }));
+    expect(onBookmark).toHaveBeenCalledWith(markdown.indexOf("需要"));
+    await waitFor(() => expect(onRendered).toHaveBeenCalledWith(markdown));
+  });
   it("context editing uses the formula source and keeps inline textarea's native menu", () => {
     const onSourceEdit = vi.fn();
     const markdown = "前文 \\(P_{\\mathrm{flex}}(t)\\) 后文";

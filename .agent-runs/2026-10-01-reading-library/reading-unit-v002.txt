@@ -1,0 +1,13 @@
+
+ RUN  v5.0.0 D:/桌面/md阅读器
+
+
+ Test Files  4 passed (4)
+      Tests  100 passed (100)
+   Start at  21:38:58
+   Duration  10.28s (environment 42%, import 21%, tests 20%, setup 10%, transform 7%)
+
+Environment  jsdom was created 4 times · 4.06s total, 42% of tracked time
+             create it once per worker with pool: 'vmThreads' (keeps per-file isolation) or isolate: false (shares it across files)
+             learn more: https://vitest.dev/guide/improving-performance#test-environments
+

@@ -1,0 +1,44 @@
+{
+  "task": "R-48 bookmarks and R-49 persistent reading positions",
+  "date": "2026-10-01",
+  "conclusion": "PASS",
+  "sourceCandidate": "source-v005.json",
+  "sourcePatchSha256": "64de80e311fb103c6754db9f7691831aee93fa70f2fc8b2b20d3478ac8590ff3",
+  "sourcePatchBytes": 212808,
+  "sourceReview": {
+    "agent": "/root/p1_plan_review",
+    "conclusion": "PASS",
+    "acceptedDispatch": "gpt-6-luna/max",
+    "actualRuntimeModel": "unobservable",
+    "scope": "Read-only product review and final candidate patch identity; supplied checks were not rerun by this reviewer."
+  },
+  "releaseEvidenceReview": {
+    "agent": "/root/reading_state",
+    "conclusion": "PASS",
+    "scope": "Read-only log counts, final documentation, exact staged patch, root/release/Git executable identities and all 72 dist members."
+  },
+  "checks": {
+    "verify-v004.txt": { "typecheck": "PASS", "frontendTests": 753, "frontendFiles": 57, "rustLib": 81, "rustBin": 2, "rustRealFs": 9 },
+    "edge-full-v004.txt": { "passed": 190, "failed": 0 },
+    "edge-release-v001.txt": { "passed": 114, "failed": 0 },
+    "docs-final-v001.txt": { "passed": 25 },
+    "native-script-v001.txt": { "passed": 17, "applicationLaunched": false, "desktopInputSent": false },
+    "build-exe-v004.txt": { "result": "PASS", "releaseDuration": "4m 13s" },
+    "release-check-v001.txt": { "rootConfigurationExitCode": 0, "releaseConfigurationExitCode": 0 }
+  },
+  "exe": {
+    "path": "mdreader.exe",
+    "bytes": 7343616,
+    "sha256": "926e7a3fbae92f4d86f9e14656544f5c23c081fe642fb0268f28a8358c8a57b4",
+    "matchesReleaseAndGitIndex": true
+  },
+  "nativeGuiStarted": false,
+  "desktopInputSent": false,
+  "cachesCleaned": false,
+  "limitations": [
+    "EXE configuration parameter exits before WebView initialization; native GUI and PDF callbacks were not exercised.",
+    "localStorage has no cross-window transactions; simultaneous writes can overwrite each other.",
+    "Automatic reading positions retain bounded baseline fragments, not complete unsaved drafts."
+  ],
+  "historicalFailures": "Earlier failed logs and candidate patches remain unchanged and are not final PASS evidence."
+}

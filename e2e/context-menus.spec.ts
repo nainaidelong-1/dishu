@@ -261,6 +261,8 @@ for (const theme of ["white", "light", "dark"]) {
     expect(bounds.x + bounds.width).toBeLessThanOrEqual(734);
     expect(bounds.y + bounds.height).toBeLessThanOrEqual(554);
     await page.keyboard.press("Home");
+    await expect(page.getByRole("menuitem", { name: "为此处添加书签" })).toBeFocused();
+    await page.keyboard.press("ArrowDown");
     await expect(page.getByRole("menuitem", { name: "全选正文" })).toBeFocused();
     await page.keyboard.press("ArrowDown");
     await expect(page.getByRole("menuitem", { name: "切换到源码" })).toBeFocused();

@@ -4,6 +4,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import App from "./App";
 import { DOCUMENT_LAYOUT_KEY } from "./workspace/documentTabs";
 import { SETTINGS_KEY } from "./settings/settings";
+import { READING_STATE_KEY } from "./workspace/readingState";
 
 // 编辑器内核（CodeMirror 6）在 jsdom 里起不来；App 层测试关心的是主链路与状态语义，
 // 用同接口的 textarea 替身。真编辑器由 SourceEditor.test.tsx 与端到端（真实浏览器）覆盖。
@@ -20,6 +21,7 @@ vi.mock("./components/SourceEditor", () => import("./test/FakeSourceEditor"));
  */
 describe("App", () => {
   beforeEach(() => {
+    window.localStorage.removeItem(READING_STATE_KEY);
     window.localStorage.removeItem(DOCUMENT_LAYOUT_KEY);
     window.localStorage.removeItem(SETTINGS_KEY);
   });
