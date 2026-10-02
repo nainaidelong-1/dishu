@@ -12,7 +12,7 @@
 .export-document .hljs-comment { color: #65768a; } .export-document .hljs-keyword { color: #7a3e9d; } .export-document .hljs-string { color: #247b52; } .export-document .hljs-number { color: #a14b10; }
 .export-document .katex { font-size: 1.05em; } .export-document .katex-display { margin: 1em 0; padding: 4px 0; }
 .export-document pre.mermaid-block { background: transparent; border: 0; padding: 12px 0; white-space: normal; }
-.export-document code[hidden] { display: none; } .export-document .mermaid-diagram { display: flex; justify-content: center; } .export-document .mermaid-diagram svg { max-width: 100%; height: auto; }
+.export-document code[hidden] { display: none; } .export-document .mermaid-diagram { display: flex; justify-content: center; padding: 0; margin: 0; } .export-document .mermaid-diagram svg { max-width: 100%; height: auto; }
 .export-document .mermaid-error { display: block; color: #b3261e; font: 12px/1.5 "Microsoft YaHei", sans-serif; white-space: pre-wrap; }
 .mdreader-export-host { position: absolute; left: -100000px; top: 0; width: 800px; pointer-events: none; }
 @media print {

@@ -12,8 +12,8 @@ const PDF_TIMEOUT: Duration = Duration::from_secs(60);
 pub const PDF_SETTLED_EVENT: &str = "export://pdf-settled";
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
-pub enum ExportFormat { Html, Pdf }
-impl ExportFormat { fn extension(self) -> &'static str { match self { Self::Html => "html", Self::Pdf => "pdf" } } }
+pub enum ExportFormat { Html, Pdf, Png, Md }
+impl ExportFormat { fn extension(self) -> &'static str { match self { Self::Html => "html", Self::Pdf => "pdf", Self::Png => "png", Self::Md => "md" } } }
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Identity { id: (u64, u64), length: u64, modified: SystemTime }
 fn identity(path: &Path) -> Result<Identity, String> {
@@ -130,6 +130,35 @@ fn write_html(state: &ExportState, owner: &str, grant: &str, html: &str) -> Resu
 }
 #[tauri::command]
 pub async fn write_export_html(window: WebviewWindow, state: State<'_, ExportState>, grant: String, html: String) -> Result<(), String> { write_html(&state, window.label(), &grant, &html) }
+fn write_png(state: &ExportState, owner: &str, grant: &str, bytes: &[u8]) -> Result<(), String> {
+    if bytes.len() < 45 || bytes.len() > MAX_HTML_BYTES || !bytes.starts_with(b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR") || !bytes.ends_with(b"\0\0\0\0IEND\xaeB`\x82") { return Err("PNG 内容无效或超过 64 MiB".into()); }
+    let width = u32::from_be_bytes(bytes[16..20].try_into().unwrap()) as u64;
+    let height = u32::from_be_bytes(bytes[20..24].try_into().unwrap()) as u64;
+    if width == 0 || height == 0 || width > 8192 || height > 32767 || width * height > 32_000_000 { return Err("PNG 尺寸超过上限".into()); }
+    let destination = state.consume(owner, ExportFormat::Png, grant)?;
+    let (temp, mut file) = TempOutput::create(&destination, ExportFormat::Png)?;
+    file.write_all(bytes).and_then(|_| file.sync_all()).map_err(|e| e.to_string())?; drop(file);
+    temp.commit(&destination)
+}
+#[tauri::command]
+pub async fn write_export_png(window: WebviewWindow, state: State<'_, ExportState>, grant: String, bytes: Vec<u8>) -> Result<(), String> { write_png(&state, window.label(), &grant, &bytes) }
+#[tauri::command]
+pub async fn save_recovered_document(window: WebviewWindow, text: String, name: String) -> Result<bool, String> {
+    if text.len() > 20 * 1024 * 1024 { return Err("恢复副本超过 20 MiB".into()); }
+    let name = Path::new(&name).file_name().and_then(|v| v.to_str()).filter(|v| v.len() <= 200).unwrap_or("恢复副本.md");
+    let (tx, mut rx) = tauri::async_runtime::channel(1);
+    window.dialog().file().set_parent(&window).set_title("另存草稿副本（UTF-8）").set_file_name(name).add_filter("Markdown", &["md"]).save_file(move |path| { let _ = tx.try_send(path); });
+    let Some(selected) = rx.recv().await.flatten() else { return Ok(false); };
+    let destination = Destination::inspect(&selected.into_path().map_err(|e| e.to_string())?, ExportFormat::Md, None)?;
+    if destination.before.is_some() {
+        let (tx, mut rx) = tauri::async_runtime::channel(1);
+        window.dialog().message("目标文件已存在，是否用恢复副本覆盖？").parent(&window).buttons(MessageDialogButtons::YesNo).show_with_result(move |result| { let _ = tx.try_send(result); });
+        if !rx.recv().await.is_some_and(accepted_overwrite) { return Ok(false); }
+    }
+    let (temp, mut file) = TempOutput::create(&destination, ExportFormat::Md)?;
+    file.write_all(text.as_bytes()).and_then(|_| file.sync_all()).map_err(|e| e.to_string())?; drop(file);
+    temp.commit(&destination)?; Ok(true)
+}
 #[derive(Debug, Serialize)]
 pub struct ExportAsset { bytes: Vec<u8>, mime: &'static str }
 fn read_asset(root: &Path, rel: &str) -> Result<ExportAsset, String> {
@@ -226,6 +255,19 @@ pub async fn print_export_pdf(window: WebviewWindow, state: State<'_, ExportStat
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn png_authorization_dimensions_and_atomic_write() {
+        let dir = tempfile::tempdir().unwrap(); let path = dir.path().join("long.png"); let state = ExportState::default();
+        let mut bytes = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR".to_vec();
+        bytes.extend_from_slice(&1080u32.to_be_bytes()); bytes.extend_from_slice(&2000u32.to_be_bytes());
+        bytes.extend_from_slice(&[0; 9]); bytes.extend_from_slice(b"\0\0\0\0IEND\xaeB`\x82");
+        let key = grant(&state, &path, ExportFormat::Png);
+        assert!(write_png(&state, "other", &key, &bytes).is_err());
+        write_png(&state, "main", &key, &bytes).unwrap(); assert_eq!(fs::read(&path).unwrap(), bytes);
+        assert!(write_png(&state, "main", &key, &bytes).is_err());
+        bytes[20..24].copy_from_slice(&40000u32.to_be_bytes()); assert!(write_png(&state, "main", "none", &bytes).unwrap_err().contains("上限"));
+        assert!(write_png(&state, "main", "none", b"bad PNG").is_err());
+    }
     use super::*;
     const HTML: &str = "<!doctype html><html lang=\"zh-CN\"><body>未保存的中文</body></html>";
     fn grant(state: &ExportState, path: &Path, format: ExportFormat) -> String { state.issue("main", format, Destination::inspect(path, format, None).unwrap()).unwrap().grant }

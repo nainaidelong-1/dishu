@@ -3,11 +3,12 @@ import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { dirnameOf, joinRelPath } from "../storage/paths";
 import type { StorageProvider } from "../storage/types";
 import { imageDataUri, type ImageAsset } from "./snapshot";
-export type ExportFormat = "html" | "pdf";
+export type ExportFormat = "html" | "pdf" | "png";
 export interface ExportRuntime {
   readImage(relative: string): Promise<ImageAsset>;
   prepare(format: ExportFormat, suggestedName: string): Promise<{ grant: string; name: string } | null>;
   writeHtml(grant: string, html: string): Promise<void>;
+  writePng(grant: string, bytes: Uint8Array): Promise<void>;
   printPdf(grant: string, onNotice: (message: string) => void): Promise<void>;
 }
 export function createExportRuntime(kind: "tauri" | "browser", root: string, path: string, provider: StorageProvider): ExportRuntime {
@@ -22,13 +23,19 @@ export function createExportRuntime(kind: "tauri" | "browser", root: string, pat
       return imageDataUri(uri);
     },
     async prepare(format, suggestedName) {
-      if (kind === "browser") return format === "html" ? { grant: "browser-download", name: suggestedName } : (() => { throw new Error("PDF 导出仅在 Windows 桌面版可用"); })();
+      if (kind === "browser") return format !== "pdf" ? { grant: "browser-download", name: suggestedName } : (() => { throw new Error("PDF 导出仅在 Windows 桌面版可用"); })();
       return invoke("prepare_export_destination", { format, suggestedName, root, sourcePath: path });
     },
     async writeHtml(grant, html) {
       if (kind === "tauri") { await invoke("write_export_html", { grant, html }); return; }
       const url = URL.createObjectURL(new Blob([html], { type: "text/html;charset=utf-8" }));
       const anchor = document.createElement("a"); anchor.href = url; anchor.download = path.split(/[\\/]/).pop()!.replace(/\.[^.]*$/, "") + ".html";
+      anchor.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+    },
+    async writePng(grant, bytes) {
+      if (kind === "tauri") { await invoke("write_export_png", { grant, bytes: Array.from(bytes) }); return; }
+      const url = URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: "image/png" }));
+      const anchor = document.createElement("a"); anchor.href = url; anchor.download = path.split(/[\\/]/).pop()!.replace(/\.[^.]*$/, "") + ".png";
       anchor.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
     },
     async printPdf(grant, onNotice) {

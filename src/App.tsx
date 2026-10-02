@@ -14,6 +14,11 @@ import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import "./App.css";
 import "./reading-studio.css";
 import "./reading-library.css";
+import { DocumentArchive, type RecentDocument, type DocumentDraft, type DocumentVersion } from "./workspace/documentArchive";
+import { useDocumentArchive } from "./workspace/useDocumentArchive";
+import { DocumentLibrary } from "./components/DocumentLibrary";
+import { SystemIntegration } from "./components/SystemIntegration";
+import { GitChanges } from "./components/GitChanges";
 import { BookmarksPanel } from "./components/BookmarksPanel";
 import { previewReadingOffset } from "./workspace/readingDom";
 import {
@@ -37,7 +42,7 @@ import { InterfaceHints } from "./components/InterfaceHints";
 import { ContextMenuProvider, isContextMenuKey, useContextMenu, type ContextMenuItem, type ContextMenuTrigger } from "./components/ContextMenu";
 import { copyText, fullDocumentPath } from "./runtime/clipboard";
 import { useSurfaceMotion } from "./runtime/surfaceMotion";
-import type { DirEntry } from "./storage/types";
+import type { DirEntry, TextEncoding } from "./storage/types";
 import { createEnvironment } from "./storage/environment";
 import { basenameOf, dirnameOf, isUnderPath, isMarkdownPath, joinRelPath } from "./storage/paths";
 import { resolveAnchor } from "./markdown/render";
@@ -168,6 +173,13 @@ function ReaderApp() {
   const windowLabel = useMemo(() => environment.kind === "tauri" ? getCurrentWebviewWindow().label : "main", [environment.kind]);
   const documentLayoutKey = useMemo(() => documentLayoutStorageKey(windowLabel), [windowLabel]);
   const workspaceRef = useRef<ReturnType<typeof useWorkspace> | null>(null);
+  const archive = useMemo(() => new DocumentArchive(), []);
+  const archiveOwner = useMemo(() => `${windowLabel}-${crypto.randomUUID()}`, [windowLabel]);
+  const archiveActions = useRef<ReturnType<typeof useDocumentArchive> | null>(null);
+  const [libraryOpen, setLibraryOpen] = useState(false);
+  const [gitOpen, setGitOpen] = useState(false);
+  const [replacement, setReplacement] = useState<{ documentId: string; requestId: number; text: string; draftId?: string } | null>(null);
+  const replacementId = useRef(0);
   const editorStatesRef = useRef(new Map<string, EditorState>());
   const editorStateJsonRef = useRef(new Map<string, unknown>());
   const documentTabDragRef = useRef<ActiveDocumentTabDrag | null>(null);
@@ -238,8 +250,15 @@ function ReaderApp() {
       }),
     [askConfirm],
   );
-  const workspace = useWorkspace(environment, { confirmDiscard, confirmDelete });
+  const workspace = useWorkspace(environment, { confirmDiscard, confirmDelete,
+    onSaved: (before, after) => archiveActions.current?.saved(before, after) ?? Promise.resolve(),
+  });
   workspaceRef.current = workspace;
+  const archiveData = useDocumentArchive(archive, archiveOwner, workspace.documents);
+  archiveActions.current = archiveData;
+  useEffect(() => {
+    if (workspace.file) void archive.recordOpen(workspace.file.workspaceRoot, workspace.file.path).catch(archiveData.report);
+  }, [archive, workspace.file?.workspaceRoot, workspace.file?.path, archiveData.report]);
   const { settings, update: updateSettings } = useSettings();
   const [documentLayout, setDocumentLayout] = useState<DocumentLayout>(() => readDocumentLayout(documentLayoutKey));
   const [readingState, setReadingState] = useState<ReadingState>(loadReadingState);
@@ -426,6 +445,40 @@ function ReaderApp() {
     commitDocumentLayout((current) => addOpenedDocument(current, reference, targetPane ?? current.focusedPane));
   }, [addOpenedDocument, commitDocumentLayout, workspace.openFile, rememberVisibleDocuments]);
 
+  const openArchiveRecord = useCallback(async (record: RecentDocument): Promise<boolean> => {
+    if (!workspace.providerFor(record.root)) await workspace.openWorkspace(record.root);
+    if (!await workspace.openFile(record.path, record.root)) {
+      workspace.notice("文件已移动或不存在；备份仍在，可在草稿恢复中下载源码"); return false;
+    }
+    const reference = documentReference(record.root, record.path);
+    rememberVisibleDocuments();
+    commitDocumentLayout(current => {
+      const existed = paneForDocument(current, reference.id) !== null;
+      const next = addOpenedDocument(current, reference, current.focusedPane);
+      return !existed && record.view ? { ...next, views: { ...next.views, [reference.id]: record.view } } : next;
+    });
+    await archive.removeClosed(record.id); return true;
+  }, [workspace.providerFor, workspace.openWorkspace, workspace.openFile, workspace.notice, rememberVisibleDocuments, commitDocumentLayout, addOpenedDocument, archive]);
+  const restoreArchive = async (record: DocumentDraft | DocumentVersion): Promise<void> => {
+    try {
+      if (!await openArchiveRecord({ ...record, updatedAt: 0 })) return;
+      workspace.setDocumentEncoding(record.root, record.path, record.encoding as TextEncoding);
+      workspace.setDocumentEol(record.root, record.path, record.eol);
+      setReplacement({ documentId: documentReference(record.root, record.path).id, requestId: ++replacementId.current,
+        text: record.text, ...("owner" in record ? { draftId: record.id } : {}) });
+      setLibraryOpen(false); workspace.notice("已恢复到编辑器，可撤销；检查后再保存");
+    } catch (error) { archiveData.report(error); }
+  };
+  useEffect(() => {
+    const handler = (event: KeyboardEvent): void => {
+      if (!(event.ctrlKey || event.metaKey) || !event.shiftKey || event.altKey || event.key.toLowerCase() !== "t") return;
+      event.preventDefault();
+      void archive.peekClosed().then(async record => { if (record) await openArchiveRecord(record); else workspace.notice("没有可恢复的关闭标签"); }).catch(archiveData.report);
+    };
+    window.addEventListener("keydown", handler);
+    return () => window.removeEventListener("keydown", handler);
+  }, [archive, openArchiveRecord, archiveData.report, workspace.notice]);
+
   const openExternalPath = useCallback(async (path: string): Promise<void> => {
     const target = await workspace.openExternalPath(path);
     if (!target?.filePath) return;
@@ -451,12 +504,16 @@ function ReaderApp() {
     const pending = unsavedDocuments;
     if (!pending) return;
     let proceed = choice === "discard";
+    if (choice === "discard") {
+      try { await archiveData.discard(pending); }
+      catch (error) { archiveData.report(error); proceed = false; }
+    }
     if (choice === "save") proceed = await workspace.saveDocuments(pending);
     const resolve = resolveUnsavedRef.current;
     resolveUnsavedRef.current = null;
     setUnsavedDocuments(null);
     resolve?.(proceed);
-  }, [unsavedDocuments, workspace.saveDocuments]);
+  }, [unsavedDocuments, workspace.saveDocuments, archiveData.discard, archiveData.report]);
 
   const askTransferConflict = useCallback((path: string): Promise<DocumentTransferConflictChoice> => new Promise((resolve) => {
     resolveTransferConflictRef.current = resolve;
@@ -1268,6 +1325,7 @@ function ReaderApp() {
     rememberVisibleDocuments();
     let next = documentLayoutRef.current;
     for (const reference of references) {
+      await archive.recordClosed(reference.root, reference.path, next.views[reference.id]).catch(error => archiveData.report(error));
       next = closeDocumentInLayout(next, reference.id);
       workspace.closeDocument(reference.root, reference.path);
     }
@@ -1285,7 +1343,10 @@ function ReaderApp() {
     if (!current.split) return;
     if (!(await confirmDiscard(current.secondary.tabs.map((reference) => ({ workspaceRoot: reference.root, path: reference.path }))))) return;
     rememberVisibleDocuments();
-    for (const reference of current.secondary.tabs) workspace.closeDocument(reference.root, reference.path);
+    for (const reference of current.secondary.tabs) {
+      await archive.recordClosed(reference.root, reference.path, current.views[reference.id]).catch(error => archiveData.report(error));
+      workspace.closeDocument(reference.root, reference.path);
+    }
     const next = closeSecondaryPane(current);
     commitDocumentLayout(() => next);
     const selected = next.primary.tabs.find((tab) => tab.id === next.primary.activeId);
@@ -1306,6 +1367,7 @@ function ReaderApp() {
 
   const removeWorkspacePath = useCallback(async (path: string, root: string): Promise<void> => {
     if (!(await workspace.removeEntry(path, root))) return;
+    await archive.removePath(root, path).catch(archiveData.report);
     changeReadingState(current => removeReadingPath(current, root, path));
     const layout = documentLayoutRef.current;
     for (const reference of [...layout.primary.tabs, ...layout.secondary.tabs]) {
@@ -1326,6 +1388,7 @@ function ReaderApp() {
     rememberVisibleDocuments();
     if (!(await workspace.renameEntry(path, newName, root))) return;
     const target = joinRelPath(dirnameOf(path), newName);
+    await archive.renamePath(root, path, target).catch(archiveData.report);
     changeReadingState(current => remapReadingPath(current, root, path, target));
     const layout = documentLayoutRef.current;
     for (const reference of [...layout.primary.tabs, ...layout.secondary.tabs]) {
@@ -1672,6 +1735,14 @@ function ReaderApp() {
         ) : null}
         </div>
         <EditorPane
+          replacement={replacement?.documentId === activeReference?.id ? replacement ?? undefined : undefined}
+          onReplacementHandled={requestId => {
+            if (replacement?.requestId !== requestId) return;
+            const draftId = replacement.draftId;
+            setReplacement(null);
+            const restored = activeReference ? workspace.fileFor(activeReference.root, activeReference.path) : null;
+            if (draftId && restored) void archive.backup(archiveOwner, restored).catch(archiveData.report);
+          }}
           previewHeading={documentLayout.focusedPane === paneId ? pendingAnchor : null}
           onPreviewHeadingHandled={handlePreviewHeadingHandled}
           previewRestoreOffset={activeReference && file ? (() => {
@@ -1680,10 +1751,10 @@ function ReaderApp() {
           })() : undefined}
           onBookmark={activeReference ? offset => addBookmark(activeReference, offset) : undefined}
           exportBusy={exportBusy}
-          onExport={activeReference && file ? format => {
+          onExport={activeReference && file ? (format, range) => {
             const provider = workspace.providerFor(activeReference.root);
             if (!provider) return;
-            const source = file.text;
+            const source = range ? file.text.slice(range.from, range.to) : file.text;
             setExportBusy(true);
             void import("./export/exportDocument").then(async ({ exportDocument }) => {
               const { createExportRuntime } = await import("./export/runtime");
@@ -1768,10 +1839,16 @@ function ReaderApp() {
         {/* 刻意不用 h1：标题大纲应当由文档内容独占，
             否则外壳标题会和文档的一级标题挤在同一层，屏幕阅读器与查询都会变混乱 */}
         <span className="app-title">mdreader</span>
+        <button type="button" className="btn btn-ghost app-utility" onClick={() => { setLibraryOpen(value => !value); setGitOpen(false); }}
+          aria-expanded={libraryOpen} aria-label="文档记录" data-testid="open-document-library" title="草稿恢复、最近文件与历史版本">
+          <Icon name="book" /><span className="app-action-label">文档记录</span>{archiveData.state.drafts.length > 0 ? <small>{archiveData.state.drafts.length}</small> : null}
+        </button>
+        <button type="button" className="btn btn-ghost app-utility" aria-label="Git 更改" aria-expanded={gitOpen}
+          onClick={() => { setGitOpen(value => !value); setLibraryOpen(false); }}><Icon name="code" /><span className="app-action-label">Git</span></button>
 
         {workspace.environmentKind === "browser" ? (
-          <span className="chip chip-warn" data-testid="browser-badge" title="浏览器预览模式 · 数据仅存于内存">
-            浏览器预览模式 · 数据仅存于内存
+          <span className="chip chip-warn" data-testid="browser-badge" title="浏览器预览模式 · 文件操作仅存于内存；文档记录保存在本机浏览器存储">
+            浏览器预览模式 · 文件操作仅存于内存
           </span>
         ) : null}
 
@@ -1823,6 +1900,7 @@ function ReaderApp() {
           </button>
           {settingsOpen ? (
             <SettingsPopover
+              integration={<SystemIntegration kind={environment.kind} onNotice={workspace.notice} />}
               settings={settings}
               onChange={updateSettings}
               onClose={() => setSettingsOpen(false)}
@@ -1841,6 +1919,22 @@ function ReaderApp() {
           {workspace.workspaces.length === 0 ? "打开工作区" : "添加文件夹"}
         </button>
       </header>
+      {archiveData.error ? <div className="banner banner-error" role="alert">{archiveData.error}</div> : null}
+      {libraryOpen ? <div className="workspace-utility-panel" onKeyDown={event => { if (event.key === "Escape") setLibraryOpen(false); }}>
+        <DocumentLibrary state={archiveData.state} currentOwner={archiveOwner} busy={workspace.busy} error={archiveData.error}
+          current={focusedFile ? { root: focusedFile.workspaceRoot, path: focusedFile.path, text: focusedFile.text } : undefined}
+          onClose={() => setLibraryOpen(false)} onOpen={record => { void openArchiveRecord(record).catch(archiveData.report); }}
+          onRestoreDraft={record => { void restoreArchive(record); }} onRestoreVersion={record => { void restoreArchive(record); }}
+          onDiscardDraft={record => { void (record.owner === archiveOwner ? archiveData.discard([{ workspaceRoot: record.root, path: record.path }]) : archive.removeDraft(record.id)).catch(archiveData.report); }}
+          onDownloadDraft={record => {
+            void import("./runtime/recovery").then(module => module.downloadRecovery(environment.kind, record))
+              .then(saved => workspace.notice(saved ? "已导出 UTF-8 草稿副本；原备份仍保留" : "已取消导出草稿副本")).catch(archiveData.report);
+          }} />
+      </div> : null}
+      {gitOpen ? <div className="workspace-utility-panel" onKeyDown={event => { if (event.key === "Escape") setGitOpen(false); }}>
+        <GitChanges kind={environment.kind} roots={workspace.workspaces} activeRoot={workspace.workspace?.root}
+          onOpen={(root, path) => { void openDocument(path, root); }} onClose={() => setGitOpen(false)} />
+      </div> : null}
 
       {workspace.error ? (
         <div className="banner banner-error" role="alert" data-testid="error-banner">

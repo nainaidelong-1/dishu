@@ -22,6 +22,8 @@ import p1Features from "../docs/p1-features.md?raw";
 import p1Release from "../docs/p1-release.md?raw";
 import readingLibrary from "../docs/reading-library.md?raw";
 import readingRelease from "../docs/reading-library-release.md?raw";
+import featureCompletion from "../docs/feature-completion.md?raw";
+import featureRelease from "../docs/feature-completion-release.md?raw";
 import cargoManifest from "../src-tauri/Cargo.toml?raw";
 import packageManifest from "../package.json?raw";
 import releaseBuildGuard from "../src-tauri/build.rs?raw";
@@ -53,9 +55,9 @@ describe("docs/requirements.md", () => {
     expect(requirements, `变更记录里没有 ${version} 的条目`).toContain(`### ${version}（`);
   });
 
-  it("需求编号无缺号（R-01~R-49、NFR-01~NFR-10）", () => {
+  it("需求编号无缺号（R-01~R-56、NFR-01~NFR-10）", () => {
     const missing: string[] = [];
-    for (let index = 1; index <= 49; index += 1) {
+    for (let index = 1; index <= 56; index += 1) {
       const id = `R-${String(index).padStart(2, "0")}`;
       if (!requirements.includes(id)) missing.push(id);
     }
@@ -154,7 +156,8 @@ describe("README.md", () => {
     const remaining = requirements.slice(requirements.indexOf("## 12. "), requirements.indexOf("## 13. "));
     expect(remaining).not.toContain("跨文件全文搜索");
     expect(remaining).not.toContain("Mermaid");
-    expect(remaining).toContain("长图导出");
+    expect(remaining).toContain("macOS/Linux 实测与打包");
+    for (const implemented of ["Git 状态（R-56）", "PNG 长图导出", "Windows 文件关联"]) expect(remaining).not.toContain(implemented);
     expect(p1Release).not.toContain("正在运行最终检查");
     expect(p1Release).not.toContain("最终构建后记录");
     expect(p1Release).toMatch(/SHA-256[^\n]*[a-f0-9]{64}/);
@@ -163,6 +166,8 @@ describe("README.md", () => {
   it("指向需求文档与 spec", () => {
     expect(readme).toContain("docs/requirements.md");
     expect(readme).toContain("docs/spec.md");
+    expect(readme).toContain("docs/feature-completion.md");
+    expect(readme).toContain("docs/feature-completion-release.md");
   });
 
   it("记录了测试命令与交付前闸口", () => {
@@ -190,13 +195,18 @@ describe("阅读书签与位置记忆文档", () => {
     expect(readingLibrary).toContain("重开后尚未操作正文的分屏");
   });
   it("追加 R-48/R-49、D48 与当前版本并保留历史基线", () => {
-    expect(requirements).toContain("| 文档版本 | **v0.20** |");
+    expect(requirements).toContain("| 文档版本 | **v0.21** |");
+    expect(requirements).toContain("### v0.21（2026-10-02）");
+    expect(requirements).toContain("### v0.20（2026-10-01）");
     expect(requirements).toContain("### v0.20（2026-10-01）");
     expect(requirements).toContain("| R-48 | 阅读书签 |");
     expect(requirements).toContain("| R-49 | 关闭后阅读位置记忆 |");
-    expect(spec).toContain("| 当前版本 | **spec v25**");
-    expect(spec).toContain("#### D48 ·");
+    expect(requirements).toContain("| R-56 | Git 状态与差异查看 |");
+    expect(spec).toContain("| 当前版本 | **spec v26");
+    expect(spec).toContain("#### D49 ·");
+    expect(spec).toContain("### spec v26（2026-10-02）");
     expect(spec).toContain("### spec v25（2026-10-01）");
+    expect(spec).toContain("#### D48 ·");
     expect(spec).toContain("### spec v24（2026-10-01）");
   });
 
@@ -217,14 +227,16 @@ describe("阅读书签与位置记忆文档", () => {
     expect(readingLibrary).toContain("拒绝越界路径");
   });
 
-  it("区别已保存 baseline 自动片段和用户主动保存草稿片段", () => {
-    for (const text of [readingLibrary, readme, spec, requirements]) {
+  it("区别阅读位置片段和独立的全文草稿恢复", () => {
+    for (const text of [readingLibrary, spec, requirements]) {
       expect(text).toContain("已保存 baseline");
       expect(text).toContain("主动保存");
       expect(text).toContain("草稿片段");
-      expect(text).toContain("没有未保存全文恢复");
     }
     expect(readingLibrary).toContain("当前草稿中的新片段不会自动存入阅读位置");
+    expect(readingLibrary).toContain("全文恢复由独立的 R-50 草稿备份承担");
+    expect(featureCompletion).toContain("草稿自动备份与崩溃恢复（R-50）");
+    expect(featureCompletion).toContain("不会直接覆盖磁盘");
     expect(readingLibrary).toContain("源码和预览分别保存锚点");
     expect(readingLibrary).toContain("距旧行最近");
     expect(readingLibrary).toContain("回退到原行号");
@@ -252,22 +264,45 @@ describe("阅读书签与位置记忆文档", () => {
     const outOfScope = requirements.slice(requirements.indexOf("## 7. "), requirements.indexOf("## 8. "));
     const readmeRemaining = readme.slice(readme.indexOf("**仍需推进**"), readme.indexOf("**既有取舍**"));
     const specRemaining = spec.match(/^\| 后续功能 \|[^\n]+/m)?.[0] ?? "";
-    for (const current of [roadmap, outOfScope, readmeRemaining, specRemaining]) {
+    for (const current of [roadmap, outOfScope, specRemaining]) {
       expect(current).not.toContain("书签");
       expect(current).not.toContain("位置记忆");
-      for (const anchor of ["Git", "长图导出", "文件关联"]) expect(current).toContain(anchor);
+      expect(current).not.toContain("Git 界面");
+      expect(current).not.toContain("长图导出");
+      expect(current).not.toContain("文件关联");
     }
+    expect(readmeRemaining).not.toContain("Git 界面");
+    expect(readmeRemaining).not.toContain("长图导出");
+    expect(outOfScope).toContain("Git 暂存、提交、推送与分支写操作");
+    expect(roadmap).toContain("macOS/Linux 实测与打包");
+    expect(featureCompletion).toContain("Git 状态与差异（R-56）");
     for (const anchor of ["WebView2 PDF", "完整 WCAG AA 审计", "Windows 10", "跨机器性能"]) expect(readingLibrary).toContain(anchor);
   });
 
-  it("最新验收引用阅读发布记录而前序 P1 结果保持历史身份", () => {
+  it("最新验收引用本批发布记录且此前发布记录保持历史身份", () => {
     expect(readme).toContain("docs/reading-library.md");
     expect(readme).toContain("docs/reading-library-release.md");
     expect(readme).toContain("此前批次的检查记录");
-    expect(spec).toContain("最新执行结果及 EXE 身份见 [reading-library-release.md]");
-    expect(requirements).toContain("最新检查与 EXE 身份见 [reading-library-release.md]");
+    expect(readme).toContain("docs/feature-completion-release.md");
+    expect(spec).toContain("最新执行结果及 EXE 身份见 [feature-completion-release.md]");
+    expect(requirements).toContain("当前检查范围见 p0-acceptance.md 与 feature-completion-release.md");
     expect(readingLibrary).toContain("不预填测试总量或 EXE 哈希");
     expect(readingLibrary).not.toMatch(/SHA-256[^\n]*[a-f0-9]{64}/);
+  });
+});
+
+describe("R-50–R-56 功能说明与发布记录", () => {
+  it("公布全部七项功能、入口及数据边界", () => {
+    for (const anchor of ["R-50", "R-51", "R-52", "R-53", "R-54", "R-55", "R-56"]) expect(featureCompletion).toContain(anchor);
+    for (const anchor of ["20 MiB", "64 MiB", "3200 万像素", "Ctrl+Shift+T", "IndexedDB", "只读"]) expect(featureCompletion).toContain(anchor);
+    expect(featureCompletion).toContain("不执行暂存、提交、推送");
+    expect(featureCompletion).toContain("不改其他程序的打开方式");
+    expect(featureCompletion).toContain("不替代原生保存/覆盖对话框");
+  });
+  it("发布记录给出全量验证、EXE 哈希和未实测边界", () => {
+    for (const command of ["npm run verify", "npm run test:e2e", "npm run build:exe", "--verify-embedded-frontend"]) expect(featureRelease).toContain(command);
+    expect(featureRelease).toMatch(/SHA-256[^\n]*[a-f0-9]{64}/);
+    for (const limit of ["未启动前台应用", "真实注册表", "PDF 打印", "无头 Edge"]) expect(featureRelease).toContain(limit);
   });
 });
 

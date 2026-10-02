@@ -3,7 +3,7 @@
 | 项 | 内容 |
 |---|---|
 | 文档性质 | **活文档**：记录「决定过什么」与「已做成什么」 |
-| 当前版本 | **spec v25**（2026-10-01） |
+| 当前版本 | **spec v26**（2026-10-02） |
 | 与需求文档的关系 | [`requirements.md`](requirements.md) 定义**要做什么**（R-xx / NFR-xx 编号为唯一需求标识）；本文档记录**决策轨迹、实现位置、验证方式与缺口** |
 | 更新时机 | **与代码改动同一个 commit 内更新**，不允许事后补 |
 
@@ -1086,11 +1086,23 @@ LF 表示单个换行字符，CRLF 表示回车加换行；这与 UTF-8 等文�
 
 **后果与验证边界**：清理 WebView 数据会删除阅读记录及书签，没有未保存全文恢复。新增纯函数、组件、应用和无头浏览器回归；实际执行结果及 EXE 身份由 [reading-library-release.md](reading-library-release.md)记录，本条不预填测试数量或构建哈希。原生目录选择/导出对话框与 WebView2 PDF、完整 AA 和跨机器性能仍按第 7 节披露。
 
+#### D49 · 草稿恢复、资料库、PNG 与平台状态工具（R-50–R-56）
+
+**触发**：需求方确认把此前列出的剩余 P1 功能全部补齐，并继续要求后台测试，避免弹窗影响正常工作。
+
+**权衡与决定**：草稿和保存版本使用独立 IndexedDB，不复用阅读位置的 localStorage，也不把自动备份写回原 Markdown。恢复先进入可撤销编辑状态；缺失原文件可另存源码，其他窗口的草稿不随恢复被删除。最近关闭记录只保存路径和视图。PNG 使用独立导出快照，在请求保存目标前先完成渲染并核验画布预算。表格菜单将一个命令映射为一次源码历史事务。Windows 关联只注册 HKCU 的 Open With 项并交由系统设置选择默认程序。Git 面板限定到已加载工作区，仅读磁盘状态；命令超时、输出/条目受限，不允许暂存或修改配置。
+
+资料库预算为单文档 20 MiB、100 份草稿、单文档 30 个版本、全库 200 个版本及总 64 MiB；写失败不能静默淘汰草稿。PNG 限制 8192×32767、3200 万像素和 64 MiB。关联取消只删当前版本、当前 EXE 拥有的项。Git 输出禁用外部 diff/textconv 和仓库过滤器。
+
+**后果与验证边界**：增加 R-50–R-56、IndexedDB 归档/恢复与资料库 UI、PNG 导出和 Tauri 写入、表格右键命令、Windows 用户级关联与只读 Git 面板。功能说明见 [feature-completion.md](feature-completion.md)，当前测试/构建结果和根目录 EXE 身份见 [feature-completion-release.md](feature-completion-release.md)。自动测试不代替 Windows 注册表实写、默认应用启动或原生恢复/PNG 保存对话框实测；本批不操作前台窗口。
+
 ---
 
 ## 3. 实现清单（现状）
 
-2026-10-01 按 D48 增补阅读书签及关闭后位置记忆；用法与边界见 [reading-library.md](reading-library.md)，最新执行结果及 EXE 身份见 [reading-library-release.md](reading-library-release.md)。
+2026-10-02 按 D49 增补草稿/历史恢复、最近文件、PNG、表格操作、Windows 文件关联和只读 Git；用法及边界见 [feature-completion.md](feature-completion.md)，最新执行结果及 EXE 身份见 [feature-completion-release.md](feature-completion-release.md)。
+
+2026-10-01 按 D48 增补阅读书签及关闭后位置记忆；用法与边界见 [reading-library.md](reading-library.md)，其发布记录保留为历史批次。
 
 2026-10-01 按 D47 增补全文搜索、Mermaid 与导出；此前批次的验证及 EXE 身份保留在 [P1 发布记录](p1-release.md)。
 
@@ -1122,7 +1134,7 @@ LF 表示单个换行字符，CRLF 表示回车加换行；这与 UTF-8 等文�
 | `storage/text.ts` | 行尾探测 / 统一 / 还原 / 行数 | `text.test.ts` |
 | `storage/memory.ts` | 内存实现，作**测试替身与开发桩**；`writeFile` 真正推进 mtime | `memory.test.ts` |
 | `test/setup.ts` | 单元测试环境初始化（jest-dom + 手动 cleanup） | — |
-| `docs.test.ts` | **文档一致性检查**：版本、R-01–R-49 连续编号、当前缺口、P1 授权、阅读预算/存储边界与路线 | 最新执行结果见 reading-library-release.md |
+| `docs.test.ts` | **文档一致性检查**：版本、R-01–R-56 连续编号、当前缺口、导出授权、阅读/资料库预算与路线 | 最新执行结果见 feature-completion-release.md |
 | `storage/tauri.ts` | **适配器**：command 包装 + 错误还原 + 监听器引用计数 | `tauri.test.ts` |
 | `storage/environment.ts` | 运行环境探测与装配（Tauri / 浏览器预览），含示例工作区 | `environment.test.ts` |
 | `workspace/useWorkspace.ts` | 工作区与多文档状态机：独立草稿、编码、冲突、保存/批量保存和关闭保护 | `useWorkspace.test.ts` |
@@ -1159,6 +1171,12 @@ LF 表示单个换行字符，CRLF 表示回车加换行；这与 UTF-8 等文�
 | workspace/readingState.ts | 有界书签/位置结构、安全解析、Windows/UNC 身份、独立源码/预览锚点、上下文重定位、目录改名与回收清理 | readingState 单测 |
 | components/BookmarksPanel.tsx、reading-library.css | 原大纲区域切换书签列表；分组、跳转、行内改名、删除、隐藏目录提醒与减少动效 | BookmarksPanel 单测 |
 | App.tsx、EditorPane.tsx、PreviewPane.tsx、useWorkspace.ts | 工具栏/快捷键/预览右键添加、baseline 位置捕获与恢复、写前刷新/storage 同步、仅内存降级 | 应用/组件单测、阅读功能 E2E |
+| `workspace/documentArchive.ts`、`useDocumentArchive.ts`、`runtime/recovery.ts` | IndexedDB 草稿、最近/关闭记录、保存版本、并发通知、失败/配额边界与源码另存 | 归档/Hook 单测、真实 IndexedDB Edge E2E |
+| `components/DocumentLibrary.tsx`、`reading-library.css` | 文档记录面板：草稿/最近/历史、源码查看、恢复与确认删除 | 组件单测、归档 E2E |
+| `export/png.ts`、`export/exportDocument.ts`、`src-tauri/src/export.rs` | PNG 快照光栅化、画布/文件预算及原子保存 | 尺寸/PNG 单测、中文/公式/Mermaid/图片与选区 Edge E2E、Rust 导出测试 |
+| `editor/tableCommands.ts`、`PreviewPane.tsx` | 预览表格右键行列/对齐命令，映射后成为一笔 CodeMirror 历史事务 | 表格命令与预览组件单测、Edge 表格操作 E2E |
+| `runtime/integration.ts`、`components/SystemIntegration.tsx`、`src-tauri/src/integration.rs` | Windows HKCU Open With 项的注册、取消、状态与系统默认应用设置入口 | Runtime/UI 单测、隔离注册表模型 Rust 测试；真实注册表未实测 |
+| `runtime/git.ts`、`components/GitChanges.tsx`、`src-tauri/src/git.rs` | 已加载根目录 Git 状态与差异；只读、限制进程时间和输出 | Runtime/UI 单测、真实临时 Git 仓库 Rust 测试 |
 
 ### 3.2 后端（src-tauri/src/）
 
@@ -1171,7 +1189,9 @@ LF 表示单个换行字符，CRLF 表示回车加换行；这与 UTF-8 等文�
 | `storage/text.rs` | BOM / UTF-8 / UTF-16 / GBK 探测与解码；编码还原；不可表示字符时报错 | text 单元测试 |
 | `storage/fsops.rs` | 列目录 / 读 / **原子写**（临时文件 + `sync_all` + `rename`）/ 新建 / 重命名 / **回收站删除** / 存在性 | fsops 单元及 real_fs 集成测试 |
 | `storage/commands.rs` | 工作区/监听命令，搜索专用有界目录和文件读取 | 编译期、契约、临时目录集成 |
-| `export.rs` | 受限图片读取、原生保存/覆盖确认、窗口/格式/过期/单次 grant、身份复核、HTML 原子替换、Windows PDF COM 回调/超时锁 | export 原生单元测试；实际对话框/打印回调未实测 |
+| `export.rs` | 受限图片读取、HTML/PNG 原子替换、原生保存/覆盖确认、窗口/格式/过期/单次 grant、Windows PDF COM 回调/超时锁、草稿另存 | export/PNG/恢复副本原生单测；实际对话框/打印回调未实测 |
+| `git.rs` | 已加载工作区范围内的只读 Git 状态/差异，禁用外部 diff/textconv/filter，限制进程时间/输出/条目 | 命令构造与真实临时 Git 仓库测试 |
+| `integration.rs` | 当前用户下 Markdown Open With 注册；保留默认应用选择权，仅删除本程序拥有的注册项 | Mock Registry 单测；未执行真实注册表操作 |
 
 ### 3.3 工程与脚本
 
@@ -1206,6 +1226,8 @@ LF 表示单个换行字符，CRLF 表示回车加换行；这与 UTF-8 等文�
 | `watch(path, cb)` | `watch_workspace` / `unwatch_workspace` | `root` | 变更以事件推送（见下） |
 
 导出命令独立于工作区写入：read_export_asset(root, path) 限制为工作区内单图 8 MiB；prepare_export_destination(format, suggestedName, root, sourcePath) 在原生层选择/确认目标并签发 grant；write_export_html(grant, html) / print_export_pdf(grant) 不接受输出路径。grant 绑定当前窗口、格式、120 秒有效期且只能消费一次。PDF 超时保持快照/窗口锁直到 export://pdf-settled 或正常关闭窗口，见 p1-features.md。
+
+R-52 PNG 使用相同的保存目标授权：`write_export_png(grant, bytes)` 不接收路径，原生侧校验 PNG 签名/尺寸/64 MiB 上限并原子替换。R-50 恢复副本另用 `save_recovered_document(text, name)` 打开原生“另存”对话框和覆盖确认。R-55 提供 `association_status`、`register_file_associations`、`unregister_file_associations`、`open_default_apps_settings`。R-56 提供 `git_status(root)` 与 `git_diff(root, path)`，先由 `WorkspaceState` 验证根目录已加载。
 
 **枚举取值**
 
@@ -1282,6 +1304,13 @@ LF 表示单个换行字符，CRLF 表示回车加换行；这与 UTF-8 等文�
 | R-47 HTML/PDF 导出 | export/* + App/EditorPane + export.rs | **已就绪**；保存选择与 WebView2 原生回调未实机检查 |
 | R-48 阅读书签 | readingState + BookmarksPanel + App/EditorPane/PreviewPane | **已实现**；工具栏/Ctrl+Shift+B/预览右键，分组、跳转、改名、删除与根目录保留；本轮执行证据见 reading-library-release.md |
 | R-49 关闭后阅读位置记忆 | readingState + App/useWorkspace + 源码/预览视图状态 | **已实现**；baseline 有限片段、分别锚点、内容变更重定位、容量校验、多窗口与仅内存降级；本轮执行证据见 reading-library-release.md |
+| R-50 草稿自动备份与恢复 | `workspace/documentArchive.ts`、`useDocumentArchive.ts`、`DocumentLibrary`、`runtime/recovery.ts`、App | **已实现**；600ms 防抖/5 秒周期、IndexedDB 有界备份、恢复可撤销且不写原文件、缺失文件另存；强杀/断电和最后一次备份未完成不保证 |
+| R-51 最近文件与恢复关闭标签 | `DocumentArchive`、`DocumentLibrary`、App 键盘处理 | **已实现**；100 最近、30 关闭，Ctrl+Shift+T，恢复已有标签不重复；文件丢失时保留记录 |
+| R-52 PNG 长图导出 | `export/png.ts`、`exportDocument.ts`、`runtime.ts`、`export.rs`、`EditorPane` | **已实现**；全文/选区、1080px 默认、3200 万像素/32767px 高/64 MiB 上限及原子写入；真实原生保存对话框未实测 |
+| R-53 表格操作工具 | `editor/tableCommands.ts`、`PreviewPane`、CodeMirror 源码事务 | **已实现**；预览右键插入/删除行列和列对齐，一次撤销、转义与 CRLF 保留 |
+| R-54 文档历史版本 | `DocumentArchive.recordSave`、`useWorkspace.onSaved`、`DocumentLibrary`、CodeMirror 格式历史 | **已实现**；保存前/后版本、去重、预算淘汰、源码对比、恢复和撤销；浏览器本机 IndexedDB 数据不含在 EXE 备份中 |
+| R-55 Windows 文件关联 | `integration.rs`、`runtime/integration.ts`、`SystemIntegration` | **已实现**；HKCU Open With 注册/取消，默认应用交由 Windows 设置；真实注册表和双击启动未实测 |
+| R-56 Git 状态与差异 | `git.rs`、`runtime/git.ts`、`GitChanges` | **已实现**；已加载目录只读状态/差异，限制和过滤边界有测试；无暂存/提交/推送 |
 | NFR-08 测试基线 | 见第 6 节 | **已就绪** |
 | NFR-09 可扩展（StorageProvider 抽象） | `src/storage/types.ts` + 三个实现（内存 / Tauri / 契约测试桩） | **已就绪** |
 
@@ -1300,7 +1329,7 @@ npm run test:e2e   # 端到端（Playwright，本机 Edge，无头）
 
 **历史结果（2026-09-27 实测）**
 
-当前完整检查、构建及根目录 EXE 身份统一见 [reading-library-release.md](reading-library-release.md)。[p1-release.md](p1-release.md)保留此前 P1 批次结果；以下保留当时的数字，不代表本轮原生导出已实测。
+当前完整检查、构建及根目录 EXE 身份统一见 [feature-completion-release.md](feature-completion-release.md)。reading-library-release.md 与 p1-release.md 保留此前批次结果；以下保留当时的数字，不代表本轮新增原生交互已实测。
 
 | 类型 | 工具 | 用例数 | 结果 |
 |---|---|---|---|
@@ -1377,9 +1406,9 @@ Rust 测试覆盖的重点（挑选说明，非全量）：
 
 ## 7. 未完成与已知缺口
 
-### 7.0 当前范围（2026-10-01）
+### 7.0 当前范围（2026-10-02）
 
-P0 功能状态见 p0-acceptance.md；R-45–R-47 的用法/限制见 p1-features.md；R-48/R-49 已实现，阅读用法/限制见 reading-library.md。当前测试与发布身份见 reading-library-release.md，p1-release.md 保留此前批次。历史日志中的“未实现”仅代表当时，不覆盖当前实现清单。
+P0 功能状态见 p0-acceptance.md；R-45–R-47 的用法/限制见 p1-features.md；R-48/R-49 的说明见 reading-library.md；R-50–R-56 用法/限制见 feature-completion.md。当前测试与 EXE 身份见 feature-completion-release.md；reading-library-release.md 与 p1-release.md 保留历史批次。历史日志中的“未实现”仅代表当时，不覆盖当前实现清单。
 
 ### 7.1 原生检查边界
 
@@ -1387,6 +1416,9 @@ P0 功能状态见 p0-acceptance.md；R-45–R-47 的用法/限制见 p1-feature
 - **目录选择器的确认分支尚未实机验证**：历史只检查弹出/取消；通过启动恢复加载工作区不等于原生多目录选择确认已测。
 - 菜单脚本历史功能断言通过后在清理环节失败；后台模拟已覆盖修正，**修正后的前台整脚本尚未重跑**，详见 workbench-ui-acceptance.md。
 - **原生导出保存对话框与实际 WebView2 PDF 打印回调尚未实机验证**。无头测试验证独立 HTML、字体/图片/图表、打印隔离和 Chromium PDF；Rust 验证授权/IO/异步状态，Windows COM 编译通过。以上不能替代实际保存/覆盖确认和 WebView2 输出。
+- **PNG 与恢复副本的原生保存/覆盖对话框尚未实机验证**；PNG 的真实浏览器光栅化、像素内容、选区和资源加载已由无头 Edge 检查，Rust 单测验证授权及原子写入。
+- **Windows 文件关联未执行真实注册表写入/取消，也未用资源管理器双击文件验证启动**；当前验证使用隔离 Mock Registry，代码不写 `UserChoice`。
+- **Git 桌面 UI 的 Tauri IPC 尚未由已运行应用实测**；Runtime/组件测试与 Rust 临时仓库验证状态、差异和边界，未启动 GUI。
 - 本轮未开前台窗口或操作桌面。历史正常启动/单实例证据可追溯；嵌入前端检查只确认打包配置与资源，不能证明本轮 GUI 的显示和持续响应。
 - PDF 60 秒超时等待回调清理；运行库不回调时窗口锁需正常关窗后重开。身份复核与原子替换之间仍存在 OS 竞争窗口。
 
@@ -1409,11 +1441,17 @@ P0 功能状态见 p0-acceptance.md；R-45–R-47 的用法/限制见 p1-feature
 | Rust 测试副作用 | 回收测试会向系统回收站放临时文件；本轮不清缓存 |
 | 分发与资源认证 | 尚无安装器、自动更新、签名或所有设备内存指标认证；标识符 com.mdreader.app 待正式发布确认 |
 | 阅读持久化边界 | 源码/预览自动位置只保存已保存 baseline 的有限上下文，显式书签可含用户主动保存的草稿片段，没有未保存全文恢复；清理 WebView 数据会清阅读记录和书签；字号/窗口改变可有近似偏移；localStorage 无跨窗口事务，同一位置最后写入为准，写失败/未来版本后本窗口本次会话仅内存直到重开 |
-| 后续功能 | Git 界面、长图导出、文件关联、高级 Diff/演示、插件/双链/国际化；见 requirements 第 12 节 |
+| 后续功能 | Git 写操作、高级 Diff/演示、插件/双链/国际化；见 requirements 第 7、12 节 |
 
 ---
 
 ## 8. 变更记录
+
+### spec v26（2026-10-02）
+
+- D49 / R-50–R-56：独立 IndexedDB 草稿恢复与保存历史、最近/关闭标签、PNG、预览表格操作、Windows Open With 与只读 Git 检查。
+- 写明资料库/PNG 资源预算、写失败时保留草稿、恢复不直接写盘、默认应用由系统设置决定及 Git 无写操作。
+- 新增 feature-completion.md；将最新测试与 EXE 身份指向 feature-completion-release.md；如实保留原生对话框、真实注册表和默认应用启动验证缺口。
 
 ### spec v25（2026-10-01）
 

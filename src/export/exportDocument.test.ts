@@ -4,10 +4,19 @@ import type { ExportRuntime } from "./runtime";
 import type { ExportSnapshot } from "./snapshot";
 function setup() {
   const dispose = vi.fn(), snapshot = vi.fn(async (): Promise<ExportSnapshot> => ({ html: "<!doctype html>中文草稿", host: document.createElement("div"), dispose }));
-  const runtime: ExportRuntime = { readImage: vi.fn(), prepare: vi.fn(async () => ({ grant: "opaque", name: "草稿.html" })), writeHtml: vi.fn(async () => {}), printPdf: vi.fn(async () => {}) };
+  const runtime: ExportRuntime = { readImage: vi.fn(), prepare: vi.fn(async () => ({ grant: "opaque", name: "草稿.html" })), writeHtml: vi.fn(async () => {}), writePng: vi.fn(async () => {}), printPdf: vi.fn(async () => {}) };
   return { snapshot, runtime, notice: vi.fn(), dispose };
 }
 describe("export orchestration", () => {
+  it("rasterizes PNG before asking for its destination and writes only through a grant", async () => {
+    const s = setup(), bytes = new Uint8Array([137,80,78,71]), rasterize = vi.fn(async () => bytes);
+    expect(await exportDocument("selected", "x.md", "png", s.runtime, s.notice, s.snapshot, rasterize)).toBe(true);
+    expect(s.runtime.prepare).toHaveBeenCalledWith("png", "x.png");
+    expect(s.runtime.writePng).toHaveBeenCalledWith("opaque", bytes); expect(s.runtime.printPdf).not.toHaveBeenCalled(); expect(s.dispose).toHaveBeenCalledOnce();
+    s.runtime.prepare = vi.fn();
+    expect(await exportDocument("huge", "x.md", "png", s.runtime, s.notice, s.snapshot, async () => { throw Error("上限"); })).toBe(false);
+    expect(s.runtime.prepare).not.toHaveBeenCalled();
+  });
   it("exports captured unsaved content through a grant without saving the source", async () => {
     const s = setup(); expect(await exportDocument("最新未保存", "folder/草稿.md", "html", s.runtime, s.notice, s.snapshot)).toBe(true);
     expect(s.snapshot).toHaveBeenCalledWith("最新未保存", "草稿.md", s.runtime.readImage);

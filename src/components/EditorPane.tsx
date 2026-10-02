@@ -40,10 +40,12 @@ export function isMarkdownPath(path: string): boolean {
 
 export interface EditorPaneProps {
   previewRestoreOffset?: number;
+  replacement?: { requestId: number; text: string };
+  onReplacementHandled?(requestId: number): void;
   previewHeading?: string | null;
   onPreviewHeadingHandled?(heading: string): void;
   onBookmark?(offset?: number): void;
-  onExport?(format: "html" | "pdf"): void;
+  onExport?(format: "html" | "pdf" | "png", range?: SourceRange): void;
   exportBusy?: boolean;
   onQuickOpen?(): void;
   onOpenWorkspace?(): void;
@@ -90,6 +92,8 @@ export interface EditorPaneProps {
 }
 
 export function EditorPane({
+  replacement,
+  onReplacementHandled,
   previewRestoreOffset,
   previewHeading,
   onPreviewHeadingHandled,
@@ -139,6 +143,14 @@ export function EditorPane({
   const bodyRef = useRef<HTMLDivElement>(null);
   // 工具栏要知道"当前行是什么格式"：光标行由本组件维护（上层只关心行列号的展示）
   const editorRef = useRef<SourceEditorHandle>(null);
+  const appliedReplacement = useRef<number | null>(null);
+  useEffect(() => {
+    if (!replacement || appliedReplacement.current === replacement.requestId || !file) return;
+    if (editorRef.current?.replaceRange({ from: 0, to: file.text.length }, replacement.text)) {
+      appliedReplacement.current = replacement.requestId;
+      onReplacementHandled?.(replacement.requestId);
+    }
+  }, [replacement, file, onReplacementHandled]);
   const [sourceRange, setSourceRange] = useState<SourceRange>(viewState.selection);
   const appliedNavigation = useRef<number | null>(null);
   const pendingPreviewNavigation = useRef<SourceRange | null>(null);
@@ -393,6 +405,8 @@ export function EditorPane({
             onClick={event => openContextMenu?.(event, "导出当前文档", [
               { id: "html", label: "独立 HTML", icon: "document", onSelect: () => onExport("html") },
               { id: "pdf", label: "PDF 文档", icon: "document", onSelect: () => onExport("pdf") },
+              { id: "png", label: "PNG 长图 · 全文", icon: "document", onSelect: () => onExport("png") },
+              { id: "png-selection", label: "PNG 长图 · 选中内容", icon: "document", disabled: sourceRange.from === sourceRange.to, onSelect: () => onExport("png", sourceRange) },
             ])}>
             <Icon name="document" size={14}/><span>{exportBusy ? "导出中…" : "导出"}</span><Icon name="chevron" size={12}/>
           </button> : null}

@@ -5,11 +5,11 @@
 
 - 技术栈：**Tauri 2 + React + TypeScript + Vite + CodeMirror 6**（源码编辑）+
   **remark / rehype + rehype-sanitize**（Markdown 渲染，全部本地打包，无 CDN）
-- 需求基线：**[`docs/requirements.md`](docs/requirements.md)**（当前 v0.20）
+- 需求基线：**[`docs/requirements.md`](docs/requirements.md)**（当前 v0.21）
 - P0 功能清单、快捷键及检查步骤：[`docs/p0-acceptance.md`](docs/p0-acceptance.md)
 - 决策轨迹与实现记录：**[`docs/spec.md`](docs/spec.md)**（活文档，与代码改动同步更新）
-- 当前状态：**P0 + 全文搜索、离线 Mermaid、独立 HTML/Windows PDF 导出、阅读书签与关闭后位置记忆已实现**
-- 阅读书签与位置记忆：[`docs/reading-library.md`](docs/reading-library.md)；最新检查与 EXE 身份：[`docs/reading-library-release.md`](docs/reading-library-release.md)
+- 当前状态：**P0 + 全文搜索、离线 Mermaid、HTML/PDF/PNG 导出、表格操作、草稿恢复、历史版本、Windows 文件关联、只读 Git 查看及阅读书签已实现**
+- 阅读书签与位置记忆：[`docs/reading-library.md`](docs/reading-library.md)；阅读批次历史记录：[`docs/reading-library-release.md`](docs/reading-library-release.md)；本批功能说明与验收边界：[`docs/feature-completion.md`](docs/feature-completion.md)；最新检查与 EXE 身份：[`docs/feature-completion-release.md`](docs/feature-completion-release.md)
 - 前序 P1 使用说明与限制：[`docs/p1-features.md`](docs/p1-features.md)；此前批次的检查记录：[`docs/p1-release.md`](docs/p1-release.md)
   - 打开工作区 → 文件树 → 打开文件 → 编辑 → 保存 → 冲突保护
   - **源码 / 分屏 / 预览**三态视图，默认分屏；源码有语法高亮、行号、当前行高亮、
@@ -126,11 +126,11 @@ pwsh -NoProfile -File scripts/test-native-verification.ps1  # 17 项原生验收
 > `npm run test:rust` 与 `npm run verify` 需要 `cargo` 在 PATH 中
 > （Rust 工具链位于 `C:\Users\86159\.cargo\bin`）。
 
-**当前交付检查（2026-10-01）**：完整执行结果、测试数量、构建资源和根目录 EXE 的字节数/SHA-256 统一记录在 [阅读功能发布记录](docs/reading-library-release.md)。[P1 发布记录](docs/p1-release.md)保留此前搜索、图表与导出批次的历史结果；此前工作台的本机启动、复制、菜单与窗口检查保留在 [工作台验收](docs/workbench-ui-acceptance.md)，不能替代本轮原生导出实测。
+**当前交付检查（2026-10-02）**：完整执行结果、测试数量、构建资源和根目录 EXE 的字节数/SHA-256 统一记录在[功能补齐发布记录](docs/feature-completion-release.md)。阅读功能与 P1 发布记录保留此前批次结果；此前工作台的本机启动、复制、菜单与窗口检查保留在[工作台验收](docs/workbench-ui-acceptance.md)，不能替代本轮原生对话框/注册表实测。
 
-回归默认使用无头 Edge、最多 4 个 Vitest 进程及 2 个浏览器进程；原生脚本后台检查不启动应用或发送桌面输入。原生保存/覆盖对话框和实际 WebView2 PDF 回调本轮未实机操作，修正后的前台菜单整脚本也未重跑。
+回归默认使用无头 Edge、最多 4 个 Vitest 进程及 2 个浏览器进程；原生脚本后台检查不启动应用或发送桌面输入。PNG/草稿另存保存对话框、真实注册表交互、默认应用双击启动和 WebView2 PDF 回调本轮未实机操作。
 
-文档一致性检查（src/docs.test.ts）覆盖版本/变更记录、R-01–R-49 编号、连续决策、当前缺口、导出授权、阅读存储边界与路线清单。最新实际数量见发布记录，历史缺口不会当成当前状态。
+文档一致性检查（src/docs.test.ts）覆盖版本/变更记录、R-01–R-56 编号、连续决策、当前缺口、导出授权、阅读与资料库存储边界和路线清单。最新实际数量见发布记录，历史缺口不会当成当前状态。
 
 单元测试对编辑器采用**两层策略**：`EditorPane` / `App` 层用同接口的替身（编辑器内核在 jsdom 起不来），
 `SourceEditor.test.tsx` 则在 jsdom 里跑**真 CodeMirror**（stub 掉 ResizeObserver），
@@ -146,11 +146,11 @@ CodeMirror 的行号槽与 Markdown 语法着色、`Ctrl+F` 搜索面板、R-42 
 
 ### 浏览器预览模式
 
-界面在**检测不到 Tauri 运行时时**会自动落到"浏览器预览模式"，用内存实现驱动同一套界面逻辑，
-并在顶栏显式标注"数据仅存于内存"。这不是为了发布，而是为了让主链路能在真实浏览器里被自动化测试覆盖
+界面在**检测不到 Tauri 运行时时**会自动落到"浏览器预览模式"，用内存工作区驱动同一套界面逻辑，
+并在顶栏标注文件操作只影响内存。草稿备份、最近文件和历史版本使用浏览器本机 IndexedDB；这不是为了发布，而是为了让主链路能在真实浏览器里被自动化测试覆盖
 （真正的外壳级端到端需要 `tauri-driver`，属 P1）。
 
-因此直接 `npm run dev` 在浏览器里打开也能操作，但**不会碰任何真实文件**。
+因此直接 `npm run dev` 在浏览器里打开也能操作，但工作区读写**不会碰任何真实文件**。草稿及文档记录会留在该浏览器的本机 IndexedDB。
 
 **原生检查边界**：D34 已在真实应用里跑通恢复工作区、文件树、打开/编辑/写盘、图片、公式、新建/改名/回收。目录选择器的确认分支尚未实机验证；本轮原生导出保存对话框与实际 WebView2 PDF 打印回调尚未实机验证。详见 [spec 第 7 节](docs/spec.md)。
 
@@ -184,7 +184,9 @@ e2e/*.spec.ts         # 端到端测试
 ├── README.md              # 本文件
 ├── .gitattributes         # 行尾策略：仓库内 LF；.bat/.ps1 强制 CRLF
 ├── docs/
-│   ├── requirements.md    # 需求基线（v0.20）
+│   ├── requirements.md    # 需求基线（v0.21）
+│   ├── feature-completion.md # 本批功能入口与限制
+│   └── feature-completion-release.md # 最新检查和根目录 EXE 身份
 │   └── spec.md            # 决策轨迹与实现记录（活文档，须随改动更新）
 ├── scripts/
 │   ├── setup-tauri-toolchain.ps1   # 工具链自检 / 安装（带 BOM 的 UTF-8，CRLF）
@@ -292,7 +294,7 @@ e2e/*.spec.ts         # 端到端测试
 - [x] **快捷键**（R-25）：`Ctrl+S` 保存、`Ctrl+F` 查找、`Ctrl+1…6`/`Ctrl+0` 标题、
       `Ctrl+Alt+M/I/K/T/Q/L/H` 插入公式块/行内公式/代码块/表格/引用/任务列表/分隔线
 
-**本轮 P1 功能**
+**P1 功能**
 
 - Ctrl+Shift+F 全文搜索，当前未保存内容优先；结果可定位，截断/跳过有提示。
 - mermaid 围栏离线预览；复制原始代码、双击编辑、错误回退均保留。
@@ -301,17 +303,26 @@ e2e/*.spec.ts         # 端到端测试
 
 使用、资源上限、Tiny 图表限制及 PDF 超时行为见 [P1 功能说明](docs/p1-features.md)。
 
-**阅读功能增补**
+**工作台增强（R-50–R-56）**
+
+- 编辑内容自动备份到本机 IndexedDB；重启后可在“文档记录 → 草稿恢复”预览、恢复到编辑器、另存源码或删除备份。恢复不会直接写入原文件；缺失原文件时可另存 UTF-8 副本。
+- “文档记录”包含最近打开与最近关闭；`Ctrl+Shift+T` 重开最近关闭标签。每份文档成功保存后会记录历史版本，支持源码对比及恢复到编辑器。
+- 导出菜单支持全文或选区 PNG 长图；超出像素/高度/64 MiB 限制时会报错，不会静默截断。预览表格单元格右键可增删行列和调整列对齐，操作可撤销。
+- 设置中的 Windows 文件关联只注册 mdreader 的“打开方式”；Windows 默认应用仍由用户在系统设置中选择。Git 面板仅查看已加载工作区相对于 HEAD 的磁盘改动与差异，不执行写操作。
+
+具体入口、上限和未实机验证边界见[本批功能说明](docs/feature-completion.md)。
+
+**阅读功能增补（R-48/R-49）**
 
 - 已实现 R-48 阅读书签：当前阅读位置、预览区块右键入口，侧栏分组、跳转、重命名与删除。
 - 已实现 R-49 关闭后位置记忆：源码/预览分别记录位置，内容变化时重定位；根目录移除后记录保留，重新加载可恢复。
 - 本地记录最多 200 个书签和最近 200 份文档位置，名称最多 80 字符、上下文最多 160 字符，总 JSON 不超过 1 MiB。
-- 自动位置的有限上下文来自已保存 baseline；显式书签可含用户主动保存的当前草稿片段。没有未保存全文恢复。
+- 自动位置的有限上下文来自已保存 baseline；显式书签可含用户主动保存的当前草稿片段。阅读位置和书签本身不保存未保存全文；全文恢复由 R-50 的独立草稿备份提供。
 - 写入失败或遇到未来版本时，本窗口本次会话转为仅内存并显示一次状态栏通知；直到重开都不会再覆盖其他窗口记录。
 
 使用及持久化边界见[阅读书签与位置记忆](docs/reading-library.md)。
 
-**仍需推进**：Git 界面、长图导出、文件关联、安装更新、跨平台；检查缺口包括原生选择器和打印实测、英文查找面板、源码代码围栏内嵌语言高亮、十万行/跨机器性能、完整 AA。详细路线见需求第 12 节。
+**仍需推进**：安装更新、跨平台；检查缺口包括原生选择器、保存/覆盖与恢复副本对话框、PDF 打印实测、真实文件关联及默认应用启动、英文查找面板、源码代码围栏内嵌语言高亮、十万行/跨机器性能、完整 AA。详细边界见[本批发布记录](docs/feature-completion-release.md)。
 
 **既有取舍**：字面美元符号请写成反斜杠转义；删除/丢弃改动采用应用内确认，避免历史原生 ask() 布尔返回异常。Ctrl+B/I/K 已在 CodeMirror 命令层实现；早期不可达现象保留在 D31 历史记录。
 

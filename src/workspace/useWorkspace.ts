@@ -39,6 +39,7 @@ export interface OpenFileState {
   text: string;
   baselineText: string;
   baselineEncoding: string;
+  baselineEol?: Eol;
   mtimeMs: number;
   eol: Eol;
   encoding: string;
@@ -97,6 +98,7 @@ export interface WorkspaceController {
   restoreDocumentState(document: OpenFileState): void;
   setEncoding(encoding: TextEncoding): void;
   setDocumentEncoding(root: string, path: RelPath, encoding: TextEncoding): void;
+  setDocumentEol(root: string, path: RelPath, eol: Eol): void;
   save(): Promise<void>;
   saveDocument(root: string, path: RelPath): Promise<boolean>;
   saveDocuments(documents: DirtyDocumentReference[]): Promise<boolean>;
@@ -114,6 +116,7 @@ export type TreeEntryKind = "file" | "directory";
 export interface WorkspaceOptions {
   confirmDiscard?: ConfirmDiscard;
   confirmDelete?: ConfirmDelete;
+  onSaved?(before: OpenFileState, after: OpenFileState): Promise<void>;
 }
 
 function messageOf(error: unknown): string {
@@ -132,7 +135,7 @@ function sameRoot(a: string, b: string): boolean {
 }
 
 function isDirtyFile(file: OpenFileState | null): boolean {
-  return file !== null && (file.text !== file.baselineText || file.encoding !== file.baselineEncoding);
+  return file !== null && (file.text !== file.baselineText || file.encoding !== file.baselineEncoding || file.eol !== (file.baselineEol ?? file.eol));
 }
 
 export function useWorkspace(
@@ -236,6 +239,8 @@ export function useWorkspace(
     options.confirmDelete ?? (async (message) => window.confirm(message)),
   );
   confirmDeleteRef.current = options.confirmDelete ?? confirmDeleteRef.current;
+  const savedCallbackRef = useRef(options.onSaved);
+  savedCallbackRef.current = options.onSaved;
 
   const confirmDiscardRef = useRef<ConfirmDiscard>(
     options.confirmDiscard ?? (async () => window.confirm(DISCARD_MESSAGE)),
@@ -701,6 +706,9 @@ export function useWorkspace(
   const setDocumentEncoding = useCallback((root: string, path: RelPath, encoding: TextEncoding): void => {
     updateDocument(root, path, (current) => ({ ...current, encoding }));
   }, [updateDocument]);
+  const setDocumentEol = useCallback((root: string, path: RelPath, eol: Eol): void => {
+    updateDocument(root, path, current => ({ ...current, baselineEol: current.baselineEol ?? current.eol, eol }));
+  }, [updateDocument]);
 
   const openRelativeLink = useCallback(async (href: string): Promise<RelPath | null> => {
     const current = fileRef.current;
@@ -742,8 +750,8 @@ export function useWorkspace(
     return target;
   }, [openFile, providerFor]);
 
-  const applySaved = useCallback((root: string, path: RelPath, text: string, encoding: string, mtimeMs: number): void => {
-    updateDocument(root, path, (value) => ({ ...value, baselineText: text, baselineEncoding: encoding, mtimeMs }));
+  const applySaved = useCallback((root: string, path: RelPath, text: string, encoding: string, mtimeMs: number, eol: Eol): void => {
+    updateDocument(root, path, (value) => ({ ...value, baselineText: text, baselineEncoding: encoding, baselineEol: eol, mtimeMs }));
     setExternallyChangedFor(documentId(root, path), false);
     setStatus(`已保存 ${path}`);
     setError(null);
@@ -761,7 +769,9 @@ export function useWorkspace(
         encoding: current.encoding,
         expectedMtimeMs: current.mtimeMs,
       });
-      applySaved(current.workspaceRoot, current.path, current.text, current.encoding, mtimeMs);
+      applySaved(current.workspaceRoot, current.path, current.text, current.encoding, mtimeMs, current.eol);
+      try { await savedCallbackRef.current?.(current, { ...current, baselineText: current.text, baselineEncoding: current.encoding, mtimeMs }); }
+      catch (error) { setStatus(`文档已保存，但历史备份失败：${messageOf(error)}`); }
       return true;
     } catch (caught) {
       if (caught instanceof ConflictError) {
@@ -801,7 +811,9 @@ export function useWorkspace(
         eol: current.eol,
         encoding: current.encoding,
       });
-      applySaved(current.workspaceRoot, current.path, current.text, current.encoding, mtimeMs);
+      applySaved(current.workspaceRoot, current.path, current.text, current.encoding, mtimeMs, current.eol);
+      try { await savedCallbackRef.current?.(current, { ...current, baselineText: current.text, baselineEncoding: current.encoding, mtimeMs }); }
+      catch (error) { setStatus(`文档已保存，但历史备份失败：${messageOf(error)}`); }
     } catch (caught) {
       setError(messageOf(caught));
     } finally {
@@ -827,6 +839,7 @@ export function useWorkspace(
         text: content.text,
         baselineText: content.text,
         baselineEncoding: content.encoding,
+        baselineEol: content.eol,
         mtimeMs: content.mtimeMs,
         eol: content.eol,
         encoding: content.encoding,
@@ -906,6 +919,7 @@ export function useWorkspace(
     restoreDocumentState,
     setEncoding,
     setDocumentEncoding,
+    setDocumentEol,
     save,
     saveDocument,
     saveDocuments,

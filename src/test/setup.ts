@@ -3,6 +3,15 @@ import "@testing-library/jest-dom/vitest";
 import { cleanup } from "@testing-library/react";
 import { afterEach, vi } from "vitest";
 
+// jsdom has no IndexedDB. UI unit tests use the transactional memory adapter;
+// persistent IndexedDB recovery is exercised separately in headless Edge E2E.
+vi.mock("../workspace/documentArchive", async importOriginal => {
+  const actual = await importOriginal<typeof import("../workspace/documentArchive")>();
+  return { ...actual, DocumentArchive: class extends actual.DocumentArchive {
+    constructor(backend = actual.createMemoryArchiveBackend(), options = {}) { super(backend, options); }
+  } };
+});
+
 /**
  * 每个用例后清理已渲染的 DOM。
  *

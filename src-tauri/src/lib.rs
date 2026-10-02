@@ -5,6 +5,8 @@
 
 pub mod assets;
 pub mod export;
+pub mod integration;
+pub mod git;
 pub mod open_paths;
 pub mod storage;
 
@@ -92,8 +94,16 @@ pub fn run() {
             storage::commands::unwatch_workspace,
             export::prepare_export_destination,
             export::write_export_html,
+            export::write_export_png,
+            export::save_recovered_document,
             export::read_export_asset,
             export::print_export_pdf,
+            integration::association_status,
+            integration::register_file_associations,
+            integration::unregister_file_associations,
+            integration::open_default_apps_settings,
+            git::git_status,
+            git::git_diff,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

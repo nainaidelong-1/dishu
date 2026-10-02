@@ -13,6 +13,7 @@ describe("native export boundary", () => {
     mocks.invoke.mockResolvedValueOnce({ grant: "opaque", name: "a.html" }); await runtime.prepare("html", "a.html");
     expect(mocks.invoke).toHaveBeenLastCalledWith("prepare_export_destination", { format: "html", suggestedName: "a.html", root: "D:/work", sourcePath: "docs/a.md" });
     await runtime.writeHtml("opaque", "<!doctype html>"); expect(mocks.invoke).toHaveBeenLastCalledWith("write_export_html", { grant: "opaque", html: "<!doctype html>" });
+    await runtime.writePng("png-grant", new Uint8Array([1, 2])); expect(mocks.invoke).toHaveBeenLastCalledWith("write_export_png", { grant: "png-grant", bytes: [1, 2] });
   });
   it("retains print waiting and listener until a timed-out COM callback settles", async () => {
     const runtime = createExportRuntime("tauri", "D:/work", "a.md", new MemoryStorageProvider({})), notice = vi.fn();

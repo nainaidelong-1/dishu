@@ -23,7 +23,7 @@ import {
   closeBrackets,
   closeBracketsKeymap,
 } from "@codemirror/autocomplete";
-import { defaultKeymap, history, historyField, historyKeymap, indentWithTab, isolateHistory, redo, redoDepth, undo, undoDepth } from "@codemirror/commands";
+import { defaultKeymap, history, historyKeymap, indentWithTab, isolateHistory, redo, redoDepth, undo, undoDepth } from "@codemirror/commands";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { HighlightStyle, indentUnit, syntaxHighlighting } from "@codemirror/language";
 import { getSearchQuery, searchPanelOpen, search, searchKeymap } from "@codemirror/search";
@@ -41,6 +41,7 @@ import { tags as t } from "@lezer/highlight";
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
 
 import { specForCommand, type EditorCommand } from "../editor/commands";
+import { documentFormatEffect, documentFormatHistory, restoreDocumentEditorState, type DocumentFormat, type DocumentFormatChange } from "../editor/documentFormatHistory";
 import type { CaretPosition } from "../workspace/caret";
 import type { SourceRange } from "../markdown/sourceRanges";
 
@@ -82,7 +83,7 @@ export interface SourceEditorHandle {
   selectAll(): void;
   runCommand(command: EditorCommand): boolean;
   selectRange(range: SourceRange): void;
-  replaceRange(range: SourceRange, insert: string): boolean;
+  replaceRange(range: SourceRange, insert: string, formatChange?: DocumentFormatChange): boolean;
   undo(): boolean;
   redo(): boolean;
   focus(): void;
@@ -95,6 +96,7 @@ export interface SourceEditorProps {
   /** 文档路径：用于识别"换了文件"（整体替换、光标复位） */
   path: string;
   onChange(text: string): void;
+  onFormatChange?(format: DocumentFormat): void;
   onCaretChange(position: CaretPosition): void;
   onSelectionChange?(range: SourceRange): void;
   /** A preview selection to apply when the source editor is mounted or synchronized. */
@@ -213,6 +215,7 @@ const baseExtensions: Extension[] = [
   highlightActiveLineGutter(),
   highlightActiveLine(),
   history(),
+  documentFormatHistory,
   drawSelection(),
   dropCursor(),
   EditorState.allowMultipleSelections.of(true),
@@ -228,7 +231,7 @@ const baseExtensions: Extension[] = [
 ];
 
 export const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(function SourceEditor(
-  { value, path, onChange, onCaretChange, onSelectionChange, selection, editorState, editorStateJSON, onEditorStateChange, scrollTop = 0, onScrollTopChange, tabSize = TAB_SIZE }: SourceEditorProps,
+  { value, path, onChange, onFormatChange, onCaretChange, onSelectionChange, selection, editorState, editorStateJSON, onEditorStateChange, scrollTop = 0, onScrollTopChange, tabSize = TAB_SIZE }: SourceEditorProps,
   ref,
 ) {
   const [matchCount, setMatchCount] = useState<number | null>(null);
@@ -242,8 +245,8 @@ export const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(fu
 
   // 回调通过 ref 取最新值：updateListener 在挂载时注册一次，
   // 直接闭包会永远捕获第一轮渲染的旧回调
-  const handlersRef = useRef({ onChange, onCaretChange, onSelectionChange, onScrollTopChange, onEditorStateChange });
-  handlersRef.current = { onChange, onCaretChange, onSelectionChange, onScrollTopChange, onEditorStateChange };
+  const handlersRef = useRef({ onChange, onFormatChange, onCaretChange, onSelectionChange, onScrollTopChange, onEditorStateChange });
+  handlersRef.current = { onChange, onFormatChange, onCaretChange, onSelectionChange, onScrollTopChange, onEditorStateChange };
 
   // 把"执行命令"的逻辑放在 ref 上：keymap 在挂载时绑定一次，不能闭包捕获每轮渲染的新函数
   const runCommandRef = useRef<(command: EditorCommand) => boolean>(() => false);
@@ -288,7 +291,7 @@ export const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(fu
         view.dispatch({ selection: { anchor: from, head: to }, scrollIntoView: true });
         view.focus();
       },
-      replaceRange: (range: SourceRange, insert: string) => {
+      replaceRange: (range: SourceRange, insert: string, formatChange?: DocumentFormatChange) => {
         const view = viewRef.current;
         if (view === null) return false;
         const length = view.state.doc.length;
@@ -296,6 +299,7 @@ export const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(fu
         const to = Math.max(from, Math.min(length, range.to));
         view.dispatch({
           changes: { from, to, insert },
+          effects: formatChange ? documentFormatEffect.of(formatChange) : [],
           selection: { anchor: from + insert.length },
           annotations: [Transaction.userEvent.of("input.preview"), isolateHistory.of("full")],
         });
@@ -329,6 +333,9 @@ export const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(fu
         setMatchCount(count);
       } else setMatchCount(null);
       if (update.docChanged) handlersRef.current.onChange(update.state.doc.toString());
+      for (const transaction of update.transactions) for (const effect of transaction.effects) {
+        if (effect.is(documentFormatEffect)) handlersRef.current.onFormatChange?.(effect.value.after);
+      }
       if (update.transactions.length > 0) handlersRef.current.onEditorStateChange?.(update.state);
       // 只在光标或文档变动时上报，避免纯样式更新刷状态栏
       if (update.selectionSet || update.docChanged) {
@@ -366,7 +373,7 @@ export const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(fu
     let restoredState: EditorState | null = null;
     if (editorStateJSON !== undefined && editorStateJSON !== null) {
       try {
-        const candidate = EditorState.fromJSON(editorStateJSON, { doc: value, extensions }, { history: historyField });
+        const candidate = restoreDocumentEditorState(editorStateJSON, { doc: value, extensions });
         if (candidate.doc.toString() === value) restoredState = candidate;
       } catch {
         // A stale or incompatible transfer should fall back to a fresh editor state.
@@ -409,7 +416,7 @@ export const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(fu
     const extensions = extensionsRef.current;
     if (!view || !extensions) return;
     try {
-      const nextState = EditorState.fromJSON(editorStateJSON, { doc: value, extensions }, { history: historyField });
+      const nextState = restoreDocumentEditorState(editorStateJSON, { doc: value, extensions });
       if (nextState.doc.toString() !== value) return;
       appliedEditorStateJSONRef.current = editorStateJSON;
       view.setState(nextState);

@@ -4,7 +4,7 @@
  * 主题预设和页面大小即时应用；面板在小窗口中可滚动。
  */
 
-import type { CSSProperties } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import type { Settings, ThemeMode } from "../settings/settings";
 import { Icon } from "./Icon";
 import {
@@ -17,6 +17,7 @@ export interface SettingsPopoverProps {
   settings: Settings;
   onChange(patch: Partial<Settings>): void;
   onClose(): void;
+  integration?: ReactNode;
 }
 
 const THEME_OPTIONS: Array<[ThemeMode, string]> = [
@@ -31,7 +32,7 @@ function sliderStyle(value: number, range: { min: number; max: number }): CSSPro
   return { "--range-progress": `${(value - range.min) / (range.max - range.min) * 100}%` } as CSSProperties;
 }
 
-export function SettingsPopover({ settings, onChange, onClose }: SettingsPopoverProps) {
+export function SettingsPopover({ settings, onChange, onClose, integration }: SettingsPopoverProps) {
   return (
     <div className="settings-popover" role="dialog" aria-label="设置" data-testid="settings-popover"
       onKeyDown={(event) => { if (event.key === "Escape") { event.stopPropagation(); onClose(); } }}>
@@ -170,6 +171,7 @@ export function SettingsPopover({ settings, onChange, onClose }: SettingsPopover
           完成<Icon name="check" size={14} />
         </button>
       </div>
+      {integration}
     </div>
   );
 }
