@@ -32,6 +32,7 @@ import { sourceRangeForPreviewSelection, syncPreviewToSource, type SourceRange }
 import { CodeCopyButton } from "./CodeCopyButton";
 import { isContextMenuKey, useContextMenu, type ContextMenuItem, type ContextMenuTrigger } from "./ContextMenu";
 import { copyText } from "../runtime/clipboard";
+import { applyTableCommand, tableCommandDisabled, tableContextAt, type TableCommand } from "../editor/tableCommands";
 
 type EditableBlockKind = "paragraph" | "heading" | "list" | "quote" | "table-cell" | "code" | "formula";
 
@@ -269,6 +270,34 @@ export function PreviewPane({
     const code = target?.closest("pre")?.querySelector("code")?.textContent;
     const href = target?.closest("a")?.getAttribute("href");
     const sharedItems = contextMenuItems?.() ?? [];
+    const cell = target?.closest<HTMLTableCellElement>("td, th");
+    const tableElement = cell?.closest("table");
+    const header = tableElement?.querySelector("th[data-block-start]");
+    const table = cell && header && cell.parentElement instanceof HTMLTableRowElement
+      ? tableContextAt(settled, Number(header.getAttribute("data-block-start")), cell.parentElement.rowIndex, cell.cellIndex) : null;
+    const tableItems: ContextMenuItem[] = table ? ([
+      ["row-before", "在上方插入行"], ["row-after", "在下方插入行"], ["row-delete", "删除当前行"],
+      ["column-before", "在左侧插入列"], ["column-after", "在右侧插入列"], ["column-delete", "删除当前列"],
+      ["align-left", "当前列左对齐"], ["align-center", "当前列居中"], ["align-right", "当前列右对齐"],
+    ] as [TableCommand, string][]).map(([command, label]) => {
+      const reason = tableCommandDisabled(table, command);
+      return { id: `table-${command}`, label: reason ? `${label}（${reason}）` : label,
+        disabled: !!reason || settled !== markdown || !!editRef.current || !(onSourceEdit || onChange),
+        danger: command.endsWith("-delete"), onSelect: () => {
+          const latest = currentPropsRef.current;
+          // A menu can stay open across a source update. Never apply old offsets
+          // to the new document, even if its original button was enabled.
+          if (latest.markdown !== settled || editRef.current) {
+            latest.onNotice?.("源码已更新，请重新打开表格菜单");
+            return;
+          }
+          const edit = applyTableCommand(table, command);
+          if (!edit) return;
+          if (latest.onSourceEdit) latest.onSourceEdit(edit);
+          else latest.onChange?.(latest.markdown.slice(0, edit.range.from) + edit.source + latest.markdown.slice(edit.range.to));
+          latest.onSourceSelection?.({ from: edit.range.from, to: edit.range.from });
+        } };
+    }) : [];
     const items: ContextMenuItem[] = [
       ...(onBookmark ? [{ id: "bookmark-block", label: "为此处添加书签", icon: "book" as const, disabled: settled !== markdown, onSelect: () => {
         const mapped = target?.closest("[data-source-start]") ?? editable;
@@ -276,6 +305,7 @@ export function PreviewPane({
         onBookmark(Number.isFinite(offset) ? offset : 0);
       } }] : []),
       { id: "edit-block", label: "编辑此区块", icon: "edit", disabled: !editable || settled !== markdown || !(onSourceEdit || onChange), onSelect: () => beginEditTarget(target) },
+      ...(tableItems.length ? [{ separator: true } as const, ...tableItems, { separator: true } as const] : []),
       ...(code !== undefined && code !== null ? [{ id: "copy-code", label: "复制代码", icon: "code" as const, onSelect: () => { void copyText(code, onNotice, "代码已复制"); } }] : []),
       ...(href ? [{ id: "copy-link", label: "复制链接地址", icon: "link" as const, onSelect: () => { void copyText(href, onNotice, "链接地址已复制"); } }] : []),
       { id: "copy-selection", label: "复制选中文字", icon: "copy", shortcut: "Ctrl+C", disabled: !selected, onSelect: () => { void copyText(selected, onNotice, "选中文字已复制"); } },

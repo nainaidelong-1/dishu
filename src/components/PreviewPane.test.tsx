@@ -34,6 +34,75 @@ afterEach(() => {
   document.getSelection()?.removeAllRanges();
 });
 
+describe("PreviewPane · 表格操作", () => {
+  const table = "前文\n\n| A | B |\n| --- | --- |\n| **x** | y |\n\n后文";
+
+  it("uses the clicked cell to insert a column with one source edit", () => {
+    const onSourceEdit = vi.fn();
+    const onChange = vi.fn();
+    const { container } = render(<ContextMenuProvider><PreviewPane markdown={table} onSourceEdit={onSourceEdit} onChange={onChange} debounceMs={0} /></ContextMenuProvider>);
+    fireEvent.contextMenu(container.querySelector("td strong")!);
+    fireEvent.click(screen.getByRole("menuitem", { name: "在右侧插入列" }));
+    expect(onSourceEdit).toHaveBeenCalledTimes(1);
+    expect(onSourceEdit).toHaveBeenCalledWith({ range: { from: table.indexOf("| A"), to: table.lastIndexOf("|") + 1 },
+      source: "| A |  | B |\n| --- | --- | --- |\n| **x** |  | y |" });
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("shows row, column and alignment actions only for a real Markdown table", () => {
+    const { container } = render(<ContextMenuProvider><PreviewPane markdown={table} onSourceEdit={vi.fn()} debounceMs={0} /></ContextMenuProvider>);
+    fireEvent.contextMenu(container.querySelector("th")!);
+    expect(screen.getByRole("menuitem", { name: "删除当前行（表头不能删除）" })).toBeDisabled();
+    expect(screen.getByRole("menuitem", { name: "在上方插入行（表头上方不能插入数据行）" })).toBeDisabled();
+    expect(screen.getByRole("menuitem", { name: "在下方插入行" })).toBeEnabled();
+    expect(screen.getByRole("menuitem", { name: "当前列居中" })).toBeEnabled();
+    fireEvent.contextMenu(container.querySelector("article p")!);
+    expect(screen.queryByRole("menuitem", { name: "当前列居中" })).toBeNull();
+  });
+
+  it("disables deleting the final column but retains cell source editing", () => {
+    const onSourceEdit = vi.fn();
+    const { container } = render(<ContextMenuProvider><PreviewPane markdown={"| A |\n| --- |\n| content |"} onSourceEdit={onSourceEdit} debounceMs={0} /></ContextMenuProvider>);
+    fireEvent.contextMenu(container.querySelector("td")!);
+    expect(screen.getByRole("menuitem", { name: "删除当前列（至少保留一列）" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("menuitem", { name: "编辑此区块" }));
+    expect(screen.getByTestId("preview-source-editor")).toHaveValue("content");
+    fireEvent.change(screen.getByTestId("preview-source-editor"), { target: { value: "changed" } });
+    fireEvent.keyDown(screen.getByTestId("preview-source-editor"), { key: "Enter", ctrlKey: true });
+    expect(onSourceEdit).toHaveBeenCalledTimes(1);
+    expect(onSourceEdit.mock.calls[0]![0].source).toBe("changed");
+  });
+
+  it("provides the onChange fallback and handles a synthesized empty cell", () => {
+    const markdown = "| A | B |\n| --- | --- |\n| x |";
+    const onChange = vi.fn();
+    const { container } = render(<ContextMenuProvider><PreviewPane markdown={markdown} onChange={onChange} debounceMs={0} /></ContextMenuProvider>);
+    fireEvent.contextMenu(container.querySelectorAll("td")[1]!);
+    fireEvent.click(screen.getByRole("menuitem", { name: "当前列右对齐" }));
+    expect(onChange).toHaveBeenCalledWith("| A | B |\n| --- | ---: |\n| x |");
+  });
+
+  it("prevents stale menu actions and disables new ones during preview debounce", () => {
+    const onSourceEdit = vi.fn(); const onNotice = vi.fn();
+    const ui = (markdown: string) => <ContextMenuProvider><PreviewPane markdown={markdown} onSourceEdit={onSourceEdit} onNotice={onNotice} debounceMs={10000} /></ContextMenuProvider>;
+    const { container, rerender } = render(ui(table));
+    fireEvent.contextMenu(container.querySelector("td")!);
+    rerender(ui(`新内容\n\n${table}`));
+    fireEvent.click(screen.getByRole("menuitem", { name: "在下方插入行" }));
+    expect(onSourceEdit).not.toHaveBeenCalled();
+    expect(onNotice).toHaveBeenCalledWith("源码已更新，请重新打开表格菜单");
+    fireEvent.contextMenu(container.querySelector("td")!);
+    expect(screen.getByRole("menuitem", { name: "在下方插入行" })).toBeDisabled();
+  });
+
+  it("keeps structural actions disabled for a read-only preview", () => {
+    const { container } = render(<ContextMenuProvider><PreviewPane markdown={table} debounceMs={0} /></ContextMenuProvider>);
+    fireEvent.contextMenu(container.querySelector("td")!);
+    expect(screen.getByRole("menuitem", { name: "在下方插入行" })).toBeDisabled();
+    expect(screen.getByRole("menuitem", { name: "当前列左对齐" })).toBeDisabled();
+  });
+});
+
 describe("PreviewPane · 渲染", () => {
   it("adds a bookmark at the right-clicked source block and reports rendered readiness", async () => {
     const onBookmark = vi.fn(); const onRendered = vi.fn();
