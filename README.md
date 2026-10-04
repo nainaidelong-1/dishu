@@ -102,7 +102,7 @@ npm run tauri build -- --features custom-protocol  # 打包发布版安装包
 
 右键导航栏标题或侧栏空白处可快速打开、添加文件夹、切换大纲、过滤文件和排序；右键标签栏空白处可管理面板与分屏。右键标签可关闭当前/其他/右侧标签、移到分屏或新窗口；右键文件树可打开、新建、重命名、复制路径或确认回收。右键工作区根目录的「从程序中移除」只停止加载，不动磁盘文件夹。源码和预览菜单提供选区复制、撤销/重做、视图切换、保存；预览还可选择「编辑此区块」修改段落或公式源码。菜单支持 Shift+F10、方向键和 Esc。验收见 [`docs/context-menus-acceptance.md`](docs/context-menus-acceptance.md)。
 
-界面采用连续工作台：浅蓝或中性导航、与正文接续的文档标签、紧凑单行工具栏；正文取消嵌套卡片边框。鼠标经过控件时有跟随光晕、图标变化、轻微位移和按压反馈；图标停留或键盘聚焦后显示功能提示，点击和滚动后收起。快速打开区分文件名与所在路径，鼠标和键盘选中同步。正文保持稳定，系统「减少动态效果」实时生效。调研依据与实际截图见 [`docs/workbench-ui-acceptance.md`](docs/workbench-ui-acceptance.md)，前序动效验收见 [`docs/expressive-ui-acceptance.md`](docs/expressive-ui-acceptance.md)。
+界面采用连续工作台：浅蓝或中性导航、与正文接续的文档标签、紧凑单行工具栏；正文取消嵌套卡片边框。鼠标经过控件时有跟随光晕、图标变化、轻微位移和按压反馈；图标停留或键盘聚焦后显示功能提示，点击和滚动后收起。快速打开区分文件名与所在路径，鼠标和键盘选中同步。正文保持稳定，系统「减少动态效果」实时生效。调研依据与实际截图见 [`docs/workbench-ui-acceptance.md`](docs/workbench-ui-acceptance.md)，前序动效验收见 [`docs/expressive-ui-acceptance.md`](docs/expressive-ui-acceptance.md)，本轮 UI refinement 的完整验收见 [`docs/ui-design-refinement-acceptance.md`](docs/ui-design-refinement-acceptance.md)。
 
 **首次构建耗时参考**（2026-09-14 实测）：`cargo` 需拉取并编译 Tauri 整棵依赖树，
 `cargo build` 约 **9 分 35 秒**；之后增量编译只需数秒。`src-tauri/target` 首次即约 **3 GB**（已被 git 忽略）。

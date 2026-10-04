@@ -1,7 +1,7 @@
-# UI design refinement · S02 focused acceptance
+# UI design refinement · final acceptance
 
 Date: 2026-10-04
-Status: **S02 focused checks passed**; full after-image matrix and broad regression run belong to S03.
+Status: **S01–S04 verification passed with the native limits below.** This record keeps the focused S02 results below and adds the completed baseline, regression, screenshot, and embedded release evidence.
 
 ## Scope and identity
 
@@ -74,6 +74,79 @@ Metadata is under `output/playwright/s02/manifest/`. It records the base source 
 
 The original 28 before screenshots remain present. Their filenames and SHA-256 hashes match [screenshot-index-v002.md](../.agent-runs/2026-10-03-ui-design-refinement/evidence/screenshot-index-v002.md): 28 indexed, 28 present, 0 mismatches. S01 artifacts were read-only during S02.
 
-## Limits
+## S02 focused-check limits
 
-This is a focused S02 check, not the full S03 28-case after matrix or full application regression suite. The comparison uses a later installed Edge patch (`154.0.4258.53`) than the S01 baseline (`154.0.4258.48`). The M2 sample covers only the listed targets and captured states; it does not certify complete WCAG AA, screen-reader behavior, other device scales, all viewport combinations, or native dialogs/runtime behavior. S03 must review all matched after cases and run the remaining approved verification.
+The focused S02 run covered its named targets and captured states. It was not, by itself, the full 28-case after matrix or full application regression suite; those S03 results are recorded below. The M2 sample does not certify complete WCAG AA, screen-reader behavior, other device scales, all viewport combinations, or native dialogs/runtime behavior.
+
+## S01–S03 baseline, implementation, and regression evidence
+
+### Source attribution and capture identity
+
+- S01 baseline source revision: `f4e47cb12d076e7c7252a6e04dfed20f97ccb790`.
+- S02 product implementation: `b5255f6f12087ff304f8b8116571a257a48bd753`. The token and selector map above describes the CSS changes in this commit.
+- S03 test-evidence commit: `6b31cd79444984742f5bf9a457bbc55d59ab5007`; it updates four existing E2E expectations and adds the immutable S03 index/check reports. It does not change product CSS or runtime behavior.
+- Fixed browser-memory fixture SHA-256: `c7813204c3c9074a6765ea5e1ebec706da16d06930c98301bc23fc14a0a8b1e2`.
+- Baseline used headless Edge `154.0.4258.48`; S02/S03 after evidence used headless Edge `154.0.4258.53`. This one-patch browser difference is a pixel-comparison caveat.
+
+### Before and after screenshots
+
+S01 captured 28 named states at the approved baseline. S03 captured the same 28 cases, fixtures, and viewports after S02. The complete before index is [screenshot-index-v002.md](../.agent-runs/2026-10-03-ui-design-refinement/evidence/screenshot-index-v002.md); the full after index lists each case, theme, viewport, state, source revision, fixture hash, and PNG SHA-256 in [screenshot-index-after-v001.md](../.agent-runs/2026-10-03-ui-design-refinement/evidence/screenshot-index-after-v001.md). The 28 original before PNGs remain byte-identical: 28 unchanged, 0 missing, 0 changed, as recorded in [baseline-preservation-v001.md](../.agent-runs/2026-10-03-ui-design-refinement/evidence/baseline-preservation-v001.md).
+
+The four loaded-workspace after images are direct links for quick inspection:
+
+| Theme | Screenshot | SHA-256 |
+|---|---|---|
+| Light | [workspace-light.png](../.agent-runs/2026-10-03-ui-design-refinement/evidence/screenshots/after/workspace-light.png) | `fd4f805f17f97758383f98c02554767e74939c04c838037fc19b461cf33b4cf3` |
+| Dark | [workspace-dark.png](../.agent-runs/2026-10-03-ui-design-refinement/evidence/screenshots/after/workspace-dark.png) | `29c82c4817959509861f67e89ff6f92eabfa7199363b14ee394bed59170ec915` |
+| White | [workspace-white.png](../.agent-runs/2026-10-03-ui-design-refinement/evidence/screenshots/after/workspace-white.png) | `5321b38c486213e6a94bbbb7a2a1a6b09bb3b8d989579bcdd9a3947d7686f299` |
+| Warm | [workspace-warm.png](../.agent-runs/2026-10-03-ui-design-refinement/evidence/screenshots/after/workspace-warm.png) | `a3f9c1f81e099fd9690f4694ffca6cb3d738c9bfeadaced69d109eb4a7c8e7dd` |
+
+All 28 before/after comparisons were visually reviewed in seven matched matrix sheets; the four-theme focus evidence and the 480×850 split comparison were also reviewed at native scale. The light ink rail, dark graphite steps, and distinct white/warm surfaces read as intended, with no new clipping or layout issue found. At 480×850, leftmost brand/header text is partially cropped in both before and after captures; this is recorded as an inherited narrow-viewport limitation. The after manifests report zero console errors and no root/body horizontal scroll beyond the viewport.
+
+### Full regression and M2 results
+
+The S03 check record contains exact sequential commands, exits, counts, durations, and retained logs: [s03-checks-v001.md](../.agent-runs/2026-10-03-ui-design-refinement/evidence/s03-checks-v001.md). Results were:
+
+| Check | Result |
+|---|---|
+| `npm run typecheck` | Passed, exit 0. |
+| `npm run test -- --maxWorkers=4` | 66 files and 832 tests passed. |
+| `cargo test --manifest-path src-tauri/Cargo.toml --jobs 2 -- --test-threads=2` | 106 passed, 0 failed; build/test concurrency was capped at 2. |
+| Corrected `npm run test:e2e -- --workers=2` | 208 passed. Four stale E2E assertions/one archive locator were aligned with the approved S02 UI and current accessible name; no product source change was needed. |
+| `npm run build` | Passed; Vite retained its reported dynamic-import and large-chunk warnings. |
+| `pwsh -NoProfile -File scripts/test-native-verification.ps1` | 17 helper/syntax checks passed; `ApplicationLaunched=false`, `DesktopInputSent=false`. |
+| Headless Edge M1 after matrix | 28/28 cases passed at the matched states/viewports. |
+| Headless Edge focus M2 supplement | Four theme probes passed. |
+
+For the after M2 sample, all 92 text target/state readings meet 4.5:1; per-theme minima are light 5.13:1, dark 6.32:1, white 4.67:1, and warm 4.89:1. The focus run records 10 targets per theme. Nine are actual focused, `:focus-visible` controls; the quick-open result is selected with `aria-current="true"`, but the input remains the active element. That row's 2px outline and 3px inset marker are selected-state styling, not DOM focus. The minimum measured focus-ring contrast is light 5.13:1, dark 6.15:1, white 4.22:1, and warm 3.73:1; all measured rings exceed 3:1 and the tested file/outline/bookmark rings stay inside clipping bounds. Per-target color and geometry measurements are in the S03 focus manifests linked from the check record.
+
+## Runtime and native verification boundary
+
+S01–S03 browser runs use the browser-memory fixture and installed Edge in headless mode. They do not open or modify user files. The 17-check native verification script exercises syntax and helper cleanup logic with mocked UI Automation objects; it sends no desktop input and launches no application. S04's embedded-resource verification is a command-line self-check of the release executable, not a real window, dialog, or WebView interaction. Real native dialogs, registry interaction, default-app launch behavior, WebView2 PDF printing, screen-reader behavior, and a complete WCAG AA audit remain unverified here.
+
+## S04 embedded release build
+
+The documentation consistency test passed after the README and this record were updated:
+
+| Command | Result |
+|---|---|
+| `npm run test -- src/docs.test.ts --maxWorkers=2 --reporter=dot` | Exit 0; 1 file and 27 tests passed; Vitest duration 2.01 s (3.137 s recorded command duration). |
+
+The first sandbox attempt stopped during Vite config loading with `spawn EPERM`; the same headless docs test was retried with process spawning enabled. Its output is retained at [s04-doc-test-v001.log](../.agent-runs/2026-10-03-ui-design-refinement/evidence/s04-doc-test-v001.log).
+
+The approved build ran from Git HEAD `6b31cd79444984742f5bf9a457bbc55d59ab5007`, with the product CSS/runtime still attributed to S02 commit `b5255f6f12087ff304f8b8116571a257a48bd753`. Rust build and test concurrency were capped at two:
+
+```powershell
+$env:CARGO_BUILD_JOBS = '2'
+$env:RUST_TEST_THREADS = '2'
+npm run build:exe
+```
+
+The command exited 0 in 151.626 s. Tauri completed the release build in 2m16s; the frontend sub-build completed. The build emitted one Rust linker-message warning and the frontend chunk/dynamic-import warnings already recorded in the S03 build output. The post-build helper ran `src-tauri/target/release/mdreader.exe --verify-embedded-frontend` with a hidden window and five-second timeout; it returned exit 0, then the helper copied the binary to the repository root and verified matching SHA-256 values.
+
+| Executable | Bytes | SHA-256 |
+|---|---:|---|
+| [`mdreader.exe`](../mdreader.exe) | 7,484,928 | `3a0e47495b553f1d51ea60d9ca76979d113926385018e6a83d481f520c82771d` |
+| [`src-tauri/target/release/mdreader.exe`](../src-tauri/target/release/mdreader.exe) | 7,484,928 | `3a0e47495b553f1d51ea60d9ca76979d113926385018e6a83d481f520c82771d` |
+
+The exact build output and exit/duration record are retained at [s04-build-v001.log](../.agent-runs/2026-10-03-ui-design-refinement/evidence/s04-build-v001.log). The final Git commit records the updated README, this acceptance record, and the refreshed root executable. The CLI self-check only confirms embedded frontend resources; no real app window, native dialog, registry action, or WebView interaction was launched or verified.
