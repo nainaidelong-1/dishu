@@ -52,8 +52,8 @@
 }
 .bookmark-jump > span { display: block; width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
 .bookmark-jump > small { color: var(--fg-secondary); font-size: 10px; font-variant-numeric: tabular-nums; }
-.bookmark-jump:hover { color: var(--accent); }
-.bookmark-jump:active { background: var(--bg-pressed); }
+.bookmark-jump:hover { color: var(--accent); background: var(--bg-hover); }
+.bookmark-jump:active { color: var(--accent); background: var(--bg-pressed); box-shadow: inset 0 0 0 1px var(--accent-ring); }
 .bookmark-actions { display: flex; align-items: center; flex: none; gap: 1px; }
 .bookmarks-panel .bookmark-action {
   display: grid; place-items: center; width: 27px; height: 29px; min-height: 29px;
@@ -67,6 +67,7 @@
 }
 .bookmarks-panel .btn:hover, .bookmarks-panel .btn:active { transform: none; }
 .bookmarks-panel button:focus-visible, .bookmark-name-input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.bookmarks-panel .bookmarks-scroll .bookmark-jump:focus-visible { outline-offset: -2px; }
 .bookmark-name-input {
   min-width: 0; flex: 1; width: 0; margin: 4px; padding: 6px; font: 12px var(--font-ui);
   color: var(--fg); background: var(--bg-solid); border: 1px solid var(--accent-ring); border-radius: 6px;

@@ -3,7 +3,7 @@
 | 项 | 内容 |
 |---|---|
 | 文档性质 | **活文档**：记录「决定过什么」与「已做成什么」 |
-| 当前版本 | **spec v26**（2026-10-02） |
+| 当前版本 | **spec v27**（2026-10-04） |
 | 与需求文档的关系 | [`requirements.md`](requirements.md) 定义**要做什么**（R-xx / NFR-xx 编号为唯一需求标识）；本文档记录**决策轨迹、实现位置、验证方式与缺口** |
 | 更新时机 | **与代码改动同一个 commit 内更新**，不允许事后补 |
 
@@ -1096,9 +1096,19 @@ LF 表示单个换行字符，CRLF 表示回车加换行；这与 UTF-8 等文�
 
 **后果与验证边界**：增加 R-50–R-56、IndexedDB 归档/恢复与资料库 UI、PNG 导出和 Tauri 写入、表格右键命令、Windows 用户级关联与只读 Git 面板。功能说明见 [feature-completion.md](feature-completion.md)，当前测试/构建结果和根目录 EXE 身份见 [feature-completion-release.md](feature-completion-release.md)。自动测试不代替 Windows 注册表实写、默认应用启动或原生恢复/PNG 保存对话框实测；本批不操作前台窗口。
 
+#### D50 · 四主题表面层级、选择状态与键盘反馈
+
+**触发**：UI 改版基线在四个主题、23 个文本目标中记录了 M2 对比度；S01 补充还发现 Quick Open 的当前行由 `aria-current` 标记但不接收 DOM 焦点，文件树/大纲的焦点外扩线可能碰到滚动裁剪边界。界面需要保留主题个性，并让当前项、键盘焦点、悬停和按压更容易辨认。
+
+**决定**：沿用 `App.css` 和现有组件结构，以 `reading-studio.css` 的主题变量及当前选择器调整表面、导航、选中和交互状态；书签跳转只在 `reading-library.css` 补充悬停/按压反馈与向内焦点线。Light 使用墨色导航栏和白色阅读面，dark 使用层次分明的石墨面，white/warm 保留中性与纸色。Quick Open 当前行继续遵循输入框拥有 DOM 焦点、结果按钮通过 `aria-current` 表示选择的行为；为输入框显示 `:focus-visible`，给选中行增加明确的选择轮廓和底色。文件树、大纲、书签焦点线收进裁剪容器，悬停反馈不移动行几何。
+
+**后果与验证边界**：S02 新增四主题 M2 文本与焦点/几何 Playwright 检查，8/8 通过；23 个文本目标每主题均达到 4.5:1，10 个焦点/选择目标每主题均记录机制与相邻面颜色，测试同时检查树行 hover/press 尺寸和减少动态模式。完整 28 图 after 矩阵与全量回归留待 S03；完整 WCAG AA 与跨机器/原生 UI 验证仍未完成。实现映射与截图见 [ui-design-refinement-acceptance.md](ui-design-refinement-acceptance.md)。
+
 ---
 
 ## 3. 实现清单（现状）
+
+2026-10-04 按 D50 更新主题表面、选择和焦点反馈；S02 的实现映射及 8 项聚焦检查见 [ui-design-refinement-acceptance.md](ui-design-refinement-acceptance.md)。
 
 2026-10-02 按 D49 增补草稿/历史恢复、最近文件、PNG、表格操作、Windows 文件关联和只读 Git；用法及边界见 [feature-completion.md](feature-completion.md)，最新执行结果及 EXE 身份见 [feature-completion-release.md](feature-completion-release.md)。
 
@@ -1160,6 +1170,7 @@ LF 表示单个换行字符，CRLF 表示回车加换行；这与 UTF-8 等文�
 | `markdown/links.ts` | 链接分类与外部打开（R-19）；**绝不把相对路径当外链** | `links.test.ts` |
 | `markdown/useDebouncedValue.ts` | 防抖取值（R-21），首帧不延迟 | `useDebouncedValue.test.ts` |
 | `App.css` | 视觉系统：设计变量（颜色/间距/字号/圆角/动效）、亮暗双主题、预览排版、代码高亮配色 | 由端到端几何与计算样式断言覆盖 |
+| `reading-studio.css`、`reading-library.css` | D50：四主题表面层级、当前文件/大纲/标签/Quick Open 选择状态、键盘焦点、无位移 hover/press；阅读参数和交互行为不变 | `e2e/ui-refinement-s02.spec.ts`：四主题文本对比、焦点裁剪与交互几何 |
 
 ### 3.1.1 本轮 P1 增补
 
@@ -1331,6 +1342,8 @@ npm run test:e2e   # 端到端（Playwright，本机 Edge，无头）
 
 当前完整检查、构建及根目录 EXE 身份统一见 [feature-completion-release.md](feature-completion-release.md)。reading-library-release.md 与 p1-release.md 保留此前批次结果；以下保留当时的数字，不代表本轮新增原生交互已实测。
 
+UI refinement S02 的限范围无头 Edge 检查为 **8/8**（2 workers，16.1 秒，Edge 154.0.4258.53）；M2 目标明细、焦点记录、命令和 after 图哈希见 [ui-design-refinement-acceptance.md](ui-design-refinement-acceptance.md)。该结果不代替本节后续完整检查或 S03 的 28 案例矩阵。
+
 | 类型 | 工具 | 用例数 | 结果 |
 |---|---|---|---|
 | 类型检查 | tsc --noEmit | — | 通过 |
@@ -1425,7 +1438,7 @@ P0 功能状态见 p0-acceptance.md；R-45–R-47 的用法/限制见 p1-feature
 ### 7.2 非功能及兼容性
 
 - **跨机器性能**未认证：全部硬件冷启动 <1.5s、5000 行 <1s、2000 文件树阈值、十万行文档/监听压力、总进程内存。已有 Worker 与本机 5000 行样本不构成通用保证；预览尚无虚拟化，全文状态提取仍可能增加超长文档成本。
-- **完整 WCAG AA 审计**未完成；已有关键文字对比度、键盘、触屏、减少动态与几何检查。外观仍需需求方实机体验。
+- **完整 WCAG AA 审计**未完成；D50 对本轮枚举的 23 个文本目标和 10 个焦点/选择目标做了四主题对比、可见性与裁剪检查，完整覆盖及外观实机体验仍待完成。
 - **Windows 10**、不同 WebView2、多显示器、macOS/Linux 尚需相应机器实测。Mermaid 12 依赖 ES2024，当前无头 Edge 与本机已安装新运行库版本不等于旧版 WebView 支持证明。
 - 中文系统字体跨机器字形可能不同；仅 KaTeX 字体内嵌导出。物理断网的完整原生工作流未重跑，自动检查覆盖无远程请求与本地资源。
 - 输出文件校验不能构成跨进程锁；Windows junction 临时目录逃逸/父目录替换已测，更多跨卷/挂载/压力组合仍未认证。
@@ -1446,6 +1459,11 @@ P0 功能状态见 p0-acceptance.md；R-45–R-47 的用法/限制见 p1-feature
 ---
 
 ## 8. 变更记录
+
+### spec v27（2026-10-04）
+
+- 新增 D50 与四主题 UI refinement 实现映射；将 M2 文字、焦点、悬停、按压和减少动态检查绑定到独立验收记录。
+- 记录本轮 8/8 有界无头 Edge 检查；明确完整 28 图 after 矩阵、全量回归和完整 WCAG AA 审计仍待后续阶段。
 
 ### spec v26（2026-10-02）
 

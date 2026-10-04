@@ -24,6 +24,7 @@ import readingLibrary from "../docs/reading-library.md?raw";
 import readingRelease from "../docs/reading-library-release.md?raw";
 import featureCompletion from "../docs/feature-completion.md?raw";
 import featureRelease from "../docs/feature-completion-release.md?raw";
+import uiDesignAcceptance from "../docs/ui-design-refinement-acceptance.md?raw";
 import cargoManifest from "../src-tauri/Cargo.toml?raw";
 import packageManifest from "../package.json?raw";
 import releaseBuildGuard from "../src-tauri/build.rs?raw";
@@ -194,7 +195,7 @@ describe("阅读书签与位置记忆文档", () => {
     expect(readingLibrary).toContain("最近操作的正文侧");
     expect(readingLibrary).toContain("重开后尚未操作正文的分屏");
   });
-  it("追加 R-48/R-49、D48 与当前版本并保留历史基线", () => {
+  it("保留需求当前版本、追加 D50 并记录 UI refinement 验收", () => {
     expect(requirements).toContain("| 文档版本 | **v0.21** |");
     expect(requirements).toContain("### v0.21（2026-10-02）");
     expect(requirements).toContain("### v0.20（2026-10-01）");
@@ -202,12 +203,16 @@ describe("阅读书签与位置记忆文档", () => {
     expect(requirements).toContain("| R-48 | 阅读书签 |");
     expect(requirements).toContain("| R-49 | 关闭后阅读位置记忆 |");
     expect(requirements).toContain("| R-56 | Git 状态与差异查看 |");
-    expect(spec).toContain("| 当前版本 | **spec v26");
+    expect(spec).toContain("| 当前版本 | **spec v27");
     expect(spec).toContain("#### D49 ·");
-    expect(spec).toContain("### spec v26（2026-10-02）");
+    expect(spec).toContain("#### D50 ·");
+    expect(spec).toContain("### spec v27（2026-10-04）");
     expect(spec).toContain("### spec v25（2026-10-01）");
     expect(spec).toContain("#### D48 ·");
     expect(spec).toContain("### spec v24（2026-10-01）");
+    expect(uiDesignAcceptance).toContain("Token and selector map");
+    expect(uiDesignAcceptance).toContain("8 passed");
+    expect(uiDesignAcceptance).toContain("92/92 sampled text states");
   });
 
   it("描述真实添加入口与复用既有侧栏空间", () => {
