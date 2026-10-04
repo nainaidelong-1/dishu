@@ -70,7 +70,7 @@ test("recovery source can be downloaded without deleting its backup", async ({ p
   await expect.poll(async () => (await rows(page, "drafts")).length).toBe(1);
   await page.getByTestId("open-document-library").click();
   const downloadPromise = page.waitForEvent("download");
-  await page.getByRole("button", { name: "下载草稿：README.md", exact: true }).click();
+  await page.getByRole("button", { name: "另存源码（UTF-8）：README.md", exact: true }).click();
   const download = await downloadPromise;
   expect(await readFile((await download.path())!, "utf8")).toBe("# 可救援的草稿");
   expect((await rows(page, "drafts")).length).toBe(1);

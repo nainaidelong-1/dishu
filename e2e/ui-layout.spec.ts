@@ -141,10 +141,12 @@ test.describe("UI-03 responsive navigation and document actions", () => {
         background: style.backgroundColor,
         bottomLeftRadius: style.borderBottomLeftRadius,
         bottomRightRadius: style.borderBottomRightRadius,
+        boxShadow: style.boxShadow,
         visualBackground: getComputedStyle(tab.querySelector(".document-tab-visual")!).backgroundColor,
       };
     });
-    expect(selectedTabSurface.background).toBe(layers.documentToolbar.background);
+    expect(selectedTabSurface.background).not.toBe(layers.documentToolbar.background);
+    expect(selectedTabSurface.boxShadow).toContain("inset");
     expect(selectedTabSurface.bottomLeftRadius).toBe("0px");
     expect(selectedTabSurface.bottomRightRadius).toBe("0px");
     expect(selectedTabSurface.visualBackground).toBe("rgba(0, 0, 0, 0)");
@@ -234,7 +236,7 @@ test.describe("UI-03 responsive navigation and document actions", () => {
         })(),
       };
     });
-    expect(colors.shell).toBe(colors.sidebar);
+    expect(colors.shell).not.toBe(colors.sidebar);
     expect(colors.sidebar).not.toBe(colors.panel);
     expect(colors.panelHeader).not.toBe(colors.canvas);
     expect(colors.panel).toBe(colors.canvas);
@@ -266,8 +268,13 @@ test.describe("UI-03 responsive navigation and document actions", () => {
 
     const selectedTab = page.getByRole("tab", { name: /README\.md/ });
     await expect(selectedTab).toHaveAttribute("aria-selected", "true");
-    const selectedBackground = await selectedTab.evaluate(tab => getComputedStyle(tab.closest(".document-tab-wrap")!).backgroundColor);
-    expect(selectedBackground).toBe(await page.locator(".doc-toolbar").evaluate(element => getComputedStyle(element).backgroundColor));
+    const selectedSurface = await selectedTab.evaluate(tab => {
+      const wrapper = tab.closest(".document-tab-wrap")!;
+      const style = getComputedStyle(wrapper);
+      return { background: style.backgroundColor, boxShadow: style.boxShadow };
+    });
+    expect(selectedSurface.background).not.toBe(await page.locator(".doc-toolbar").evaluate(element => getComputedStyle(element).backgroundColor));
+    expect(selectedSurface.boxShadow).toContain("inset");
 
     await mkdir(screenshots, { recursive: true });
     await page.screenshot({
@@ -286,13 +293,15 @@ test.describe("UI-03 responsive navigation and document actions", () => {
       pillTransition: getComputedStyle(tab.querySelector(".document-tab-visual")!).transitionDuration,
       wrapperTransition: getComputedStyle(tab.closest(".document-tab-wrap")!).transitionDuration,
       selectedBackground: getComputedStyle(tab.closest(".document-tab-wrap")!).backgroundColor,
+      selectedBoxShadow: getComputedStyle(tab.closest(".document-tab-wrap")!).boxShadow,
       toolbarBackground: getComputedStyle(document.querySelector(".doc-toolbar")!).backgroundColor,
     }));
     expect(maxTransitionSeconds(motion.tabTransition)).toBeLessThanOrEqual(0.001);
     expect(maxTransitionSeconds(motion.pillTransition)).toBeLessThanOrEqual(0.001);
     expect(maxTransitionSeconds(motion.wrapperTransition)).toBeLessThanOrEqual(0.001);
     expect(motion.selectedBackground).not.toBe("rgba(0, 0, 0, 0)");
-    expect(motion.selectedBackground).toBe(motion.toolbarBackground);
+    expect(motion.selectedBackground).not.toBe(motion.toolbarBackground);
+    expect(motion.selectedBoxShadow).toContain("inset");
 
     await page.getByTestId("open-settings").click();
     const settings = page.getByTestId("settings-popover");

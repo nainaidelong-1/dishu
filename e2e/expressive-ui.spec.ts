@@ -82,9 +82,12 @@ test("pointer light follows position, icons respond and leaving clears the state
   await expect(settings).toHaveAttribute("data-motion-hover", "true");
   await expect.poll(() => settings.locator(".ui-icon").evaluate(element => getComputedStyle(element).transform)).not.toBe("none");
   await expect(target).not.toHaveAttribute("data-motion-hover", "true");
-  const row = page.getByTestId("tree-item-README.md"); await row.hover();
+  const row = page.getByTestId("tree-item-README.md"); const rowBefore = (await row.boundingBox())!; await row.hover();
   await expect(row).toHaveAttribute("data-motion-hover", "true");
-  await expect.poll(() => row.evaluate(element => new DOMMatrixReadOnly(getComputedStyle(element).transform).m41)).toBeGreaterThan(2);
+  await expect.poll(() => row.evaluate(element => new DOMMatrixReadOnly(getComputedStyle(element).transform).m41)).toBeCloseTo(0, 3);
+  const rowAfter = (await row.boundingBox())!;
+  expect(rowAfter.x).toBeCloseTo(rowBefore.x, 3); expect(rowAfter.y).toBeCloseTo(rowBefore.y, 3);
+  expect(rowAfter.width).toBeCloseTo(rowBefore.width, 3); expect(rowAfter.height).toBeCloseTo(rowBefore.height, 3);
   const treeScroll = await page.locator(".tree-pane").evaluate(element => ({ width: element.clientWidth, scrollWidth: element.scrollWidth, left: element.scrollLeft }));
   expect(treeScroll.scrollWidth).toBeLessThanOrEqual(treeScroll.width);
   expect(treeScroll.left).toBe(0);

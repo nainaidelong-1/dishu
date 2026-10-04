@@ -151,7 +151,12 @@ for (const theme of ["white", "light", "warm", "dark"] as const) {
     await expect(page.locator(".markdown-body")).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
     const activeTabSurface = page.locator(".document-tab-wrap").filter({ has: page.getByRole("tab", { selected: true }) });
     const toolbarBackground = await page.getByTestId("document-toolbar").evaluate(element => getComputedStyle(element).backgroundColor);
-    await expect(activeTabSurface).toHaveCSS("background-color", toolbarBackground);
+    const selectedSurface = await activeTabSurface.evaluate(element => ({
+      background: getComputedStyle(element).backgroundColor,
+      boxShadow: getComputedStyle(element).boxShadow,
+    }));
+    expect(selectedSurface.background).not.toBe(toolbarBackground);
+    expect(selectedSurface.boxShadow).toContain("inset");
     await leaveHint(page);
     if (theme !== "warm") await capture(page, `workspace-${theme}.png`);
   });
