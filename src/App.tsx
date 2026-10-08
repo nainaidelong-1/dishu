@@ -1505,16 +1505,17 @@ function ReaderApp() {
     ];
     openContextMenu?.(event, "标签快捷菜单", items, basenameOf(reference.path));
   };
-  const createFromMenu = (root: string, parent: string, entryKind: "file" | "directory"): void => {
+  const createFromMenu = (root: string, parent: string, entryKind: "file" | "directory", markdown = false): void => {
     workspace.expandDirectory(parent, root);
     if (workspace.isWorkspaceCollapsed(root)) workspace.toggleWorkspace(root);
-    setTreeEdit({ kind: "create", parent, entryKind, workspaceRoot: root });
+    setTreeEdit({ kind: "create", parent, entryKind, ...(markdown ? { markdown: true } : {}), workspaceRoot: root });
   };
   const showTreeMenu = (event: ContextMenuTrigger, entry: DirEntry, root: string): void => {
     const directory = entry.kind === "directory";
     const items: ContextMenuItem[] = directory ? [
       { id: "toggle", label: workspace.isExpanded(entry.path, root) ? "收起文件夹" : "展开文件夹", icon: "folder-open", onSelect: () => { void workspace.toggleDirectory(entry.path, root); } },
       { id: "new-file", label: "新建文件", icon: "plus", disabled: workspace.busy, onSelect: () => createFromMenu(root, entry.path, "file") },
+      { id: "new-markdown", label: "新建 Markdown 文件", icon: "document", disabled: workspace.busy, onSelect: () => createFromMenu(root, entry.path, "file", true) },
       { id: "new-folder", label: "新建文件夹", icon: "new-folder", disabled: workspace.busy, onSelect: () => createFromMenu(root, entry.path, "directory") },
     ] : [
       { id: "open", label: "打开文件", icon: "document", onSelect: () => { void openDocument(entry.path, root); } },
@@ -1538,6 +1539,7 @@ function ReaderApp() {
   const showWorkspaceMenu = (event: ContextMenuTrigger, root: string, name: string): void => {
     openContextMenu?.(event, "文件夹快捷菜单", [
       { id: "new-file", label: "新建文件", icon: "plus", disabled: workspace.busy, onSelect: () => createFromMenu(root, "", "file") },
+      { id: "new-markdown", label: "新建 Markdown 文件", icon: "document", disabled: workspace.busy, onSelect: () => createFromMenu(root, "", "file", true) },
       { id: "new-folder", label: "新建文件夹", icon: "new-folder", disabled: workspace.busy, onSelect: () => createFromMenu(root, "", "directory") },
       { separator: true },
       { id: "copy-path", label: "复制文件夹路径", icon: "copy", onSelect: () => { void copyText(root, workspace.notice, "文件夹路径已复制"); } },
@@ -2058,6 +2060,7 @@ function ReaderApp() {
                               if (path && kind === "file") return openDocument(path, info.root);
                             });
                           }}
+                          onCreateMarkdown={(parent) => createFromMenu(info.root, parent, "file", true)}
                           onRename={(path, newName) => {
                             setTreeEdit(null);
                             void askConfirm({ title: "确认重命名", message: `将 ${path} 重命名为 ${newName}？`, confirmLabel: "重命名" }).then(confirmed => { if (confirmed) return renameWorkspacePath(path, newName, info.root); });

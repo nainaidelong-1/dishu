@@ -57,6 +57,21 @@ test("新建位置跟随当前文件所在目录（R-06）", async ({ page }) =>
   await expect(page.getByTestId("tree-item-chapter.md")).toHaveCount(0);
 });
 
+test("文件夹行内操作与右键菜单均可新建 Markdown 并自动补全扩展名", async ({ page }) => {
+  await openWorkspace(page);
+
+  await page.getByTestId("tree-new-markdown-docs").click();
+  await typeName(page, "tree-create-input", "会议记录");
+  await expect(page.getByTestId("tree-item-docs/会议记录.md")).toBeVisible();
+  await expect(page.getByTestId("status-path")).toHaveText("docs/会议记录.md");
+
+  await page.getByTestId("tree-item-docs").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "新建 Markdown 文件", exact: true }).click();
+  await typeName(page, "tree-create-input", "周报.MD");
+  await expect(page.getByTestId("tree-item-docs/周报.MD")).toBeVisible();
+  await expect(page.getByTestId("status-path")).toHaveText("docs/周报.MD");
+});
+
 test("名字非法时被本地拦下并说明原因（R-06）", async ({ page }) => {
   await openWorkspace(page);
 

@@ -24,6 +24,7 @@ function setup(overrides: Partial<Parameters<typeof FileTree>[0]> = {}) {
     onOpen: vi.fn(),
     onEditChange: vi.fn(),
     onCreate: vi.fn(),
+    onCreateMarkdown: vi.fn(),
     onRename: vi.fn(),
     onRemove: vi.fn(),
   };
@@ -96,6 +97,52 @@ describe("FileTree · 新建（R-06）", () => {
     fireEvent.keyDown(input, { key: "Enter" });
 
     expect(onCreate).toHaveBeenCalledWith("docs", "assets", "directory");
+  });
+
+  it("文件夹行内操作会把该文件夹设为 Markdown 新建位置", () => {
+    const { onCreateMarkdown } = setup();
+
+    fireEvent.click(screen.getByTestId("tree-new-markdown-docs"));
+
+    expect(onCreateMarkdown).toHaveBeenCalledWith("docs");
+  });
+
+  it("Markdown 名称没写扩展名时自动补全 .md", () => {
+    const { onCreate } = setup({
+      edit: { kind: "create", parent: "docs", entryKind: "file", markdown: true } satisfies TreeEdit,
+    });
+
+    const input = screen.getByTestId("tree-create-input");
+    expect(input).toHaveValue("新建文档.md");
+    fireEvent.change(input, { target: { value: "会议记录" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    expect(onCreate).toHaveBeenCalledWith("docs", "会议记录.md", "file");
+  });
+
+  it("已有 .MD 扩展名时不重复追加", () => {
+    const { onCreate } = setup({
+      edit: { kind: "create", parent: "docs", entryKind: "file", markdown: true } satisfies TreeEdit,
+    });
+
+    const input = screen.getByTestId("tree-create-input");
+    fireEvent.change(input, { target: { value: "会议记录.MD" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    expect(onCreate).toHaveBeenCalledWith("docs", "会议记录.MD", "file");
+  });
+
+  it("Markdown 名称为空时仍按空名拦截，不创建名为 .md 的隐藏文件", () => {
+    const { onCreate } = setup({
+      edit: { kind: "create", parent: "docs", entryKind: "file", markdown: true } satisfies TreeEdit,
+    });
+
+    const input = screen.getByTestId("tree-create-input");
+    fireEvent.change(input, { target: { value: "" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    expect(onCreate).not.toHaveBeenCalled();
+    expect(screen.getByTestId("tree-create-input-error")).toHaveTextContent("名字不能为空");
   });
 
   it("非法名字在本地就被拦下：不提交，并给出原因", () => {
@@ -175,8 +222,9 @@ describe("FileTree · 重命名与删除（R-06）", () => {
   });
 
   it("没有提供回调时不渲染操作按钮（保持组件可复用）", () => {
-    setup({ onRename: undefined, onRemove: undefined });
+    setup({ onCreateMarkdown: undefined, onRename: undefined, onRemove: undefined });
 
+    expect(screen.queryByTestId("tree-new-markdown-docs")).toBeNull();
     expect(screen.queryByTestId("tree-rename-README.md")).toBeNull();
     expect(screen.queryByTestId("tree-remove-README.md")).toBeNull();
   });

@@ -20,7 +20,7 @@ import { isContextMenuKey, type ContextMenuTrigger } from "./ContextMenu";
 
 /** 文件树里正在进行的一次编辑（R-06） */
 export type TreeEdit =
-  | { kind: "create"; parent: RelPath; entryKind: TreeEntryKind; workspaceRoot?: string }
+  | { kind: "create"; parent: RelPath; entryKind: TreeEntryKind; markdown?: boolean; workspaceRoot?: string }
   | { kind: "rename"; path: RelPath; currentName: string; workspaceRoot?: string };
 
 export interface FileTreeProps {
@@ -36,6 +36,7 @@ export interface FileTreeProps {
   edit?: TreeEdit | null;
   onEditChange?(next: TreeEdit | null): void;
   onCreate?(parent: RelPath, name: string, kind: TreeEntryKind): void;
+  onCreateMarkdown?(parent: RelPath): void;
   onRename?(path: RelPath, newName: string): void;
   onRemove?(path: RelPath): void;
   onContextMenu?(event: ContextMenuTrigger, entry: DirEntry): void;
@@ -54,6 +55,7 @@ function EntryNameInput({
   depth,
   onCommit,
   onCancel,
+  markdown = false,
 }: {
   initialValue: string;
   placeholder: string;
@@ -61,6 +63,7 @@ function EntryNameInput({
   depth: number;
   onCommit(name: string): void;
   onCancel(): void;
+  markdown?: boolean;
 }) {
   const [value, setValue] = useState(initialValue);
   const [error, setError] = useState<string | null>(null);
@@ -73,12 +76,13 @@ function EntryNameInput({
   }, []);
 
   const commit = (): void => {
-    const invalid = validateEntryName(value);
+    const name = markdown && value.trim() !== "" && !/\.md$/i.test(value) ? `${value}.md` : value;
+    const invalid = validateEntryName(name);
     if (invalid !== null) {
       setError(invalid);
       return;
     }
-    onCommit(value);
+    onCommit(name);
   };
 
   return (
@@ -126,13 +130,14 @@ export function FileTree({
   edit = null,
   onEditChange,
   onCreate,
+  onCreateMarkdown,
   onRename,
   onRemove,
   onContextMenu,
 }: FileTreeProps) {
   const entries = entriesFor(path);
   const creatingHere = edit?.kind === "create" && edit.parent === path;
-  const actionsAvailable = onRename !== undefined || onRemove !== undefined;
+  const actionsAvailable = onCreateMarkdown !== undefined || onRename !== undefined || onRemove !== undefined;
 
   if (entries.length === 0 && !creatingHere) {
     return path === "" ? (
@@ -149,10 +154,11 @@ export function FileTree({
       {creatingHere ? (
         <li>
           <EntryNameInput
-            initialValue=""
-            placeholder={edit.entryKind === "directory" ? "新文件夹名" : "新文件名"}
+            initialValue={edit.markdown ? "新建文档.md" : ""}
+            placeholder={edit.markdown ? "Markdown 文件名（自动补全 .md）" : edit.entryKind === "directory" ? "新文件夹名" : "新文件名"}
             testId="tree-create-input"
             depth={depth}
+            markdown={edit.markdown}
             onCommit={(name) => onCreate?.(path, name, edit.entryKind)}
             onCancel={() => onEditChange?.(null)}
           />
@@ -197,6 +203,22 @@ export function FileTree({
 
               {actionsAvailable && !renaming ? (
                 <span className="tree-actions">
+                  {isDirectory && onCreateMarkdown ? (
+                    <button
+                      type="button"
+                      className="tree-action"
+                      title={`在 ${entry.name} 中新建 Markdown 文件`}
+                      aria-label={`在 ${entry.name} 中新建 Markdown 文件`}
+                      data-ui-hint="新建 Markdown 文件"
+                      data-testid={`tree-new-markdown-${entry.path || "root"}`}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        onCreateMarkdown(entry.path);
+                      }}
+                    >
+                      <Icon name="plus" size={13} />
+                    </button>
+                  ) : null}
                   {onRename === undefined ? null : (
                     <button
                       type="button"
@@ -245,6 +267,7 @@ export function FileTree({
                 edit={edit}
                 onEditChange={onEditChange}
                 onCreate={onCreate}
+                onCreateMarkdown={onCreateMarkdown}
                 onRename={onRename}
                 onRemove={onRemove}
                 onContextMenu={onContextMenu}
