@@ -120,6 +120,20 @@ describe("FileTree · 新建（R-06）", () => {
     expect(onCreate).toHaveBeenCalledWith("docs", "会议记录.md", "file");
   });
 
+  it("工作区新建入口默认补全 .md，但保留用户显式输入的其他扩展名", () => {
+    const { onCreate } = setup({
+      edit: { kind: "create", parent: "", entryKind: "file", defaultMarkdown: true } satisfies TreeEdit,
+    });
+
+    const input = screen.getByTestId("tree-create-input");
+    expect(input).toHaveValue("新建文档.md");
+    expect(input).toHaveAttribute("placeholder", "文件名（默认 .md；可写 .txt 等扩展名）");
+    fireEvent.change(input, { target: { value: "plain.txt" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    expect(onCreate).toHaveBeenCalledWith("", "plain.txt", "file");
+  });
+
   it("已有 .MD 扩展名时不重复追加", () => {
     const { onCreate } = setup({
       edit: { kind: "create", parent: "docs", entryKind: "file", markdown: true } satisfies TreeEdit,

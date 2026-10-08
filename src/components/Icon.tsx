@@ -1,6 +1,7 @@
 /** Local line icons share one weight and remain available without a network. */
 const PATHS = {
   document: "M14 3H5v18h14V8z M14 3v5h5 M8 12h8 M8 16h6",
+  "document-plus": "M14 3H5v18h14V8z M14 3v5h5 M8 12h4 M8 16h4 M18 12v6 M15 15h6",
   book: "M12 5C9 3 5 3 2 4v15c3-1 7-1 10 1 3-2 7-2 10-1V4c-3-1-7-1-10 1z M12 5v15 M5 8h4 M15 8h4 M5 12h4 M15 12h4",
   folder: "M3 6h6l2 2h10v12H3z",
   "folder-open": "M3 17V6h6l2 2h10v3 M3 20h16l3-9H6z",

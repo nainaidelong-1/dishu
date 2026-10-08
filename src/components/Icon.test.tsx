@@ -22,6 +22,12 @@ describe("local UI icons", () => {
     expect(container.querySelector("use, image, img")).toBeNull();
   });
 
+  it("provides a local document-plus glyph for Markdown creation actions", () => {
+    const { container } = render(<Icon name="document-plus" size={14} />);
+    expect(container.querySelector("svg")).toHaveAttribute("data-icon", "document-plus");
+    expect(container.querySelector("path")?.getAttribute("d")).toContain("M18 12v6");
+  });
+
   it("updates the glyph without changing its visual weight", () => {
     const { container, rerender } = render(<Icon name="document" />);
     const documentPath = container.querySelector("path")!.getAttribute("d");

@@ -12,7 +12,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import { validateEntryName } from "../storage/paths";
+import { extensionOf, validateEntryName } from "../storage/paths";
 import { Icon } from "./Icon";
 import type { DirEntry, RelPath } from "../storage/types";
 import type { TreeEntryKind } from "../workspace/useWorkspace";
@@ -20,7 +20,7 @@ import { isContextMenuKey, type ContextMenuTrigger } from "./ContextMenu";
 
 /** 文件树里正在进行的一次编辑（R-06） */
 export type TreeEdit =
-  | { kind: "create"; parent: RelPath; entryKind: TreeEntryKind; markdown?: boolean; workspaceRoot?: string }
+  | { kind: "create"; parent: RelPath; entryKind: TreeEntryKind; markdown?: boolean; defaultMarkdown?: boolean; workspaceRoot?: string }
   | { kind: "rename"; path: RelPath; currentName: string; workspaceRoot?: string };
 
 export interface FileTreeProps {
@@ -56,6 +56,7 @@ function EntryNameInput({
   onCommit,
   onCancel,
   markdown = false,
+  defaultMarkdown = false,
 }: {
   initialValue: string;
   placeholder: string;
@@ -64,6 +65,7 @@ function EntryNameInput({
   onCommit(name: string): void;
   onCancel(): void;
   markdown?: boolean;
+  defaultMarkdown?: boolean;
 }) {
   const [value, setValue] = useState(initialValue);
   const [error, setError] = useState<string | null>(null);
@@ -76,7 +78,11 @@ function EntryNameInput({
   }, []);
 
   const commit = (): void => {
-    const name = markdown && value.trim() !== "" && !/\.md$/i.test(value) ? `${value}.md` : value;
+    const name = markdown && value.trim() !== "" && !/\.md$/i.test(value)
+      ? `${value}.md`
+      : defaultMarkdown && value.trim() !== "" && extensionOf(value) === ""
+        ? `${value}.md`
+        : value;
     const invalid = validateEntryName(name);
     if (invalid !== null) {
       setError(invalid);
@@ -154,11 +160,16 @@ export function FileTree({
       {creatingHere ? (
         <li>
           <EntryNameInput
-            initialValue={edit.markdown ? "新建文档.md" : ""}
-            placeholder={edit.markdown ? "Markdown 文件名（自动补全 .md）" : edit.entryKind === "directory" ? "新文件夹名" : "新文件名"}
+            initialValue={edit.markdown || edit.defaultMarkdown ? "新建文档.md" : ""}
+            placeholder={edit.markdown
+              ? "Markdown 文件名（自动补全 .md）"
+              : edit.defaultMarkdown
+                ? "文件名（默认 .md；可写 .txt 等扩展名）"
+                : edit.entryKind === "directory" ? "新文件夹名" : "新文件名"}
             testId="tree-create-input"
             depth={depth}
             markdown={edit.markdown}
+            defaultMarkdown={edit.defaultMarkdown}
             onCommit={(name) => onCreate?.(path, name, edit.entryKind)}
             onCancel={() => onEditChange?.(null)}
           />
@@ -216,7 +227,7 @@ export function FileTree({
                         onCreateMarkdown(entry.path);
                       }}
                     >
-                      <Icon name="plus" size={13} />
+                      <Icon name="document-plus" size={13} />
                     </button>
                   ) : null}
                   {onRename === undefined ? null : (

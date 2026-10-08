@@ -2013,15 +2013,15 @@ function ReaderApp() {
                           <button
                             type="button"
                             className="tree-action"
-                            title={`新建文件（位置：${groupDirectory || "工作区根目录"}）`}
-                            aria-label={`在 ${info.name} 中新建文件`}
-                            data-ui-hint="新建文件"
+                            title={`新建 Markdown 文件（默认 .md；位置：${groupDirectory || "工作区根目录"}）`}
+                            aria-label={`在 ${info.name} 中新建 Markdown 文件`}
+                            data-ui-hint="新建 Markdown 文件（默认 .md，可指定其他扩展名）"
                             data-testid={workspace.workspaces.length === 1 ? "new-file" : `new-file-${info.name}`}
                             onClick={() => {
                               workspace.expandDirectory(groupDirectory, info.root);
-                              setTreeEdit({ kind: "create", parent: groupDirectory, entryKind: "file", workspaceRoot: info.root });
+                              setTreeEdit({ kind: "create", parent: groupDirectory, entryKind: "file", defaultMarkdown: true, workspaceRoot: info.root });
                             }}
-                          ><Icon name="plus" size={14} /></button>
+                          ><Icon name="document-plus" size={14} /></button>
                           <button
                             type="button"
                             className="tree-action"

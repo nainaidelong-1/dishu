@@ -25,8 +25,9 @@ async function typeName(page: Page, testId: string, name: string): Promise<void>
 test("新建文件：出现在文件树里并被自动打开（R-06）", async ({ page }) => {
   await openWorkspace(page);
 
+  await expect(page.getByTestId("new-file")).toHaveAccessibleName(/新建 Markdown 文件$/);
   await page.getByTestId("new-file").click();
-  await typeName(page, "tree-create-input", "notes.md");
+  await typeName(page, "tree-create-input", "notes");
 
   await expect(page.getByTestId("tree-item-notes.md")).toBeVisible();
   // 新建后顺手打开：状态栏路径切到新文件，编辑器可写
