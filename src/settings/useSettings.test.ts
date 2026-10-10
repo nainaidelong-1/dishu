@@ -69,7 +69,7 @@ describe("resolveTheme", () => {
     expect(resolveTheme("white")).toBe("light");
     expect(resolveTheme("warm")).toBe("light");
     expect(resolveTheme("sage")).toBe("light");
-    expect(resolveTheme("midnight")).toBe("dark");
+    expect(resolveTheme("graphite")).toBe("dark");
   });
 
   it("跟随系统读 matchMedia", () => {
@@ -184,9 +184,6 @@ describe("useSettings", () => {
     applyTheme("ocean");
     expect(document.documentElement).toHaveAttribute("data-theme", "ocean");
     expect(document.documentElement).toHaveClass("theme-light");
-    applyTheme("midnight");
-    expect(document.documentElement).toHaveAttribute("data-theme", "midnight");
-    expect(document.documentElement).toHaveClass("theme-dark");
     applyTheme("graphite");
     expect(document.documentElement).toHaveAttribute("data-theme", "graphite");
     expect(document.documentElement).toHaveClass("theme-dark");
@@ -198,9 +195,9 @@ describe("useSettings", () => {
     act(() => { result.current.update({ readingStyle: "editorial" }); });
     expect(document.documentElement.dataset.readingStyle).toBe("editorial");
     expect(JSON.parse(localStorage.getItem("mdreader.settings.v1")!).readingStyle).toBe("editorial");
-    act(() => { result.current.update({ readingStyle: "literary" }); });
-    expect(document.documentElement.dataset.readingStyle).toBe("literary");
-    expect(JSON.parse(localStorage.getItem("mdreader.settings.v1")!).readingStyle).toBe("literary");
+    act(() => { result.current.update({ readingStyle: "academic" }); });
+    expect(document.documentElement.dataset.readingStyle).toBe("academic");
+    expect(JSON.parse(localStorage.getItem("mdreader.settings.v1")!).readingStyle).toBe("academic");
   });
 
   it("自适应模式下宽度是「跟随容器 + 软上限」（R-27）", () => {

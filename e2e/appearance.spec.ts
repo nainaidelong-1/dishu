@@ -151,11 +151,13 @@ test("Typora-inspired palettes and text styles change colors and document typogr
   await expect(page.locator("html")).toHaveClass(/theme-light/);
   const sage = await page.locator(".app-header").evaluate((element) => getComputedStyle(element).backgroundColor);
 
-  await page.getByTestId("theme-midnight").click();
-  await expect(page.locator("html")).toHaveAttribute("data-theme", "midnight");
+  await page.getByTestId("theme-graphite").click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "graphite");
   await expect(page.locator("html")).toHaveClass(/theme-dark/);
-  const midnight = await page.locator(".app-header").evaluate((element) => getComputedStyle(element).backgroundColor);
-  expect(sage).not.toBe(midnight);
+  const graphite = await page.locator(".app-header").evaluate((element) => getComputedStyle(element).backgroundColor);
+  expect(sage).not.toBe(graphite);
+  await expect(page.getByTestId("theme-midnight")).toHaveCount(0);
+  await expect(page.locator("html")).toHaveCSS("--accent", "#c4c4c4");
 
   await page.getByTestId("theme-sage").click();
   await page.getByTestId("reading-style-editorial").click();
@@ -178,7 +180,7 @@ test("Typora-inspired palettes and text styles change colors and document typogr
   await expect(page.getByTestId("reading-style-technical")).toHaveAttribute("aria-pressed", "true");
 });
 
-test("expanded palettes keep readable contrast and new reading styles visibly change typography", async ({ page }) => {
+test("expanded palettes keep readable contrast and the four reading styles fit in one row", async ({ page }) => {
   await page.getByTestId("open-settings").click();
   const palettes = [
     { id: "lavender", scheme: "theme-light" },
@@ -207,17 +209,17 @@ test("expanded palettes keep readable contrast and new reading styles visibly ch
   expect(academic.font).toContain("Noto Serif CJK SC");
   expect(academic.alignment).toBe("justify");
 
-  await page.getByTestId("reading-style-minimal").click();
-  const minimalFont = await page.locator(".markdown-body").evaluate(body => getComputedStyle(body).fontFamily);
-  expect(minimalFont).not.toBe(academic.font);
-  await page.getByTestId("reading-style-literary").click();
-  await expect(page.locator(".markdown-body p").first()).toHaveCSS("text-indent", "32px");
-  await expect(page.locator(".markdown-body h1")).toHaveCSS("text-align", "center");
+  const styleChoices = page.getByTestId("settings-popover").locator(".reading-style-choice");
+  await expect(styleChoices).toHaveCount(4);
+  await expect(page.getByTestId("reading-style-minimal")).toHaveCount(0);
+  await expect(page.getByTestId("reading-style-literary")).toHaveCount(0);
+  const rowPositions = await styleChoices.evaluateAll(elements => elements.map(element => element.getBoundingClientRect().top));
+  expect(Math.max(...rowPositions) - Math.min(...rowPositions), "all four style cards should share a row").toBeLessThan(1);
 
   await page.reload();
   await page.getByTestId("open-settings").click();
   await expect(page.getByTestId("theme-graphite")).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByTestId("reading-style-literary")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByTestId("reading-style-academic")).toHaveAttribute("aria-pressed", "true");
 });
 
 test("small windows keep settings reachable and split previews fit at 200% zoom", async ({ page }) => {

@@ -113,22 +113,6 @@
   --shadow-header: 0 1px 0 rgb(55 83 58 / 10%); --shadow-panel: 0 1px 3px rgb(45 69 48 / 5%);
 }
 
-:root[data-theme="midnight"] {
-  --bg-app: #121521; --bg-solid: #22263a; --bg-translucent: rgb(28 32 48 / 96%);
-  --bg-shell: #191d2d; --bg-shell-glass: rgb(25 29 45 / 84%); --bg-sidebar: #191e30;
-  --bg-panel: #20253a; --bg-panel-header: #252b42; --bg-toolbar: #20253a; --bg-format-toolbar: #1c2134;
-  --bg-document: #1b2032; --bg-header: #171c2d; --fg-header: #f0eefb; --fg-header-secondary: #bebbd4;
-  --bg-editor-stage: #171c2b; --bg-reading-stage: #171c2b; --bg-subtle: #2b3048; --bg-code: #181d2e;
-  --fg: #eeedf7; --fg-secondary: #b7b5cb; --fg-tertiary: #9694ac;
-  --accent: #b7a8ff; --accent-hover: #d0c7ff; --accent-soft: rgb(183 168 255 / 15%); --accent-ring: rgb(183 168 255 / 38%);
-  --bg-header-action: #b7a8ff; --bg-header-action-hover: #c8bdff; --fg-header-action: #211c3b;
-  --nav-bg: #171b2c; --nav-bg-end: #20243a; --nav-fg: #f0eefb; --nav-muted: #b6b3cc;
-  --nav-accent: #c2b7ff; --nav-surface: rgb(183 168 255 / 13%); --nav-separator: rgb(223 219 255 / 12%);
-  --separator: rgb(223 219 255 / 11%); --separator-strong: rgb(223 219 255 / 19%);
-  --motion-glow: rgb(185 172 255 / 13%); --shadow-paper: 0 3px 14px rgb(0 0 0 / 16%);
-  --shadow-header: 0 1px 0 rgb(223 219 255 / 10%); --shadow-panel: 0 1px 4px rgb(0 0 0 / 18%);
-}
-
 :root[data-theme="lavender"] {
   --bg-app: #efedf5; --bg-solid: #fff; --bg-translucent: rgb(250 248 253 / 96%);
   --bg-shell: #f7f5fa; --bg-shell-glass: rgb(247 245 250 / 84%); --bg-sidebar: #e8e4f0;
@@ -162,19 +146,19 @@
 }
 
 :root[data-theme="graphite"] {
-  --bg-app: #151819; --bg-solid: #25292a; --bg-translucent: rgb(33 37 38 / 96%);
-  --bg-shell: #1b1f20; --bg-shell-glass: rgb(27 31 32 / 88%); --bg-sidebar: #1b2021;
-  --bg-panel: #242829; --bg-panel-header: #2b3031; --bg-toolbar: #242829; --bg-format-toolbar: #202425;
-  --bg-document: #202425; --bg-header: #1b1f20; --fg-header: #eef1ed; --fg-header-secondary: #b6bcb7;
-  --bg-editor-stage: #191d1e; --bg-reading-stage: #191d1e; --bg-subtle: #303637; --bg-code: #1b2021;
-  --fg: #e8ece8; --fg-secondary: #b4bcb6; --fg-tertiary: #929b95;
-  --accent: #a8df87; --accent-hover: #c0eca4; --accent-soft: rgb(168 223 135 / 13%); --accent-ring: rgb(168 223 135 / 34%);
-  --bg-header-action: #a8df87; --bg-header-action-hover: #c0eca4; --fg-header-action: #1c2816;
-  --nav-bg: #191d1e; --nav-bg-end: #24292a; --nav-fg: #eef1ed; --nav-muted: #b5bcb7;
-  --nav-accent: #a8df87; --nav-surface: rgb(168 223 135 / 11%); --nav-separator: rgb(224 232 225 / 12%);
-  --separator: rgb(224 232 225 / 10%); --separator-strong: rgb(224 232 225 / 18%);
-  --motion-glow: rgb(173 222 148 / 11%); --shadow-paper: 0 3px 14px rgb(0 0 0 / 18%);
-  --shadow-header: 0 1px 0 rgb(224 232 225 / 9%); --shadow-panel: 0 1px 4px rgb(0 0 0 / 19%);
+  --bg-app: #151515; --bg-solid: #252525; --bg-translucent: rgb(33 33 33 / 96%);
+  --bg-shell: #1c1c1c; --bg-shell-glass: rgb(28 28 28 / 88%); --bg-sidebar: #202020;
+  --bg-panel: #242424; --bg-panel-header: #2c2c2c; --bg-toolbar: #242424; --bg-format-toolbar: #202020;
+  --bg-document: #202020; --bg-header: #1c1c1c; --fg-header: #eeeeee; --fg-header-secondary: #b8b8b8;
+  --bg-editor-stage: #191919; --bg-reading-stage: #191919; --bg-subtle: #303030; --bg-code: #1c1c1c;
+  --fg: #e8e8e8; --fg-secondary: #b8b8b8; --fg-tertiary: #969696;
+  --accent: #c4c4c4; --accent-hover: #dddddd; --accent-soft: rgb(196 196 196 / 13%); --accent-ring: rgb(196 196 196 / 34%);
+  --bg-header-action: #c4c4c4; --bg-header-action-hover: #dddddd; --fg-header-action: #1c1c1c;
+  --nav-bg: #191919; --nav-bg-end: #242424; --nav-fg: #eeeeee; --nav-muted: #b8b8b8;
+  --nav-accent: #c4c4c4; --nav-surface: rgb(196 196 196 / 11%); --nav-separator: rgb(224 224 224 / 12%);
+  --separator: rgb(224 224 224 / 10%); --separator-strong: rgb(224 224 224 / 18%);
+  --motion-glow: rgb(195 195 195 / 11%); --shadow-paper: 0 3px 14px rgb(0 0 0 / 18%);
+  --shadow-header: 0 1px 0 rgb(224 224 224 / 9%); --shadow-panel: 0 1px 4px rgb(0 0 0 / 19%);
 }
 
 /* Reading style is orthogonal to the color palette, following Typora's theme
@@ -202,19 +186,6 @@
   --reading-paragraph-gap: 1.05em;
   --reading-list-gap: 0.2em;
 }
-:root[data-reading-style="minimal"] {
-  --reading-font: var(--font-ui);
-  --reading-font-code: var(--font-mono);
-  --reading-paragraph-gap: 0.68em;
-  --reading-list-gap: 0.08em;
-}
-:root[data-reading-style="literary"] {
-  --reading-font: "Songti SC", "Noto Serif CJK SC", "SimSun", Georgia, serif;
-  --reading-font-code: var(--font-mono);
-  --reading-paragraph-gap: 1.2em;
-  --reading-list-gap: 0.26em;
-}
-
 :root[data-reading-style="editorial"] .markdown-body h1,
 :root[data-reading-style="editorial"] .markdown-body h2,
 :root[data-reading-style="editorial"] .markdown-body h3,
@@ -269,36 +240,6 @@
 }
 :root[data-reading-style="academic"] .markdown-body p { text-align: justify; text-indent: 2em; }
 :root[data-reading-style="academic"] .markdown-body blockquote { margin-inline: 2em; }
-:root[data-reading-style="minimal"] .markdown-body h1,
-:root[data-reading-style="minimal"] .markdown-body h2,
-:root[data-reading-style="minimal"] .markdown-body h3 {
-  padding: 0;
-  border: 0;
-  font-weight: 600;
-  letter-spacing: -0.015em;
-}
-:root[data-reading-style="minimal"] .markdown-body h1 { font-size: 1.72em; }
-:root[data-reading-style="minimal"] .markdown-body blockquote {
-  padding-block: 0.15em;
-  background: transparent;
-}
-:root[data-reading-style="minimal"] .markdown-body pre,
-:root[data-reading-style="minimal"] .markdown-body .table-scroll { border-radius: 6px; box-shadow: none; }
-:root[data-reading-style="literary"] .markdown-body h1 {
-  margin-block: 1.15em 0.85em;
-  text-align: center;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-}
-:root[data-reading-style="literary"] .markdown-body h2,
-:root[data-reading-style="literary"] .markdown-body h3 { border: 0; font-weight: 600; }
-:root[data-reading-style="literary"] .markdown-body p { text-indent: 2em; }
-:root[data-reading-style="literary"] .markdown-body blockquote {
-  margin-inline: 1.5em;
-  padding-left: 1em;
-  font-style: italic;
-}
-
 .ui-icon { display: inline-block; flex: none; vertical-align: middle; }
 .app-header {
   position: relative; height: 48px; min-height: 48px; flex-wrap: nowrap;

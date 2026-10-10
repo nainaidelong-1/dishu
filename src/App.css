@@ -2411,13 +2411,12 @@ body {
 .theme-swatch--warm { --swatch-header: #eee5d4; --swatch-stage: #f7f2e9; --swatch-sidebar: #eee7da; --swatch-paper: #fffdf7; }
 .theme-swatch--dark { --swatch-header: #111c29; --swatch-stage: #17222e; --swatch-sidebar: #243345; --swatch-paper: #37485b; }
 .theme-swatch--sage { --swatch-header: #e1ebdf; --swatch-stage: #edf3ea; --swatch-sidebar: #dce8da; --swatch-paper: #fffefa; }
-.theme-swatch--midnight { --swatch-header: #171c2d; --swatch-stage: #171c2b; --swatch-sidebar: #191e30; --swatch-paper: #22263a; }
 .theme-swatch--lavender { --swatch-header: #f3f0f8; --swatch-stage: #efedf5; --swatch-sidebar: #e8e4f0; --swatch-paper: #ffffff; }
 .theme-swatch--ocean { --swatch-header: #eaf3f1; --swatch-stage: #e8f1f0; --swatch-sidebar: #dceae8; --swatch-paper: #fcfffe; }
-.theme-swatch--graphite { --swatch-header: #1b1f20; --swatch-stage: #191d1e; --swatch-sidebar: #1b2021; --swatch-paper: #202425; }
+.theme-swatch--graphite { --swatch-header: #1c1c1c; --swatch-stage: #191919; --swatch-sidebar: #202020; --swatch-paper: #242424; }
 .theme-swatch--system { --swatch-header: linear-gradient(90deg, #d2e5ff 50%, #111c29 50%); --swatch-stage: linear-gradient(90deg, #edf3fc 50%, #17222e 50%); --swatch-sidebar: #dfe7f1; --swatch-paper: linear-gradient(90deg, #ffffff 25%, #37485b 25%); }
 
-.reading-style-choices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.reading-style-choices { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
 .reading-style-choice {
   display: grid; min-width: 0; gap: 4px; padding: 6px; text-align: left;
   color: var(--fg-secondary); background: var(--bg-solid);
@@ -2440,10 +2439,6 @@ body {
 .reading-style-sample--technical i:nth-of-type(1) { width: 88%; height: 3px; background: var(--accent); opacity: .8; }
 .reading-style-sample--academic b { width: 100%; text-align: center; font: 700 14px/1 Georgia, "Noto Serif CJK SC", "Songti SC", serif; }
 .reading-style-sample--academic i:nth-of-type(1) { width: 90%; height: 1px; background: var(--accent); opacity: .75; }
-.reading-style-sample--minimal b { font: 550 12px/1 var(--font-ui); }
-.reading-style-sample--minimal i { height: 1px; opacity: .32; }
-.reading-style-sample--literary b { width: 100%; text-align: center; font: italic 600 15px/1 Georgia, "Noto Serif CJK SC", "Songti SC", serif; letter-spacing: .06em; }
-.reading-style-sample--literary i { margin-inline: auto; }
 .reading-style-choice-label { color: var(--fg); font-size: 11px; font-weight: 600; }
 .reading-style-choice small { color: var(--fg-tertiary); font-size: 9px; line-height: 1.3; }
 

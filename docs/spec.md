@@ -3,7 +3,7 @@
 | 项 | 内容 |
 |---|---|
 | 文档性质 | **活文档**：记录「决定过什么」与「已做成什么」 |
-| 当前版本 | **spec v29**（2026-10-10） |
+| 当前版本 | **spec v30**（2026-10-10） |
 | 与需求文档的关系 | [`requirements.md`](requirements.md) 定义**要做什么**（R-xx / NFR-xx 编号为唯一需求标识）；本文档记录**决策轨迹、实现位置、验证方式与缺口** |
 | 更新时机 | **与代码改动同一个 commit 内更新**，不允许事后补 |
 
@@ -1118,10 +1118,19 @@ LF 表示单个换行字符，CRLF 表示回车加换行；这与 UTF-8 等文�
 
 **后果与验证边界**：设置校验、主题色彩方案、控件与浏览器持久化同步扩展；E2E 检查新增配色的正文对比、文字风格渲染差异和刷新后的持久化。类型检查、845 项前端单测、106 项 Rust 测试和 214 项 Edge E2E 均通过。完整 WCAG AA 审计仍按第 7 节披露。
 
+#### D52 · 收敛主题与阅读风格选项
+
+**触发**：用户要求移除午夜蓝配色，并明确石墨应为黑灰搭配；同时移除极简、随笔两种正文风格，将剩余四种风格并排显示以节省空间。
+
+**决定**：可选主题保留九种，移除午夜蓝主题定义与入口。石墨各表面使用中性黑灰阶，强调色改为银灰，不再使用绿色。阅读风格只保留标准、书刊、技术、学术四种，并在设置面板中使用四列布局和精简说明。读取旧设置时，`midnight` 迁移为 `graphite`；已移除的 `minimal`、`literary` 设置值按未知风格回落到 `standard`。
+
+**后果与验证边界**：需覆盖设置读取兼容、选项可访问性、石墨正文对比度，以及四个风格卡片同一行的布局；验证结果记入 v30 变更记录。旧版根目录 EXE 若仍被运行中的进程占用，不覆盖或强制结束该进程。
+
 ---
 
 ## 3. 实现清单（现状）
 
+2026-10-10 按 D52 收敛为九种配色与四种文字风格，石墨改为黑灰银；验证结果见 v30 变更记录。
 2026-10-10 按 D51 增加雾紫、海盐、石墨配色，以及学术、极简、随笔文字风格；全量验证 845 前端单测、106 Rust 测试、214 Edge E2E 通过。
 2026-10-04 按 D50 更新主题表面、选择和焦点反馈；S02 的实现映射及 8 项聚焦检查见 [ui-design-refinement-acceptance.md](ui-design-refinement-acceptance.md)。
 
@@ -1174,11 +1183,11 @@ LF 表示单个换行字符，CRLF 表示回车加换行；这与 UTF-8 等文�
 | `components/Outline.tsx` | 大纲：标题列表、层级缩进、点击滚动（R-22） | `Outline.test.tsx` |
 | `components/ResizeHandle.tsx` | 面板尺寸手柄（R-39）：竖/横两个方向、尺寸写进 CSS 变量（拖动不走 React）、上下限同时受配置与「另一侧留白」约束、双击复位、方向键可调 | `ResizeHandle.test.tsx` |
 | `components/SplitHandle.tsx` | 分屏分隔条（R-36）：拖动时直接改容器列定义（不走 React）、两侧最小宽度、双击复位、方向键可调 | `SplitHandle.test.tsx` |
-| `components/SettingsPopover.tsx` | 设置面板：十种配色预设、六种正文排版风格、字号/行高/宽度/缩放（R-26/R-27） | `SettingsPopover.test.tsx` |
+| `components/SettingsPopover.tsx` | 设置面板：九种配色预设、四种正文排版风格、字号/行高/宽度/缩放（R-26/R-27） | `SettingsPopover.test.tsx` |
 | `components/StatusBar.tsx` | 状态栏：工作区、路径、光标、字数、保存状态 | 由 `App.test.tsx` 覆盖 |
 | `editor/commands.ts` | **命令层（纯函数）**：标题格式、公式块/行内公式/表格/代码块/引用/任务列表/链接/图片/分隔线、包裹标记、清除嵌套行内格式；输入 `EditorState` 输出事务规格，可无 DOM 单测 | `commands.test.ts` |
 | `components/EditorToolbar.tsx` | 文档区工具栏（R-38）：格式下拉（正文/H1–H6）、插入下拉、加粗/斜体/链接按钮、快捷键提示 | `EditorToolbar.test.tsx` |
-| `settings/settings.ts` | 设置类型、十种配色和六种正文风格、默认值、localStorage 读写与**逐字段校验**（R-02/R-26/R-27/R-36/R-39） | `settings.test.ts` |
+| `settings/settings.ts` | 设置类型、九种配色和四种正文风格、旧主题迁移、默认值、localStorage 读写与**逐字段校验**（R-02/R-26/R-27/R-36/R-39） | `settings.test.ts` |
 | `settings/useSettings.ts` | 设置状态 + 主题应用（light-dark()/color-scheme）+ 阅读排版变量 + 系统主题实时跟随 | `useSettings.test.ts` |
 | `test/FakeSourceEditor.tsx` | **编辑器替身**（同接口、行为对齐旧 textarea），供上层逻辑测试使用 | 被 `vi.mock` 引用 |
 | `markdown/render.ts` | **Markdown → 安全 HTML**：remark/rehype 管线、保守公式识别与源码映射、净化白名单扩展（含 MathML 与 data:/mdasset: 协议）、KaTeX style 收窄、编辑区间（R-40/R-41）、表格容器、远程图片拦截、工作区图片 URL 重写、锚点解析 | `render.test.ts` |
@@ -1475,6 +1484,13 @@ P0 功能状态见 p0-acceptance.md；R-45–R-47 的用法/限制见 p1-feature
 ---
 
 ## 8. 变更记录
+
+### spec v30（2026-10-10）
+
+- 按 D52 移除午夜蓝、极简和随笔选项；旧午夜蓝设置迁移到石墨，已移除风格回落到标准。
+- 石墨主题改为纯黑灰表面和银灰强调色；四种正文风格改为同一行布局，精简卡片说明。
+- 检查：`npm run verify` 通过（TypeScript、845 项前端测试、106 项 Rust 测试）；无头 Edge E2E 214/214 通过；Tauri release EXE 成功生成。
+- EXE 位于 `src-tauri/target/release/mdreader.exe`。根目录 `mdreader.exe` 被运行中的程序占用，本轮没有覆盖；未执行可见窗口启动检查，以免打断用户工作。
 
 ### spec v29（2026-10-10）
 
