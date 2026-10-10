@@ -2,10 +2,10 @@
 
 | 项 | 内容 |
 |---|---|
-| 文档版本 | **v0.21** |
-| 日期 | 2026-10-02 |
-| 当前状态 | P0 功能已实现；R-45–R-56 已实现；当前检查范围见 p0-acceptance.md 与 feature-completion-release.md |
-| 首版范围 | **P0**；随后按用户授权追加 P1 的 R-45–R-56 |
+| 文档版本 | **v0.22** |
+| 日期 | 2026-10-11 |
+| 当前状态 | P0 功能已实现；R-45–R-57 已实现；当前检查范围见 p0-acceptance.md 与 feature-completion-release.md |
+| 首版范围 | **P0**；随后按用户授权追加 P1 的 R-45–R-57 |
 | 关联约定 | 见仓库根目录 `AGENTS.md`（每次改动必须提交 commit 并更新测试） |
 | 前序版本 | v0.3（框架定稿）← v0.2（框架待定）← v0.1（网页端方向），变更点见第 14 节 |
 | **开工阻塞项** | **无**。Rust 工具链已于 2026-09-14 安装并端到端验证通过（见 4.1.1） |
@@ -327,8 +327,9 @@
 | R-54 | 文档历史版本 | 每次成功保存记录旧基线和新版，正文/编码/行尾相同的相邻版本去重；每文档最多 30 份版本、全库 200 份，受总 64 MiB 配额约束，优先淘汰较旧历史；资料库按当前文档查看版本及源码对比；恢复进入编辑器，保存前不修改磁盘；正文、编码与行尾恢复支持撤销/重做 |
 | R-55 | Windows 文件关联 | 设置中由用户主动注册/取消 mdreader 打开方式，覆盖 .md/.markdown/.mdown/.mkd；仅写 HKCU，正确引用当前 EXE 与文件参数，不修改 UserChoice 或其他默认应用；默认应用由 Windows 设置选择；移动便携 EXE 后重新注册；取消只移除当前程序拥有的值，不删除其他程序项 |
 | R-56 | Git 状态与差异查看 | 只接受已加载工作区根目录；显示分支、暂存/工作区/未跟踪/冲突状态与单文件差异；以磁盘内容为准，编辑后保存并刷新；命令使用参数数组并隐藏进程窗口，禁用外部 diff/textconv，设时间/条目/输出上限；不调用暂存、提交、推送或修改 Git 配置；无 Git/非仓库/输出超限有可读反馈 |
+| R-57 | Markdown 导出 Word | 导出当前未保存草稿为 `.docx`；按标准、书刊、技术、学术四种正文风格应用字体、字号、行距、段距和段落对齐；保留标题、正文格式、列表、代码、表格、本地图片与 Mermaid 图；LaTeX 公式转为 Word 原生可编辑 OMML，不生成公式图片；不支持的公式在请求保存位置前给出可读错误；浏览器直接下载，桌面版经单次授权与原子写入，输出上限 64 MiB |
 
-七项功能用法与边界见 [feature-completion.md](feature-completion.md)；当前检查与 EXE 身份见 [feature-completion-release.md](feature-completion-release.md)。草稿/历史使用独立 IndexedDB，阅读书签仍使用版本化 localStorage；清理 WebView 数据会删除两类记录。
+R-50–R-56 七项功能用法与边界见 [feature-completion.md](feature-completion.md)；当前检查与 EXE 身份见 [feature-completion-release.md](feature-completion-release.md)。草稿/历史使用独立 IndexedDB，阅读书签仍使用版本化 localStorage；清理 WebView 数据会删除两类记录。
 
 ---
 
@@ -496,6 +497,11 @@
 ---
 
 ## 14. 变更记录
+
+### v0.22（2026-10-11）相对 v0.21
+
+- 增加 R-57 Markdown 到 Word 导出，按四种文字风格生成不同正文排版，保留 LaTeX 公式为 Word 原生可编辑 OMML。
+- 明确当前草稿、常用 Markdown 结构、本地图片/Mermaid、公式转换失败提示和 64 MiB 输出边界；浏览器下载与桌面授权原子写入。
 
 ### v0.21（2026-10-02）相对 v0.20
 

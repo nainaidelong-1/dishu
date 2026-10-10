@@ -1760,7 +1760,7 @@ function ReaderApp() {
             setExportBusy(true);
             void import("./export/exportDocument").then(async ({ exportDocument }) => {
               const { createExportRuntime } = await import("./export/runtime");
-              await exportDocument(source, activeReference.path, format, createExportRuntime(environment.kind, activeReference.root, activeReference.path, provider), workspace.notice);
+              await exportDocument(source, activeReference.path, format, createExportRuntime(environment.kind, activeReference.root, activeReference.path, provider), workspace.notice, undefined, undefined, settings.readingStyle);
             }).catch(error => workspace.notice(`导出失败：${String(error)}`)).finally(() => setExportBusy(false));
           } : undefined}
           key={activeReference?.id ?? paneId}

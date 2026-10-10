@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
+import JSZip from "jszip";
 const source = '# 最新未保存中文\n\n$x_1^2 = 3$\n\n![本地图](assets/demo.png)\n\n```mermaid\nflowchart LR\n A[读者] --> B[导出]\n```\n\n| 标题 | 内容 |\n| --- | --- |\n| 中文 | 表格 |';
 async function open(page: Page, text = source) {
   await page.goto("/"); await page.getByTestId("open-workspace").click(); await page.getByTestId("tree-item-README.md").click();
@@ -21,6 +22,20 @@ test("exports latest draft as standalone HTML with local image, fonts, math and 
   await standalone.evaluate(() => document.fonts.ready); expect(external).toEqual([]);
   const pdf = await standalone.pdf({ format: "A4", printBackground: true }); expect(pdf.subarray(0, 5).toString()).toBe("%PDF-"); expect(pdf.length).toBeGreaterThan(5000);
   await standalone.close();
+});
+test("exports editable native Word equations and follows the current draft", async ({ page }) => {
+  await open(page, "# 可编辑公式\n\n未保存的公式草稿。\n\n\\[\nP_{\\mathrm{flex}}(t)\n= P_{\\mathrm{IDC}}(t) - P_{\\mathrm{ST}}(t)\n= P_{\\mathrm{GLB}}(t) + P_{\\mathrm{BWS}}(t) + P_{\\mathrm{TSTI}}(t)\n\\]\n\n```mermaid\ngraph LR\n A[本地] --> B[Word]\n```");
+  await page.getByTestId("export-document").click();
+  const downloadPromise = page.waitForEvent("download"); await page.getByRole("menuitem", { name: "Word 文档（可编辑公式）" }).click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toBe("README.docx");
+  const zip = await JSZip.loadAsync(await readFile((await download.path())!));
+  const documentXml = await zip.file("word/document.xml")!.async("string");
+  expect(documentXml).toContain("可编辑公式"); expect(documentXml).toContain("未保存的公式草稿");
+  expect(documentXml).toMatch(/<m:oMath(?:\s|>)/);
+  expect(Object.keys(zip.files).some(name => name.startsWith("word/media/"))).toBe(true);
+  await expect(page.getByTestId("status-message")).toContainText("已导出");
+  await expect(page.locator(".mdreader-export-host")).toHaveCount(0);
 });
 test("missing image refuses export with a clear error and no abandoned snapshot", async ({ page }) => {
   await open(page, '# 错误导出\n\n![不存在](assets/missing.png)'); await page.getByTestId("export-document").click(); await page.getByRole("menuitem", { name: "独立 HTML" }).click();

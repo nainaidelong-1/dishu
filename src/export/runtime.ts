@@ -3,12 +3,13 @@ import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { dirnameOf, joinRelPath } from "../storage/paths";
 import type { StorageProvider } from "../storage/types";
 import { imageDataUri, type ImageAsset } from "./snapshot";
-export type ExportFormat = "html" | "pdf" | "png";
+export type ExportFormat = "html" | "pdf" | "png" | "docx";
 export interface ExportRuntime {
   readImage(relative: string): Promise<ImageAsset>;
   prepare(format: ExportFormat, suggestedName: string): Promise<{ grant: string; name: string } | null>;
   writeHtml(grant: string, html: string): Promise<void>;
   writePng(grant: string, bytes: Uint8Array): Promise<void>;
+  writeDocx(grant: string, bytes: Uint8Array): Promise<void>;
   printPdf(grant: string, onNotice: (message: string) => void): Promise<void>;
 }
 export function createExportRuntime(kind: "tauri" | "browser", root: string, path: string, provider: StorageProvider): ExportRuntime {
@@ -36,6 +37,12 @@ export function createExportRuntime(kind: "tauri" | "browser", root: string, pat
       if (kind === "tauri") { await invoke("write_export_png", { grant, bytes: Array.from(bytes) }); return; }
       const url = URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: "image/png" }));
       const anchor = document.createElement("a"); anchor.href = url; anchor.download = path.split(/[\\/]/).pop()!.replace(/\.[^.]*$/, "") + ".png";
+      anchor.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+    },
+    async writeDocx(grant, bytes) {
+      if (kind === "tauri") { await invoke("write_export_docx", { grant, bytes: Array.from(bytes) }); return; }
+      const url = URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" }));
+      const anchor = document.createElement("a"); anchor.href = url; anchor.download = path.split(/[\\/]/).pop()!.replace(/\.[^.]*$/, "") + ".docx";
       anchor.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
     },
     async printPdf(grant, onNotice) {

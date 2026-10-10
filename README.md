@@ -8,7 +8,8 @@
 - 需求基线：**[`docs/requirements.md`](docs/requirements.md)**（当前 v0.21）
 - P0 功能清单、快捷键及检查步骤：[`docs/p0-acceptance.md`](docs/p0-acceptance.md)
 - 决策轨迹与实现记录：**[`docs/spec.md`](docs/spec.md)**（活文档，与代码改动同步更新）
-- 当前状态：**P0 + 全文搜索、离线 Mermaid、HTML/PDF/PNG 导出、表格操作、草稿恢复、历史版本、Windows 文件关联、只读 Git 查看及阅读书签已实现**
+- 当前状态：**P0 + 全文搜索、离线 Mermaid、HTML/PDF/PNG/Word 导出、表格操作、草稿恢复、历史版本、Windows 文件关联、只读 Git 查看及阅读书签已实现**
+- Markdown → Word：按标准、书刊、技术、学术四种文字风格排版，LaTeX 公式转为 Word 原生可编辑 OMML；入口与兼容边界见 [`docs/word-export.md`](docs/word-export.md)
 - 阅读书签与位置记忆：[`docs/reading-library.md`](docs/reading-library.md)；阅读批次历史记录：[`docs/reading-library-release.md`](docs/reading-library-release.md)；本批功能说明与验收边界：[`docs/feature-completion.md`](docs/feature-completion.md)；最新检查与 EXE 身份：[`docs/feature-completion-release.md`](docs/feature-completion-release.md)
 - 前序 P1 使用说明与限制：[`docs/p1-features.md`](docs/p1-features.md)；此前批次的检查记录：[`docs/p1-release.md`](docs/p1-release.md)
   - 打开工作区 → 文件树 → 打开文件 → 编辑 → 保存 → 冲突保护

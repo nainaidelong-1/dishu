@@ -12,8 +12,8 @@ const PDF_TIMEOUT: Duration = Duration::from_secs(60);
 pub const PDF_SETTLED_EVENT: &str = "export://pdf-settled";
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
-pub enum ExportFormat { Html, Pdf, Png, Md }
-impl ExportFormat { fn extension(self) -> &'static str { match self { Self::Html => "html", Self::Pdf => "pdf", Self::Png => "png", Self::Md => "md" } } }
+pub enum ExportFormat { Html, Pdf, Png, Docx, Md }
+impl ExportFormat { fn extension(self) -> &'static str { match self { Self::Html => "html", Self::Pdf => "pdf", Self::Png => "png", Self::Docx => "docx", Self::Md => "md" } } }
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Identity { id: (u64, u64), length: u64, modified: SystemTime }
 fn identity(path: &Path) -> Result<Identity, String> {
@@ -142,6 +142,18 @@ fn write_png(state: &ExportState, owner: &str, grant: &str, bytes: &[u8]) -> Res
 }
 #[tauri::command]
 pub async fn write_export_png(window: WebviewWindow, state: State<'_, ExportState>, grant: String, bytes: Vec<u8>) -> Result<(), String> { write_png(&state, window.label(), &grant, &bytes) }
+fn write_docx(state: &ExportState, owner: &str, grant: &str, bytes: &[u8]) -> Result<(), String> {
+    let has_entry = |name: &[u8]| bytes.windows(name.len()).any(|window| window == name);
+    if bytes.len() < 64 || bytes.len() > MAX_HTML_BYTES || !bytes.starts_with(b"PK\x03\x04") || !has_entry(b"[Content_Types].xml") || !has_entry(b"word/document.xml") {
+        return Err("Word 文档无效或超过 64 MiB".into());
+    }
+    let destination = state.consume(owner, ExportFormat::Docx, grant)?;
+    let (temp, mut file) = TempOutput::create(&destination, ExportFormat::Docx)?;
+    file.write_all(bytes).and_then(|_| file.sync_all()).map_err(|e| e.to_string())?; drop(file);
+    temp.commit(&destination)
+}
+#[tauri::command]
+pub async fn write_export_docx(window: WebviewWindow, state: State<'_, ExportState>, grant: String, bytes: Vec<u8>) -> Result<(), String> { write_docx(&state, window.label(), &grant, &bytes) }
 #[tauri::command]
 pub async fn save_recovered_document(window: WebviewWindow, text: String, name: String) -> Result<bool, String> {
     if text.len() > 20 * 1024 * 1024 { return Err("恢复副本超过 20 MiB".into()); }
@@ -267,6 +279,21 @@ mod tests {
         assert!(write_png(&state, "main", &key, &bytes).is_err());
         bytes[20..24].copy_from_slice(&40000u32.to_be_bytes()); assert!(write_png(&state, "main", "none", &bytes).unwrap_err().contains("上限"));
         assert!(write_png(&state, "main", "none", b"bad PNG").is_err());
+    }
+    #[test]
+    fn docx_is_validated_and_written_atomically_through_single_use_grant() {
+        let dir = tempfile::tempdir().unwrap(); let path = dir.path().join("可编辑公式.docx"); fs::write(&path, b"old document").unwrap();
+        let state = ExportState::default(); let key = grant(&state, &path, ExportFormat::Docx);
+        let mut package = b"PK\x03\x04".to_vec(); package.extend_from_slice(b"[Content_Types].xmlword/document.xml"); package.extend_from_slice(&[0; 64]);
+        assert!(write_docx(&state, "other", &key, &package).is_err());
+        write_docx(&state, "main", &key, &package).unwrap(); assert_eq!(fs::read(&path).unwrap(), package);
+        assert!(write_docx(&state, "main", &key, &package).is_err());
+        let key = grant(&state, &path, ExportFormat::Docx);
+        assert!(write_docx(&state, "main", &key, b"not a zip package").unwrap_err().contains("无效"));
+        let key = grant(&state, &path, ExportFormat::Docx);
+        let mut wrong_entries = b"PK\x03\x04".to_vec(); wrong_entries.extend_from_slice(b"word/document.xml");
+        assert!(write_docx(&state, "main", &key, &wrong_entries).is_err());
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
     }
     use super::*;
     const HTML: &str = "<!doctype html><html lang=\"zh-CN\"><body>未保存的中文</body></html>";

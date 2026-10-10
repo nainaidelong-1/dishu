@@ -95,6 +95,7 @@ pub fn run() {
             export::prepare_export_destination,
             export::write_export_html,
             export::write_export_png,
+            export::write_export_docx,
             export::save_recovered_document,
             export::read_export_asset,
             export::print_export_pdf,

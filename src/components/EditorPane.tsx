@@ -45,7 +45,7 @@ export interface EditorPaneProps {
   previewHeading?: string | null;
   onPreviewHeadingHandled?(heading: string): void;
   onBookmark?(offset?: number): void;
-  onExport?(format: "html" | "pdf" | "png", range?: SourceRange): void;
+  onExport?(format: "html" | "pdf" | "png" | "docx", range?: SourceRange): void;
   exportBusy?: boolean;
   onQuickOpen?(): void;
   onOpenWorkspace?(): void;
@@ -413,6 +413,7 @@ export function EditorPane({
             onClick={event => openContextMenu?.(event, "导出当前文档", [
               { id: "html", label: "独立 HTML", icon: "document", onSelect: () => onExport("html") },
               { id: "pdf", label: "PDF 文档", icon: "document", onSelect: () => onExport("pdf") },
+              { id: "docx", label: "Word 文档（可编辑公式）", icon: "document", onSelect: () => onExport("docx") },
               { id: "png", label: "PNG 长图 · 全文", icon: "document", onSelect: () => onExport("png") },
               { id: "png-selection", label: "PNG 长图 · 选中内容", icon: "document", disabled: sourceRange.from === sourceRange.to, onSelect: () => onExport("png", sourceRange) },
             ])}>

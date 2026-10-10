@@ -3,7 +3,7 @@
 | 项 | 内容 |
 |---|---|
 | 文档性质 | **活文档**：记录「决定过什么」与「已做成什么」 |
-| 当前版本 | **spec v30**（2026-10-10） |
+| 当前版本 | **spec v31**（2026-10-11） |
 | 与需求文档的关系 | [`requirements.md`](requirements.md) 定义**要做什么**（R-xx / NFR-xx 编号为唯一需求标识）；本文档记录**决策轨迹、实现位置、验证方式与缺口** |
 | 更新时机 | **与代码改动同一个 commit 内更新**，不允许事后补 |
 
@@ -1126,10 +1126,19 @@ LF 表示单个换行字符，CRLF 表示回车加换行；这与 UTF-8 等文�
 
 **后果与验证边界**：需覆盖设置读取兼容、选项可访问性、石墨正文对比度，以及四个风格卡片同一行的布局；验证结果记入 v30 变更记录。旧版根目录 EXE 若仍被运行中的进程占用，不覆盖或强制结束该进程。
 
+#### D53 · 按阅读风格导出 Word 原生公式
+
+**触发**：用户要求 Markdown 转 Word 的排版随标准、书刊、技术、学术风格变化，并明确公式使用 Word 原生 MML 格式。
+
+**决定**：`.docx` 文件以 WordprocessingML 保存公式，具体采用 Word 原生 Office Math Markup Language（OMML），由 KaTeX `application/x-tex` annotation 中保留的 LaTeX 转换；公式作为可编辑数学对象写入，不栅格化。导出器读取同一安全渲染快照，转换标题、正文格式、列表、代码、表格、本地图片和已渲染图表；四种阅读风格映射到不同中西文字体、字号、行距、段距、缩进和对齐方式。未知/不支持的公式明确失败，且在选择保存位置前构建 DOCX。浏览器直接下载；桌面继续使用格式单次 grant、格式校验、64 MiB 上限和原子替换。
+
+**后果与验证边界**：前端包检查 Word ZIP/XML、OMML 公式、四套样式和常见结构；无头 Edge 检查导出菜单、当前未保存公式内容与下载文件；Rust 检查 DOCX 类型验证、grant 与原子写入。不同 Word 版本/第三方 Office 的视觉呈现及桌面原生保存对话框仍需实际软件验证，当前不启动前台窗口。
+
 ---
 
 ## 3. 实现清单（现状）
 
+2026-10-11 按 D53 增加 Word 文档导出、四种风格排版与原生可编辑 OMML 公式；验证结果见 v31 变更记录。
 2026-10-10 按 D52 收敛为九种配色与四种文字风格，石墨改为黑灰银；验证结果见 v30 变更记录。
 2026-10-10 按 D51 增加雾紫、海盐、石墨配色，以及学术、极简、随笔文字风格；全量验证 845 前端单测、106 Rust 测试、214 Edge E2E 通过。
 2026-10-04 按 D50 更新主题表面、选择和焦点反馈；S02 的实现映射及 8 项聚焦检查见 [ui-design-refinement-acceptance.md](ui-design-refinement-acceptance.md)。
@@ -1347,6 +1356,7 @@ R-52 PNG 使用相同的保存目标授权：`write_export_png(grant, bytes)` �
 | R-54 文档历史版本 | `DocumentArchive.recordSave`、`useWorkspace.onSaved`、`DocumentLibrary`、CodeMirror 格式历史 | **已实现**；保存前/后版本、去重、预算淘汰、源码对比、恢复和撤销；浏览器本机 IndexedDB 数据不含在 EXE 备份中 |
 | R-55 Windows 文件关联 | `integration.rs`、`runtime/integration.ts`、`SystemIntegration` | **已实现**；HKCU Open With 注册/取消，默认应用交由 Windows 设置；真实注册表和双击启动未实测 |
 | R-56 Git 状态与差异 | `git.rs`、`runtime/git.ts`、`GitChanges` | **已实现**；已加载目录只读状态/差异，限制和过滤边界有测试；无暂存/提交/推送 |
+| R-57 Markdown 导出 Word | `export/docx.ts`、`export/exportDocument.ts`、`export/runtime.ts`、`export.rs`、`EditorPane` | **已实现**；四种风格、常用 Markdown 结构和可编辑 OMML 公式；桌面原生保存对话框/不同 Office 实机尚未验证 |
 | NFR-08 测试基线 | 见第 6 节 | **已就绪** |
 | NFR-09 可扩展（StorageProvider 抽象） | `src/storage/types.ts` + 三个实现（内存 / Tauri / 契约测试桩） | **已就绪** |
 
@@ -1484,6 +1494,14 @@ P0 功能状态见 p0-acceptance.md；R-45–R-47 的用法/限制见 p1-feature
 ---
 
 ## 8. 变更记录
+
+### spec v31（2026-10-11）
+
+- 按 D53 增加 Markdown 到 Word 导出；四种阅读风格分别生成 Word 字体、段落和代码块样式，公式保留为原生可编辑 OMML。
+- 桌面版新增 `.docx` 单次 grant、内容包校验、64 MiB 限制和原子写入；浏览器版直接下载；DOCX 生成在显示保存对话框前完成。
+- 自动检查覆盖公式 OOXML、样式映射、结构保留、菜单下载和 Rust 写入边界；Microsoft Word/其他 Office 视觉校验及桌面原生保存对话框尚未实测。
+- 检查：`npm run verify` 通过（TypeScript、856 项前端单测、107 项 Rust 测试）；全量无头 Edge 215/215 通过（4 workers），最终样式微调后 DOCX 定向 E2E 也通过；生产构建、release EXE 内嵌前端校验及 NSIS 安装包构建通过。
+- 根目录新版 `mdreader.exe` SHA-256：`E8BFAE01A5F3AE6ADFF75CE37976C1B8FEB1E7D6B93CC95A5D62A3C4319B9410`；`mdreader_0.1.0_x64-setup.exe` SHA-256：`C58C8FA846D7E63BE4A40B6BA6690B5CF17FB27301A729B886DBAB1C44C3B54B`。没有打开可见应用窗口。
 
 ### spec v30（2026-10-10）
 

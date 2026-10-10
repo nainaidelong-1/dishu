@@ -14,6 +14,7 @@ describe("native export boundary", () => {
     expect(mocks.invoke).toHaveBeenLastCalledWith("prepare_export_destination", { format: "html", suggestedName: "a.html", root: "D:/work", sourcePath: "docs/a.md" });
     await runtime.writeHtml("opaque", "<!doctype html>"); expect(mocks.invoke).toHaveBeenLastCalledWith("write_export_html", { grant: "opaque", html: "<!doctype html>" });
     await runtime.writePng("png-grant", new Uint8Array([1, 2])); expect(mocks.invoke).toHaveBeenLastCalledWith("write_export_png", { grant: "png-grant", bytes: [1, 2] });
+    await runtime.writeDocx("docx-grant", new Uint8Array([80, 75, 3, 4])); expect(mocks.invoke).toHaveBeenLastCalledWith("write_export_docx", { grant: "docx-grant", bytes: [80, 75, 3, 4] });
   });
   it("retains print waiting and listener until a timed-out COM callback settles", async () => {
     const runtime = createExportRuntime("tauri", "D:/work", "a.md", new MemoryStorageProvider({})), notice = vi.fn();
@@ -30,5 +31,23 @@ describe("native export boundary", () => {
     const runtime = createExportRuntime("browser", "memory://x", "docs/a.md", new MemoryStorageProvider({}, { "img.png": "data:image/png;base64,AQID" }));
     expect((await runtime.readImage("../img.png")).bytes).toEqual(new Uint8Array([1,2,3]));
     await expect(runtime.readImage("../../outside.png")).rejects.toThrow(); await expect(runtime.prepare("pdf", "a.pdf")).rejects.toThrow("Windows");
+  });
+  it("downloads Word files in browser mode with the correct extension and MIME", async () => {
+    const runtime = createExportRuntime("browser", "memory://x", "folder/报告.md", new MemoryStorageProvider({}));
+    const previousCreate = Object.getOwnPropertyDescriptor(URL, "createObjectURL");
+    const previousRevoke = Object.getOwnPropertyDescriptor(URL, "revokeObjectURL");
+    const create = vi.fn(() => "blob:word"), revoke = vi.fn(); let clicked: HTMLAnchorElement | undefined;
+    Object.defineProperty(URL, "createObjectURL", { configurable: true, value: create });
+    Object.defineProperty(URL, "revokeObjectURL", { configurable: true, value: revoke });
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) { clicked = this; });
+    try {
+      await runtime.writeDocx("browser-download", new Uint8Array([80, 75, 3, 4]));
+      expect(create).toHaveBeenCalledWith(expect.objectContaining({ type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" }));
+      expect(clicked?.download).toBe("报告.docx"); expect(clicked?.href).toBe("blob:word"); expect(click).toHaveBeenCalledOnce();
+    } finally {
+      click.mockRestore();
+      if (previousCreate) Object.defineProperty(URL, "createObjectURL", previousCreate); else Reflect.deleteProperty(URL, "createObjectURL");
+      if (previousRevoke) Object.defineProperty(URL, "revokeObjectURL", previousRevoke); else Reflect.deleteProperty(URL, "revokeObjectURL");
+    }
   });
 });

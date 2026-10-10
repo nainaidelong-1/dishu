@@ -2,9 +2,11 @@ import { describe, expect, it, vi } from "vitest";
 import { exportDocument } from "./exportDocument";
 import type { ExportRuntime } from "./runtime";
 import type { ExportSnapshot } from "./snapshot";
+import { createWordDocument } from "./docx";
+vi.mock("./docx", () => ({ createWordDocument: vi.fn(async () => new Blob([new Uint8Array([80, 75, 3, 4, 1])])) }));
 function setup() {
   const dispose = vi.fn(), snapshot = vi.fn(async (): Promise<ExportSnapshot> => ({ html: "<!doctype html>中文草稿", host: document.createElement("div"), dispose }));
-  const runtime: ExportRuntime = { readImage: vi.fn(), prepare: vi.fn(async () => ({ grant: "opaque", name: "草稿.html" })), writeHtml: vi.fn(async () => {}), writePng: vi.fn(async () => {}), printPdf: vi.fn(async () => {}) };
+  const runtime: ExportRuntime = { readImage: vi.fn(), prepare: vi.fn(async (_format, suggestedName) => ({ grant: "opaque", name: suggestedName })), writeHtml: vi.fn(async () => {}), writePng: vi.fn(async () => {}), writeDocx: vi.fn(async () => {}), printPdf: vi.fn(async () => {}) };
   return { snapshot, runtime, notice: vi.fn(), dispose };
 }
 describe("export orchestration", () => {
@@ -22,6 +24,21 @@ describe("export orchestration", () => {
     expect(s.snapshot).toHaveBeenCalledWith("最新未保存", "草稿.md", s.runtime.readImage);
     expect(s.runtime.prepare).toHaveBeenCalledWith("html", "草稿.html"); expect(s.runtime.writeHtml).toHaveBeenCalledWith("opaque", "<!doctype html>中文草稿"); expect(s.dispose).toHaveBeenCalledOnce(); expect(s.notice).toHaveBeenLastCalledWith("已导出：草稿.html");
   });
+  it("builds a Word package with the active reading style before requesting a destination", async () => {
+    const s = setup();
+    expect(await exportDocument("equation", "folder/论文.md", "docx", s.runtime, s.notice, s.snapshot, undefined, "academic")).toBe(true);
+    expect(s.runtime.prepare).toHaveBeenCalledWith("docx", "论文.docx");
+    expect(createWordDocument).toHaveBeenCalledWith(expect.any(HTMLElement), "academic");
+    expect(s.runtime.writeDocx).toHaveBeenCalledWith("opaque", new Uint8Array([80, 75, 3, 4, 1]));
+    expect(s.runtime.writeHtml).not.toHaveBeenCalled(); expect(s.runtime.printPdf).not.toHaveBeenCalled();
+    expect(s.dispose).toHaveBeenCalledOnce(); expect(s.notice).toHaveBeenLastCalledWith("已导出：论文.docx");
+  });
+  it("does not request a save destination when Word equation conversion fails", async () => {
+    const s = setup(); vi.mocked(createWordDocument).mockRejectedValueOnce(new Error("公式暂不支持转为 Word 可编辑格式"));
+    expect(await exportDocument("equation", "paper.md", "docx", s.runtime, s.notice, s.snapshot)).toBe(false);
+    expect(s.runtime.prepare).not.toHaveBeenCalled(); expect(s.runtime.writeDocx).not.toHaveBeenCalled();
+    expect(s.notice).toHaveBeenLastCalledWith("导出失败：公式暂不支持转为 Word 可编辑格式"); expect(s.dispose).toHaveBeenCalledOnce();
+  });
   it("cancellation and overwrite refusal never call write or print", async () => {
     const s = setup(); s.runtime.prepare = vi.fn(async () => null);
     expect(await exportDocument("text", "x.md", "pdf", s.runtime, s.notice, s.snapshot)).toBe(false);
@@ -33,10 +50,11 @@ describe("export orchestration", () => {
     await vi.waitFor(() => expect(s.runtime.printPdf).toHaveBeenCalled()); expect(s.dispose).not.toHaveBeenCalled(); complete(); expect(await pending).toBe(true); expect(s.dispose).toHaveBeenCalledOnce();
   });
   it("native, write and snapshot failures surface errors and clean up", async () => {
-    for (const phase of ["html", "pdf", "snapshot"] as const) {
+    for (const phase of ["html", "pdf", "docx", "snapshot"] as const) {
       const s = setup(); const fail = async () => { throw new Error("保存失败"); };
-      if (phase === "html") s.runtime.writeHtml = fail; if (phase === "pdf") s.runtime.printPdf = fail; if (phase === "snapshot") s.snapshot = vi.fn(fail);
-      expect(await exportDocument("text", "x.md", phase === "pdf" ? "pdf" : "html", s.runtime, s.notice, s.snapshot)).toBe(false);
+      if (phase === "html") s.runtime.writeHtml = fail; if (phase === "pdf") s.runtime.printPdf = fail; if (phase === "docx") s.runtime.writeDocx = fail; if (phase === "snapshot") s.snapshot = vi.fn(fail);
+      const format = phase === "pdf" ? "pdf" : phase === "docx" ? "docx" : "html";
+      expect(await exportDocument("text", "x.md", format, s.runtime, s.notice, s.snapshot)).toBe(false);
       expect(s.notice).toHaveBeenLastCalledWith("导出失败：保存失败"); expect(s.dispose).toHaveBeenCalledTimes(phase === "snapshot" ? 0 : 1);
     }
   });
