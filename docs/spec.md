@@ -1490,7 +1490,7 @@ P0 功能状态见 p0-acceptance.md；R-45–R-47 的用法/限制见 p1-feature
 - 按 D52 移除午夜蓝、极简和随笔选项；旧午夜蓝设置迁移到石墨，已移除风格回落到标准。
 - 石墨主题改为纯黑灰表面和银灰强调色；四种正文风格改为同一行布局，精简卡片说明。
 - 检查：`npm run verify` 通过（TypeScript、845 项前端测试、106 项 Rust 测试）；无头 Edge E2E 214/214 通过；Tauri release EXE 成功生成。
-- EXE 位于 `src-tauri/target/release/mdreader.exe`。根目录 `mdreader.exe` 被运行中的程序占用，本轮没有覆盖；未执行可见窗口启动检查，以免打断用户工作。
+- 新版 EXE 已复制到根目录 `mdreader.exe`，SHA-256 为 `B9DB02070C88EFD32AFEE62929BB8A38BFCCFF5BE8E0A73AAE0AD72014DC44F7`；旧版备份位于 `src-tauri/target/release/mdreader.previous.14F58C11.exe`。未执行可见窗口启动检查，以免打断用户工作。
 
 ### spec v29（2026-10-10）
 
