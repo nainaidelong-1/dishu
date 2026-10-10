@@ -1393,6 +1393,61 @@ body {
   border-radius: 2px;
 }
 
+.preview-selection-toolbar {
+  position: fixed;
+  z-index: 2500;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 5px;
+  color: var(--fg);
+  background: color-mix(in srgb, var(--bg-solid) 92%, transparent);
+  border: 1px solid var(--separator-strong);
+  border-radius: 12px;
+  box-shadow: 0 8px 28px rgb(20 30 46 / 16%), 0 2px 6px rgb(20 30 46 / 9%);
+  backdrop-filter: blur(16px) saturate(1.2);
+  user-select: none;
+  animation: selection-toolbar-in 150ms var(--ease-out);
+}
+
+.selection-toolbar-action { display: inline-flex; align-items: center; }
+.selection-toolbar-divider {
+  width: 1px;
+  height: 18px;
+  margin-inline: 3px;
+  background: var(--separator-strong);
+}
+.selection-toolbar-button {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  place-items: center;
+  color: var(--fg-secondary);
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: color var(--dur-fast), background var(--dur-fast), transform var(--dur-fast) var(--ease-out);
+}
+.selection-toolbar-button:hover {
+  color: var(--accent);
+  background: var(--accent-soft);
+  transform: translateY(-1px);
+}
+.selection-toolbar-button:active { transform: scale(.92); }
+.selection-toolbar-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+@keyframes selection-toolbar-in {
+  from { opacity: 0; transform: translateY(5px) scale(.97); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .preview-selection-toolbar,
+  .selection-toolbar-button { animation: none; transition: none; }
+}
+
 .markdown-body .md-source-active-block {
   outline: 1px solid color-mix(in srgb, var(--accent) 48%, transparent);
   outline-offset: 3px;

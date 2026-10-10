@@ -33,6 +33,8 @@ import { CodeCopyButton } from "./CodeCopyButton";
 import { isContextMenuKey, useContextMenu, type ContextMenuItem, type ContextMenuTrigger } from "./ContextMenu";
 import { copyText } from "../runtime/clipboard";
 import { applyTableCommand, tableCommandDisabled, tableContextAt, type TableCommand } from "../editor/tableCommands";
+import type { EditorCommand } from "../editor/commands";
+import { SelectionToolbar, type SelectionToolbarAnchor } from "./SelectionToolbar";
 
 type EditableBlockKind = "paragraph" | "heading" | "list" | "quote" | "table-cell" | "code" | "formula";
 
@@ -58,6 +60,8 @@ export interface PreviewPaneProps {
   onSourceSelection?(range: SourceRange): void;
   /** Apply one committed source edit through the active CodeMirror history stack. */
   onSourceEdit?(edit: { range: SourceRange; source: string }): void;
+  /** Run a formatting command against an exact selection mapped from the preview. */
+  onFormatCommand?(command: EditorCommand, range: SourceRange): void;
   /** Standalone fallback for PreviewPane consumers that do not own CodeMirror. */
   onChange?(markdown: string): void;
   onUndo?(): void;
@@ -94,6 +98,7 @@ export function PreviewPane({
   onHeadings,
   containerRef: externalContainerRef,
   onSourceEdit,
+  onFormatCommand,
   onUndo,
   onRedo,
 }: PreviewPaneProps) {
@@ -118,6 +123,10 @@ export function PreviewPane({
     draft: string;
     style: CSSProperties;
   } | null>(null);
+  const [selectionToolbar, setSelectionToolbar] = useState<{
+    range: SourceRange;
+    anchor: SelectionToolbarAnchor;
+  } | null>(null);
   const editRef = useRef<{
     element: HTMLElement;
     range: SourceRange;
@@ -130,21 +139,78 @@ export function PreviewPane({
   currentPropsRef.current = { markdown, onChange, onSourceEdit, onNotice, onSourceSelection };
 
   const reportPreviewSelection = useCallback((): void => {
-    if (settled !== markdown || editRef.current !== null) return;
+    if (settled !== markdown || editRef.current !== null) {
+      setSelectionToolbar(null);
+      return;
+    }
     const container = containerRef.current;
     const selection = document.getSelection();
-    if (!container || !selection || selection.rangeCount === 0) return;
-    const common = selection.getRangeAt(0).commonAncestorContainer;
+    if (!container || !selection || selection.rangeCount === 0 || selection.isCollapsed) {
+      setSelectionToolbar(null);
+      return;
+    }
+    const domRange = selection.getRangeAt(0);
+    const common = domRange.commonAncestorContainer;
     const commonElement = common.nodeType === Node.ELEMENT_NODE ? (common as Element) : common.parentElement;
-    if (commonElement?.closest("[contenteditable='true']")) return;
+    if (commonElement?.closest("[contenteditable='true']")) {
+      setSelectionToolbar(null);
+      return;
+    }
     const range = sourceRangeForPreviewSelection(container);
     if (range) onSourceSelection?.(range);
-  }, [containerRef, markdown, onSourceSelection, settled]);
+
+    const endpointBlock = (node: Node): Element | null => {
+      const element = node.nodeType === Node.ELEMENT_NODE ? node as Element : node.parentElement;
+      return element?.closest("p, h1, h2, h3, h4, h5, h6, li, td, th") ?? null;
+    };
+    const startBlock = endpointBlock(domRange.startContainer);
+    const endBlock = endpointBlock(domRange.endContainer);
+    const startElement = domRange.startContainer.nodeType === Node.ELEMENT_NODE
+      ? domRange.startContainer as Element : domRange.startContainer.parentElement;
+    const endElement = domRange.endContainer.nodeType === Node.ELEMENT_NODE
+      ? domRange.endContainer as Element : domRange.endContainer.parentElement;
+    const insideUnsupportedContent = !!startElement?.closest("pre, .katex, .mermaid")
+      || !!endElement?.closest("pre, .katex, .mermaid");
+    const rect = typeof domRange.getBoundingClientRect === "function" ? domRange.getBoundingClientRect() : null;
+    if (range && range.to > range.from && selection.toString().trim() !== ""
+      && !selection.toString().includes("\n") && startBlock && startBlock === endBlock
+      && container.contains(startBlock) && !insideUnsupportedContent && rect && rect.width > 0 && rect.height > 0
+      && onFormatCommand) {
+      setSelectionToolbar({
+        range,
+        anchor: { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom },
+      });
+    } else {
+      setSelectionToolbar(null);
+    }
+  }, [containerRef, markdown, onFormatCommand, onSourceSelection, settled]);
 
   useEffect(() => {
     document.addEventListener("selectionchange", reportPreviewSelection);
-    return () => document.removeEventListener("selectionchange", reportPreviewSelection);
+    const container = containerRef.current;
+    let frame = 0;
+    const scheduleUpdate = (): void => {
+      if (frame) window.cancelAnimationFrame(frame);
+      frame = window.requestAnimationFrame(reportPreviewSelection);
+    };
+    container?.addEventListener("scroll", scheduleUpdate, { passive: true });
+    window.addEventListener("resize", scheduleUpdate);
+    return () => {
+      document.removeEventListener("selectionchange", reportPreviewSelection);
+      container?.removeEventListener("scroll", scheduleUpdate);
+      window.removeEventListener("resize", scheduleUpdate);
+      if (frame) window.cancelAnimationFrame(frame);
+    };
   }, [reportPreviewSelection]);
+
+  const applySelectionFormat = useCallback((command: EditorCommand, range: SourceRange): void => {
+    setSelectionToolbar(null);
+    if (settled !== markdown) {
+      onNotice?.("预览正在更新，请稍候再修改");
+      return;
+    }
+    onFormatCommand?.(command, range);
+  }, [markdown, onFormatCommand, onNotice, settled]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -198,6 +264,7 @@ export function PreviewPane({
     ) ?? null;
     const block = formula ?? target?.closest<HTMLElement>('[data-editable="true"]') ?? null;
     if (!block || !containerRef.current?.contains(block)) return;
+    setSelectionToolbar(null);
     if (settled !== markdown) {
       onNotice?.("预览正在更新，请稍候再编辑");
       return;
@@ -574,6 +641,14 @@ export function PreviewPane({
           onChange={handleEditChange}
           onBlur={handleEditBlur}
           onKeyDown={handleEditKeyDown}
+        />
+      ) : null}
+
+      {selectionToolbar && !editingSession ? (
+        <SelectionToolbar
+          anchor={selectionToolbar.anchor}
+          range={selectionToolbar.range}
+          onCommand={applySelectionFormat}
         />
       ) : null}
 

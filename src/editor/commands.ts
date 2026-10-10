@@ -41,6 +41,7 @@ export type EditorCommand =
   | { type: "horizontalRule" }
   | { type: "wrap"; marker: string }
   | { type: "wrapTag"; tag: InlineFormatTag }
+  | { type: "clearInlineFormatting" }
   | { type: "textStyle"; property: InlineStyleProperty; value: string | null };
 
 /** 解析某一行是几级标题（0 表示不是标题）；供工具栏显示当前状态 */
@@ -372,6 +373,96 @@ export function setTextStyleSpec(
   };
 }
 
+type InlineWrapper = { open: string; close: string };
+
+const INLINE_WRAPPERS: InlineWrapper[] = [
+  { open: "**", close: "**" },
+  { open: "__", close: "__" },
+  { open: "~~", close: "~~" },
+  { open: "`", close: "`" },
+  { open: "*", close: "*" },
+  { open: "_", close: "_" },
+  { open: "<u>", close: "</u>" },
+  { open: "<mark>", close: "</mark>" },
+];
+
+function linkCloseAt(source: string, from: number): string | null {
+  if (!source.startsWith("](", from)) return null;
+  let depth = 1;
+  let escaped = false;
+  for (let index = from + 2; index < source.length; index += 1) {
+    const char = source[index];
+    if (escaped) { escaped = false; continue; }
+    if (char === "\\") { escaped = true; continue; }
+    if (char === "(") depth += 1;
+    else if (char === ")" && --depth === 0) return source.slice(from, index + 1);
+  }
+  return null;
+}
+
+function wrapperAround(source: string, from: number, to: number): InlineWrapper | null {
+  const wrapper = INLINE_WRAPPERS.find(({ open, close }) =>
+    from >= open.length && source.slice(from - open.length, from).toLowerCase() === open
+      && source.slice(to, to + close.length).toLowerCase() === close,
+  );
+  if (wrapper) return wrapper;
+
+  // Text styles are represented as safe inline HTML spans by the text-style controls.
+  const opening = /<span\b[^<>]*>$/i.exec(source.slice(0, from));
+  if (opening && source.slice(to, to + 7).toLowerCase() === "</span>") {
+    return { open: opening[0], close: "</span>" };
+  }
+
+  // Links wrap their label in `[label](url)` rather than symmetric markers.
+  if (from > 0 && source[from - 1] === "[") {
+    const close = linkCloseAt(source, to);
+    if (close) return { open: "[", close };
+  }
+  return null;
+}
+
+/** Remove adjacent Markdown / inline HTML wrappers around a selected text range. */
+export function clearInlineFormattingSpec(state: EditorState): EditSpec | null {
+  const selection = state.selection.main;
+  if (selection.empty) return null;
+
+  let source = state.doc.toString();
+  let from = selection.from;
+  let to = selection.to;
+  let removedLeft = 0;
+  let removedRight = 0;
+  const changes: EditChange[] = [];
+
+  // Peel nested wrappers from the inside out. Each deletion is mapped back to the
+  // original document so the whole clear-format action remains one undo step.
+  for (let depth = 0; depth < 16; depth += 1) {
+    const wrapper = wrapperAround(source, from, to);
+    if (!wrapper) break;
+    const openFrom = from - wrapper.open.length;
+    const closeTo = to + wrapper.close.length;
+    // Previously peeled opening tags sit after this outer opening tag, so the
+    // outer tag's original offsets are unchanged by those deletions.
+    changes.push({ from: openFrom, to: from, insert: "" });
+    changes.push({
+      from: to + removedLeft + removedRight,
+      to: closeTo + removedLeft + removedRight,
+      insert: "",
+    });
+    source = source.slice(0, openFrom) + source.slice(from, to) + source.slice(closeTo);
+    from = openFrom;
+    to = from + selection.to - selection.from;
+    removedLeft += wrapper.open.length;
+    removedRight += wrapper.close.length;
+  }
+
+  if (changes.length === 0) return null;
+  changes.sort((left, right) => left.from - right.from);
+  return {
+    changes,
+    selection: { anchor: selection.from - removedLeft, head: selection.to - removedLeft },
+  };
+}
+
 /** 命令 → 事务规格。返回 null 表示该位置不适合执行（例如代码块里改标题） */
 export function specForCommand(state: EditorState, command: EditorCommand): EditSpec | null {
   switch (command.type) {
@@ -399,6 +490,8 @@ export function specForCommand(state: EditorState, command: EditorCommand): Edit
       return toggleWrapSpec(state, command.marker);
     case "wrapTag":
       return toggleTagSpec(state, command.tag);
+    case "clearInlineFormatting":
+      return clearInlineFormattingSpec(state);
     case "textStyle":
       return setTextStyleSpec(state, command.property, command.value);
     default:

@@ -203,10 +203,10 @@ describe("阅读书签与位置记忆文档", () => {
     expect(requirements).toContain("| R-48 | 阅读书签 |");
     expect(requirements).toContain("| R-49 | 关闭后阅读位置记忆 |");
     expect(requirements).toContain("| R-56 | Git 状态与差异查看 |");
-    expect(spec).toContain("| 当前版本 | **spec v27");
+    expect(spec).toContain("| 当前版本 | **spec v28");
     expect(spec).toContain("#### D49 ·");
     expect(spec).toContain("#### D50 ·");
-    expect(spec).toContain("### spec v27（2026-10-04）");
+    expect(spec).toContain("### spec v28（2026-10-10）");
     expect(spec).toContain("### spec v25（2026-10-01）");
     expect(spec).toContain("#### D48 ·");
     expect(spec).toContain("### spec v24（2026-10-01）");

@@ -81,7 +81,7 @@ export interface SourceEditorHandle {
   getSelectionText(): string;
   getHistoryStatus(): { canUndo: boolean; canRedo: boolean };
   selectAll(): void;
-  runCommand(command: EditorCommand): boolean;
+  runCommand(command: EditorCommand, range?: SourceRange): boolean;
   selectRange(range: SourceRange): void;
   replaceRange(range: SourceRange, insert: string, formatChange?: DocumentFormatChange): boolean;
   undo(): boolean;
@@ -249,11 +249,19 @@ export const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(fu
   handlersRef.current = { onChange, onFormatChange, onCaretChange, onSelectionChange, onScrollTopChange, onEditorStateChange };
 
   // 把"执行命令"的逻辑放在 ref 上：keymap 在挂载时绑定一次，不能闭包捕获每轮渲染的新函数
-  const runCommandRef = useRef<(command: EditorCommand) => boolean>(() => false);
-  runCommandRef.current = (command: EditorCommand): boolean => {
+  const runCommandRef = useRef<(command: EditorCommand, range?: SourceRange) => boolean>(() => false);
+  runCommandRef.current = (command: EditorCommand, range?: SourceRange): boolean => {
     const view = viewRef.current;
     if (view === null) return false;
-    const spec = specForCommand(view.state, command);
+    const state = range
+      ? view.state.update({
+        selection: {
+          anchor: Math.max(0, Math.min(view.state.doc.length, range.from)),
+          head: Math.max(0, Math.min(view.state.doc.length, range.to)),
+        },
+      }).state
+      : view.state;
+    const spec = specForCommand(state, command);
     if (spec === null) return false;
     view.dispatch({
       changes: spec.changes,

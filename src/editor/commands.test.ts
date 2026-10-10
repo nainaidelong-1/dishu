@@ -10,6 +10,7 @@ import { EditorState } from "@codemirror/state";
 import { describe, expect, it } from "vitest";
 
 import {
+  clearInlineFormattingSpec,
   headingLevelOfLine,
   insertCodeBlockSpec,
   insertImageSpec,
@@ -238,6 +239,32 @@ describe("toggleLinePrefixSpec", () => {
       selection: { anchor: 0, head: "> a\n> b".length },
     });
     expect(apply("> a\n> b", toggleLinePrefixSpec(full, "> "))?.text).toBe("a\nb");
+  });
+});
+
+describe("clearInlineFormattingSpec", () => {
+  it("removes nested Markdown and inline HTML wrappers while retaining the selection", () => {
+    const selected = "重要内容";
+    const doc = `前文 <u><mark><span style=\"font-size: 20px; color: #0b57d0\">${selected}</span></mark></u> 后文`;
+    const from = doc.indexOf(selected);
+    const state = EditorState.create({ doc, selection: { anchor: from, head: from + selected.length } });
+    const result = apply(doc, clearInlineFormattingSpec(state));
+    expect(result?.text).toBe(`前文 ${selected} 后文`);
+    expect(result?.text.slice(result.from, result.to)).toBe(selected);
+  });
+
+  it("removes a Markdown link wrapper around the selected label", () => {
+    const doc = "前文 [链接](https://example.com/path_(part)) 后文";
+    const selected = "链接";
+    const from = doc.indexOf(selected);
+    const state = EditorState.create({ doc, selection: { anchor: from, head: from + selected.length } });
+    expect(apply(doc, clearInlineFormattingSpec(state))?.text).toBe("前文 链接 后文");
+  });
+
+  it("returns no edit when the selection has no adjacent inline format", () => {
+    const doc = "plain text";
+    const state = EditorState.create({ doc, selection: { anchor: 0, head: doc.length } });
+    expect(clearInlineFormattingSpec(state)).toBeNull();
   });
 });
 

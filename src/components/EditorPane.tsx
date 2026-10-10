@@ -195,6 +195,14 @@ export function EditorPane({
       onNotice?.("源码编辑器尚未就绪，请稍后重试");
     }
   }, [onNotice]);
+  const handlePreviewFormatCommand = useCallback((command: EditorCommand, range: SourceRange): void => {
+    const done = editorRef.current?.runCommand(command, range);
+    if (done === false) {
+      onNotice?.(command.type === "clearInlineFormatting"
+        ? "当前选中文字没有可清除的行内格式"
+        : "当前位置不支持该格式");
+    }
+  }, [onNotice]);
   const handlePreviewUndo = useCallback((): void => { editorRef.current?.undo(); }, []);
   const handlePreviewRedo = useCallback((): void => { editorRef.current?.redo(); }, []);
   // 切换标签时恢复该文档独立保存的光标和源码选区。
@@ -503,6 +511,7 @@ export function EditorPane({
             sourceRange={sourceRange}
             onSourceSelection={handlePreviewSelection}
             onSourceEdit={handlePreviewSourceEdit}
+            onFormatCommand={handlePreviewFormatCommand}
             onUndo={handlePreviewUndo}
             onRedo={handlePreviewRedo}
             contextMenuItems={documentMenuItems}

@@ -3,7 +3,7 @@
 | 项 | 内容 |
 |---|---|
 | 文档性质 | **活文档**：记录「决定过什么」与「已做成什么」 |
-| 当前版本 | **spec v27**（2026-10-04） |
+| 当前版本 | **spec v28**（2026-10-10） |
 | 与需求文档的关系 | [`requirements.md`](requirements.md) 定义**要做什么**（R-xx / NFR-xx 编号为唯一需求标识）；本文档记录**决策轨迹、实现位置、验证方式与缺口** |
 | 更新时机 | **与代码改动同一个 commit 内更新**，不允许事后补 |
 
@@ -1160,13 +1160,14 @@ LF 表示单个换行字符，CRLF 表示回车加换行；这与 UTF-8 等文�
 | `components/FileTree.tsx` | 文件树（受控组件）：目录展开、只看 .md；R-06 的行内编辑（新建/重命名输入框）与行内操作按钮 | `FileTree.test.tsx` |
 | `components/EditorPane.tsx` | 文档区：三种视图模式（源码/分屏/预览，受控）、脏标记、编码/行尾提示、冲突处理入口、源码与预览选区同步（R-40） | `EditorPane.test.tsx` |
 | `components/SourceEditor.tsx` | **CodeMirror 6 封装**：markdown 高亮、行号、Tab 宽度、自动换行、历史、括号配对、内置搜索；受控/非受控接缝与双向选区（R-40） | `SourceEditor.test.tsx`（jsdom 跑真 CodeMirror，含撤销状态恢复） |
-| `components/PreviewPane.tsx` | 渲染预览：挂载净化后的 HTML、链接分派（锚点/外链/相对/拒绝）、防抖（R-21）、大纲数据源（R-22）、双向源码定位（R-40）、预览内源码编辑与撤销快捷键（R-41） | `PreviewPane.test.tsx` |
+| `components/PreviewPane.tsx` | 渲染预览：挂载净化后的 HTML、链接分派（锚点/外链/相对/拒绝）、防抖（R-21）、大纲数据源（R-22）、双向源码定位（R-40）、预览内源码编辑与撤销快捷键（R-41）、选区浮动格式工具栏 | `PreviewPane.test.tsx`、`selection-toolbar.spec.ts` |
+| `components/SelectionToolbar.tsx` | 预览选区上下文工具栏：定位选区、保留浏览器选区，支持行内标记/链接/图片/公式及清除格式 | `selection-toolbar.spec.ts` |
 | `components/Outline.tsx` | 大纲：标题列表、层级缩进、点击滚动（R-22） | `Outline.test.tsx` |
 | `components/ResizeHandle.tsx` | 面板尺寸手柄（R-39）：竖/横两个方向、尺寸写进 CSS 变量（拖动不走 React）、上下限同时受配置与「另一侧留白」约束、双击复位、方向键可调 | `ResizeHandle.test.tsx` |
 | `components/SplitHandle.tsx` | 分屏分隔条（R-36）：拖动时直接改容器列定义（不走 React）、两侧最小宽度、双击复位、方向键可调 | `SplitHandle.test.tsx` |
 | `components/SettingsPopover.tsx` | 设置面板：系统/纯白/蓝白/暖纸/深色、字号/行高/宽度/缩放（R-26/R-27） | `SettingsPopover.test.tsx` |
 | `components/StatusBar.tsx` | 状态栏：工作区、路径、光标、字数、保存状态 | 由 `App.test.tsx` 覆盖 |
-| `editor/commands.ts` | **命令层（纯函数）**：标题格式、公式块/行内公式/表格/代码块/引用/任务列表/链接/图片/分隔线、包裹标记；输入 `EditorState` 输出事务规格，可无 DOM 单测 | `commands.test.ts` |
+| `editor/commands.ts` | **命令层（纯函数）**：标题格式、公式块/行内公式/表格/代码块/引用/任务列表/链接/图片/分隔线、包裹标记、清除嵌套行内格式；输入 `EditorState` 输出事务规格，可无 DOM 单测 | `commands.test.ts` |
 | `components/EditorToolbar.tsx` | 文档区工具栏（R-38）：格式下拉（正文/H1–H6）、插入下拉、加粗/斜体/链接按钮、快捷键提示 | `EditorToolbar.test.tsx` |
 | `settings/settings.ts` | 设置类型、默认值、localStorage 读写与**逐字段校验**（R-02/R-26/R-27/R-36/R-39） | `settings.test.ts` |
 | `settings/useSettings.ts` | 设置状态 + 主题应用（light-dark()/color-scheme）+ 阅读排版变量 + 系统主题实时跟随 | `useSettings.test.ts` |
@@ -1465,6 +1466,13 @@ P0 功能状态见 p0-acceptance.md；R-45–R-47 的用法/限制见 p1-feature
 ---
 
 ## 8. 变更记录
+
+### spec v28（2026-10-10）
+
+- 新增预览选区浮动工具栏，选区锚定、视口内避让；点击工具时保留 DOM 选区，并用源映射区间执行 CodeMirror 命令，维持单步撤销。
+- 增加删除线、行内代码、链接、图片、行内公式与嵌套格式清除；清除操作保留正文文本并移除相邻 Markdown/安全 HTML 样式包装。
+- 增加选区定位、格式按钮、源码变更及清除嵌套格式的端到端验证；源码命令增加显式选区参数以避免点击工具栏后应用到旧光标。
+- 检查：`npm run verify` 通过（前端 845 项、Rust 106 项，含 TypeScript 检查）；无界面 Edge 全量 E2E 通过（213 项）；发布 EXE 内嵌前端校验通过。
 
 ### spec v27（2026-10-04）
 
