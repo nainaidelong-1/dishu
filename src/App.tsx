@@ -106,6 +106,7 @@ import { SplitHandle } from "./components/SplitHandle";
 import { useCloseGuard } from "./workspace/useCloseGuard";
 import { useWorkspace, type OpenFileState } from "./workspace/useWorkspace";
 import { useSettings } from "./settings/useSettings";
+import type { Settings } from "./settings/settings";
 import { subscribeToDroppedPaths } from "./runtime/openPathEvents";
 import { subscribeToPendingOpenPaths } from "./runtime/pendingOpenPaths";
 import type { UnlistenFn } from "@tauri-apps/api/event";
@@ -270,6 +271,23 @@ function ReaderApp() {
   documentLayoutRef.current = documentLayout;
   const [caret, setCaret] = useState<CaretPosition>({ line: 1, column: 1 });
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsSection, setSettingsSection] = useState<"appearance" | "reading" | "editor">("appearance");
+  const [settingsDraft, setSettingsDraft] = useState<Partial<Settings>>({});
+  const settingsAnchorRef = useRef<HTMLDivElement>(null);
+  const closeSettings = () => { setSettingsOpen(false); setSettingsDraft({}); };
+  const openSettings = (section: "appearance" | "reading" | "editor") => {
+    if (settingsOpen && settingsSection === section) { closeSettings(); return; }
+    if (!settingsOpen) setSettingsDraft({});
+    setSettingsSection(section); setSettingsOpen(true);
+  };
+  useEffect(() => {
+    if (!settingsOpen) return;
+    const dismiss = (event: PointerEvent) => {
+      if (!settingsAnchorRef.current?.contains(event.target as Node)) { setSettingsOpen(false); setSettingsDraft({}); }
+    };
+    document.addEventListener("pointerdown", dismiss);
+    return () => document.removeEventListener("pointerdown", dismiss);
+  }, [settingsOpen]);
   const [viewMenuOpen, setViewMenuOpen] = useState(false);
   const [quickOpen, setQuickOpen] = useState(false);
   const [fullTextSearch, setFullTextSearch] = useState(false);
@@ -1561,7 +1579,7 @@ function ReaderApp() {
       { id: "sort-name", label: "按名称排序", disabled: settings.treeSort === "name", onSelect: () => updateSettings({ treeSort: "name" }) },
       { id: "sort-modified", label: "按修改时间排序", disabled: settings.treeSort === "modified", onSelect: () => updateSettings({ treeSort: "modified" }) },
       { separator: true },
-      { id: "settings", label: "外观与页面设置", icon: "settings", onSelect: () => setSettingsOpen(true) },
+      { id: "settings", label: "外观与页面设置", icon: "settings", onSelect: () => openSettings("appearance") },
     ]);
   };
   const showPaneMenu = (event: ContextMenuTrigger, paneId: DocumentPaneId): void => {
@@ -1886,26 +1904,32 @@ function ReaderApp() {
           </div>
         </div>
 
-        <div className="settings-anchor">
+        <div className="settings-anchor" ref={settingsAnchorRef}>
+          <button type="button" className="btn btn-ghost app-utility" aria-label="主题与文字风格" title="主题与文字风格" data-ui-hint="主题与文字风格" data-testid="open-appearance-settings" aria-expanded={settingsOpen && settingsSection === "appearance"} onClick={() => openSettings("appearance")}><Icon name="palette" size={21} /></button>
+          <button type="button" className="btn btn-ghost app-utility" aria-label="阅读排版设置" title="页面宽度、字号与缩放" data-ui-hint="页面宽度、字号与缩放" data-testid="open-reading-settings" aria-expanded={settingsOpen && settingsSection === "reading"} onClick={() => openSettings("reading")}><Icon name="typography" size={21} /></button>
           <button
             type="button"
             className="btn btn-ghost app-utility"
-            onClick={() => setSettingsOpen((open) => !open)}
-            aria-expanded={settingsOpen}
+            onClick={() => openSettings("editor")}
+            aria-expanded={settingsOpen && settingsSection === "editor"}
             aria-haspopup="dialog"
             data-testid="open-settings"
-            title="主题、页面宽度和缩放"
+            title="编辑偏好与系统集成"
             aria-label="设置"
-            data-ui-hint="主题 · 页面宽度 · 缩放"
+            data-ui-hint="编辑偏好与系统集成"
           >
             <Icon name="settings" /><span className="app-action-label">设置</span>
           </button>
           {settingsOpen ? (
             <SettingsPopover
               integration={<SystemIntegration kind={environment.kind} onNotice={workspace.notice} />}
-              settings={settings}
-              onChange={updateSettings}
-              onClose={() => setSettingsOpen(false)}
+              settings={{ ...settings, ...settingsDraft }}
+              section={settingsSection}
+              onSectionChange={setSettingsSection}
+              dirty={Object.entries(settingsDraft).some(([key, value]) => settings[key as keyof Settings] !== value)}
+              onSave={() => { updateSettings(settingsDraft); setSettingsDraft({}); }}
+              onChange={patch => setSettingsDraft(current => ({ ...current, ...patch }))}
+              onClose={closeSettings}
             />
           ) : null}
         </div>
@@ -2108,11 +2132,11 @@ function ReaderApp() {
               ) : null}
             </>
           ) : (
-            <div className="sidebar-empty">
+            <button type="button" className="sidebar-empty sidebar-empty-open" data-testid="empty-workspace-open" disabled={workspace.busy} onClick={() => void workspace.openWorkspace()} aria-label="选择文件夹并打开工作区">
               <span className="empty-glyph" aria-hidden="true"><Icon name="folder" size={26} /></span>
-              <p className="empty-title">还没有打开工作区</p>
-              <p className="empty-hint">点右上角「打开工作区」，选择一个文件夹。</p>
-            </div>
+              <span className="empty-title">还没有打开工作区</span>
+              <span className="empty-hint">点击这里，选择文件夹并打开工作区。</span>
+            </button>
           )}
         </aside>
 

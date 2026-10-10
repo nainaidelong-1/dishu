@@ -20,6 +20,41 @@ vi.mock("./components/SourceEditor", () => import("./test/FakeSourceEditor"));
  * 断言刻意避开具体文案，只依赖 testid 与状态语义，减少文案调整带来的噪音。
  */
 describe("App", () => {
+  it("设置草稿只在保存后生效，外部点击与 Esc 丢弃草稿", async () => {
+    render(<App />);
+    const savedBefore = localStorage.getItem(SETTINGS_KEY);
+    fireEvent.click(screen.getByTestId("open-appearance-settings"));
+    fireEvent.click(screen.getByTestId("theme-dark"));
+    expect(document.documentElement.dataset.theme).toBe("system");
+    expect(localStorage.getItem(SETTINGS_KEY)).toBe(savedBefore);
+    fireEvent.pointerDown(screen.getByRole("main"));
+    expect(screen.queryByTestId("settings-popover")).toBeNull();
+    fireEvent.click(screen.getByTestId("open-appearance-settings"));
+    expect(screen.getByTestId("theme-system")).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(screen.getByTestId("theme-dark"));
+    fireEvent.click(screen.getByTestId("settings-save"));
+    await waitFor(() => expect(document.documentElement.dataset.theme).toBe("dark"));
+    expect(JSON.parse(localStorage.getItem(SETTINGS_KEY)!).theme).toBe("dark");
+    fireEvent.click(screen.getByTestId("theme-warm"));
+    fireEvent.keyDown(screen.getByTestId("settings-popover"), { key: "Escape" });
+    expect(document.documentElement.dataset.theme).toBe("dark");
+  });
+
+  it("设置分类入口保留同一份草稿，空工作区整块可点击加载", async () => {
+    render(<App />);
+    fireEvent.click(screen.getByTestId("open-reading-settings"));
+    expect(screen.getByRole("region", { name: "阅读排版" })).toBeVisible();
+    expect(screen.queryByRole("region", { name: "界面风格" })).toBeNull();
+    fireEvent.change(screen.getByTestId("reading-size"), { target: { value: "19" } });
+    fireEvent.click(screen.getByTestId("open-settings"));
+    expect(screen.getByRole("region", { name: "编辑偏好" })).toBeVisible();
+    fireEvent.change(screen.getByLabelText("Tab 缩进"), { target: { value: "4" } });
+    fireEvent.click(screen.getByTestId("settings-save"));
+    expect(JSON.parse(localStorage.getItem(SETTINGS_KEY)!)).toMatchObject({ readingSize: 19, tabSize: 4 });
+    fireEvent.click(screen.getByTestId("settings-done"));
+    fireEvent.click(screen.getByTestId("empty-workspace-open"));
+    await waitFor(() => expect(screen.getByTestId("tree-item-README.md")).toBeVisible());
+  });
   beforeEach(() => {
     window.localStorage.removeItem(READING_STATE_KEY);
     window.localStorage.removeItem(DOCUMENT_LAYOUT_KEY);

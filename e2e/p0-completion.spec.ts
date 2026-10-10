@@ -20,6 +20,7 @@ test("quick open, layout, settings and focus mode", async ({ page }) => {
   await page.getByTestId("open-settings").click();
   await page.getByLabel("Tab 缩进").selectOption("4");
   await page.getByLabel("正文行高").fill("2");
+  await page.getByTestId("settings-save").click();
   await page.getByTestId("settings-done").click();
   await page.keyboard.press("F8");
   await expect(page.locator(".sidebar")).toBeHidden();

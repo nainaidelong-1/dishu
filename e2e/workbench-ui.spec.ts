@@ -184,8 +184,8 @@ test("short hover delay reveals useful help and a shortcut without moving its an
   await expectHintInViewport(page, hint);
   await leaveHint(page);
   await expect(anchor).not.toHaveAttribute("aria-describedby");
-  const settingsHint = await showHint(page, page.getByTestId("open-settings"));
-  await expect(settingsHint).toContainText("主题 · 页面宽度 · 缩放");
+  const settingsHint = await showHint(page, page.getByTestId("open-appearance-settings"));
+  await expect(settingsHint).toContainText("主题与文字风格");
   await capture(page, "settings-hover-help.png");
 });
 
@@ -226,9 +226,9 @@ test("Tab focus shows accessible help immediately and activating a control clear
   await page.keyboard.press("Escape");
   await expect(view).toBeFocused();
   await page.keyboard.press("Tab");
-  const settings = page.getByTestId("open-settings");
+  const settings = page.getByTestId("open-appearance-settings");
   await expect(settings).toBeFocused();
-  await expect(page.getByRole("tooltip")).toContainText("主题 · 页面宽度 · 缩放");
+  await expect(page.getByRole("tooltip")).toContainText("主题与文字风格");
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("settings-popover")).toBeVisible();
   await expect(page.getByRole("tooltip")).toHaveCount(0);
@@ -237,7 +237,7 @@ test("Tab focus shows accessible help immediately and activating a control clear
 test("480px help stays inside the window and preserves compact document controls", async ({ page }) => {
   await page.setViewportSize({ width: 480, height: 850 });
   await openReport(page);
-  for (const anchor of [page.getByTestId("open-settings"), page.getByTestId("text-style-menu"), page.getByTestId("format-bold")]) {
+  for (const anchor of [page.getByTestId("open-appearance-settings"), page.getByTestId("text-style-menu"), page.getByTestId("format-bold")]) {
     const hint = await showHint(page, anchor);
     await expectHintInViewport(page, hint);
     await leaveHint(page);
@@ -302,7 +302,7 @@ test("search separates file name and location and Enter opens the row highlighte
 test("reduced motion keeps readable help while disabling its entrance animation", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await openReport(page);
-  const hint = await showHint(page, page.getByTestId("open-settings"));
+  const hint = await showHint(page, page.getByTestId("open-appearance-settings"));
   expect(await hint.evaluate(element => getComputedStyle(element).animationName)).toBe("none");
   expect(await hint.evaluate(element => getComputedStyle(element).transitionDuration)).toBe("0s");
   await expectHintInViewport(page, hint);
@@ -315,7 +315,7 @@ test("touch actions do not leave an inaccessible hover tooltip behind", async ({
   try {
     await page.goto(baseURL!);
     await page.getByTestId("open-workspace").tap();
-    await page.getByTestId("open-settings").tap();
+    await page.getByTestId("open-appearance-settings").tap();
     await page.getByTestId("theme-warm").tap();
     await page.getByTestId("settings-done").tap();
     await expect(page.getByRole("tooltip")).toHaveCount(0);

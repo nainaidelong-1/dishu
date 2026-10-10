@@ -1,7 +1,7 @@
 /**
  * 设置面板（R-26 主题 / R-27 排版）。
  *
- * 主题预设和页面大小即时应用；面板在小窗口中可滚动。
+ * 受控设置草稿按分类展示，保存由应用层处理；小窗口中可滚动。
  */
 
 import type { CSSProperties, ReactNode } from "react";
@@ -18,6 +18,10 @@ export interface SettingsPopoverProps {
   onChange(patch: Partial<Settings>): void;
   onClose(): void;
   integration?: ReactNode;
+  section?: "all" | "appearance" | "reading" | "editor";
+  onSectionChange?(section: "appearance" | "reading" | "editor"): void;
+  onSave?(): void;
+  dirty?: boolean;
 }
 
 const THEME_OPTIONS: Array<[ThemeMode, string]> = [
@@ -43,16 +47,19 @@ function sliderStyle(value: number, range: { min: number; max: number }): CSSPro
   return { "--range-progress": `${(value - range.min) / (range.max - range.min) * 100}%` } as CSSProperties;
 }
 
-export function SettingsPopover({ settings, onChange, onClose, integration }: SettingsPopoverProps) {
+export function SettingsPopover({ settings, onChange, onClose, integration, section = "all", onSectionChange, onSave, dirty = false }: SettingsPopoverProps) {
   return (
     <div className="settings-popover" role="dialog" aria-label="设置" data-testid="settings-popover"
       onKeyDown={(event) => { if (event.key === "Escape") { event.stopPropagation(); onClose(); } }}>
       <div className="settings-heading">
         <span className="settings-title-icon" aria-hidden="true"><Icon name="settings" size={20} /></span>
-        <div><strong>外观与页面</strong><p>让阅读空间更适合你</p></div>
+        <div><strong>{section === "reading" ? "阅读排版" : section === "editor" ? "编辑与系统" : "主题与文字风格"}</strong><p>{onSave ? "修改后保存生效" : "让阅读空间更适合你"}</p></div>
         <button type="button" className="btn btn-ghost" aria-label="关闭设置" onClick={onClose}><Icon name="close" /></button>
       </div>
-      <section className="settings-section" aria-label="界面风格">
+      {onSectionChange ? <nav className="settings-category-tabs" aria-label="设置分类">
+        {([ ["appearance", "外观"], ["reading", "排版"], ["editor", "编辑与系统"] ] as const).map(([value, label]) => <button key={value} type="button" className="btn" aria-pressed={section === value} onClick={() => onSectionChange(value)} data-testid={`settings-category-${value}`}>{label}</button>)}
+      </nav> : null}
+      <section className="settings-section" aria-label="界面风格" hidden={section !== "all" && section !== "appearance"}>
       <div className="settings-row">
         <span className="settings-label" id="settings-theme-label">
           主题
@@ -96,7 +103,7 @@ export function SettingsPopover({ settings, onChange, onClose, integration }: Se
         </div>
       </div>
       </section>
-      <section className="settings-section" aria-label="阅读排版">
+      <section className="settings-section" aria-label="阅读排版" hidden={section !== "all" && section !== "reading"}>
       <div className="settings-section-title"><Icon name="book" size={15} />阅读排版</div>
       <div className="settings-row">
         <span className="settings-label">
@@ -184,7 +191,7 @@ export function SettingsPopover({ settings, onChange, onClose, integration }: Se
         />
       </div>
       </section>
-      <section className="settings-section settings-editor-section" aria-label="编辑偏好">
+      <section className="settings-section settings-editor-section" aria-label="编辑偏好" hidden={section !== "all" && section !== "editor"}>
       <div className="settings-section-title"><Icon name="code" size={15} />编辑偏好</div>
       <div className="settings-pair">
       <label className="settings-row">正文行高
@@ -199,12 +206,13 @@ export function SettingsPopover({ settings, onChange, onClose, integration }: Se
       </div>
       </section>
       <div className="settings-footer">
-        <span><Icon name="check" size={12} />更改自动保存</span>
+        <span><Icon name={dirty ? "edit" : "check"} size={12} />{onSave ? dirty ? "有未保存修改" : "设置已保存" : "更改自动保存"}</span>
+        {onSave ? <button type="button" className="btn" disabled={!dirty} onClick={onSave} data-testid="settings-save">保存设置</button> : null}
         <button type="button" className="btn btn-primary" onClick={onClose} data-testid="settings-done">
-          完成<Icon name="check" size={14} />
+          {onSave ? "关闭" : "完成"}<Icon name="check" size={14} />
         </button>
       </div>
-      {integration}
+      {section === "all" || section === "editor" ? integration : null}
     </div>
   );
 }

@@ -132,14 +132,17 @@ test("retired full-width preferences migrate to adaptive mode with only two avai
     localStorage.setItem("mdreader.settings.v1", JSON.stringify({ readingWidthMode: "full", readingZoom: 125, theme: "warm" }));
   });
   await page.goto("/");
-  await page.getByTestId("open-settings").click();
+  await page.getByTestId("open-reading-settings").click();
   await expect(page.getByTestId("reading-width-full")).toHaveCount(0);
   await expect(page.getByRole("group", { name: "页面宽度" }).getByRole("button")).toHaveCount(2);
   await expect(page.getByTestId("reading-width-auto")).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByTestId("reading-measure")).toBeDisabled();
   await expect(page.getByTestId("reading-zoom-value")).toHaveText("125%");
   await expect(page.getByTestId("theme-warm")).toHaveAttribute("aria-pressed", "true");
+  await page.getByTestId("reading-width-fixed").click();
+  await page.getByTestId("settings-save").click();
   await page.getByTestId("reading-width-auto").click();
+  await page.getByTestId("settings-save").click();
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("mdreader.settings.v1")!));
   expect(saved).toMatchObject({ readingWidthMode: "auto", readingZoom: 125, theme: "warm" });
   await capture(page, "settings-two-width-modes.png");

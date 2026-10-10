@@ -189,8 +189,9 @@ test("阅读宽度自适应：正文随窗口变宽，但有软上限（R-27）"
 });
 
 test("切到固定模式后，正文宽度不随窗口变化（R-27）", async ({ page }) => {
-  await page.getByTestId("open-settings").click();
+  await page.getByTestId("open-reading-settings").click();
   await page.getByTestId("reading-width-fixed").click();
+  await page.getByTestId("settings-save").click();
   await page.getByTestId("settings-done").click();
 
   // 必须在纯预览模式下比较：分屏时窄窗口里预览区本身只有 ~300px，

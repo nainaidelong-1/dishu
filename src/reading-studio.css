@@ -241,6 +241,19 @@
 :root[data-reading-style="academic"] .markdown-body p { text-align: justify; text-indent: 2em; }
 :root[data-reading-style="academic"] .markdown-body blockquote { margin-inline: 2em; }
 .ui-icon { display: inline-block; flex: none; vertical-align: middle; }
+.app-header .app-utility .ui-icon { width: 21px; height: 21px; }
+.app-header .settings-anchor { display: flex; align-items: center; gap: 4px; }
+.app-header .app-utility { min-width: 34px; min-height: 34px; }
+.settings-section[hidden] { display: none !important; }
+.settings-category-tabs { display: flex; gap: 6px; padding: 8px 16px; border-bottom: 1px solid var(--separator); }
+.settings-category-tabs .btn { flex: 1; font-size: 12px; }
+.settings-category-tabs .btn[aria-pressed="true"] { color: var(--accent); background: var(--accent-soft); }
+.sidebar-empty-open { width: 100%; height: 100%; align-content: start; border: 0; background: transparent; font: inherit; color: inherit; cursor: pointer; }
+.sidebar-empty-open:hover:not(:disabled) { background: var(--nav-surface); }
+.sidebar-empty-open:hover .empty-glyph { transform: translateY(-3px) scale(1.05); }
+.sidebar-empty-open .empty-glyph { transition: transform 180ms ease; }
+.sidebar-empty-open:focus-visible { outline: 2px solid var(--accent); outline-offset: -4px; }
+@media (prefers-reduced-motion: reduce) { .sidebar-empty-open .empty-glyph { transition: none; transform: none !important; } }
 .app-header {
   position: relative; height: 48px; min-height: 48px; flex-wrap: nowrap;
   padding-inline: 14px; gap: 9px; border-bottom-color: var(--separator);

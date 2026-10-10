@@ -78,7 +78,7 @@ test("pointer light follows position, icons respond and leaving clears the state
   await expect.poll(() => target.evaluate(element => element.style.getPropertyValue("--motion-x"))).not.toBe(first);
   const hovered = (await target.boundingBox())!;
   expect(hovered.width).toBeCloseTo(initial.width, 3); expect(hovered.height).toBeCloseTo(initial.height, 3);
-  const settings = page.getByTestId("open-settings"); await settings.hover();
+  const settings = page.getByTestId("open-appearance-settings"); await settings.hover();
   await expect(settings).toHaveAttribute("data-motion-hover", "true");
   await expect.poll(() => settings.locator(".ui-icon").evaluate(element => getComputedStyle(element).transform)).not.toBe("none");
   await expect(target).not.toHaveAttribute("data-motion-hover", "true");
@@ -99,14 +99,15 @@ test("pointer light follows position, icons respond and leaving clears the state
 
 test("theme cards lift and sliders paint their actual values; palette remains keyboard accessible", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 }); await openReport(page);
-  await page.getByTestId("open-settings").click();
+  await page.getByTestId("open-appearance-settings").click();
   await expect(page.getByRole("region", { name: "界面风格" })).toBeVisible();
-  await expect(page.getByRole("region", { name: "阅读排版" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "阅读排版" })).toHaveCount(0);
   const card = page.getByTestId("theme-warm"); await card.hover();
   await expect(card).toHaveAttribute("data-motion-hover", "true");
   await expect.poll(() => card.evaluate(element => new DOMMatrixReadOnly(getComputedStyle(element).transform).m42)).toBeLessThan(-2);
   await shot(page, "appearance-panel.png");
   await card.click(); await expect(card).toHaveAttribute("aria-pressed", "true");
+  await page.getByTestId("settings-category-reading").click();
   const slider = page.getByTestId("reading-zoom"); await slider.focus(); await slider.press("End");
   await expect(slider).toHaveCSS("--range-progress", "100%");
   await page.getByTestId("reset-reading-zoom").click(); await page.getByTestId("settings-done").click();
@@ -132,7 +133,7 @@ test("empty document actions open the focused pane and illustration responds to 
 
 test("live reduced motion stops the hover light and movement while static focus and selected states remain", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 }); await openReport(page);
-  const settings = page.getByTestId("open-settings"); await settings.hover();
+  const settings = page.getByTestId("open-appearance-settings"); await settings.hover();
   await expect(settings).toHaveAttribute("data-motion-hover", "true");
   await page.emulateMedia({ reducedMotion: "reduce" });
   await expect(page.locator("html")).toHaveAttribute("data-interface-motion", "reduced");
@@ -155,7 +156,7 @@ test("touch input never produces a stale hover light", async ({ browser, baseURL
   const page = await context.newPage();
   try {
     await page.goto(baseURL!); await page.getByTestId("open-workspace").tap();
-    await page.getByTestId("open-settings").tap();
+    await page.getByTestId("open-appearance-settings").tap();
     await page.getByTestId("theme-warm").tap(); await page.getByTestId("settings-done").tap();
     await expect(page.locator('[data-motion-hover="true"]')).toHaveCount(0);
   } finally { await context.close(); }
@@ -164,8 +165,8 @@ test("touch input never produces a stale hover light", async ({ browser, baseURL
 for (const width of [800, 480]) {
   test(`${width}px redesigned settings and navigation remain reachable`, async ({ page }) => {
     await page.setViewportSize({ width, height: 850 }); await page.goto("/");
-    await page.getByTestId("open-workspace").click(); await page.getByTestId("open-settings").click();
-    for (const control of [page.getByTestId("open-settings"), page.getByTestId("settings-popover"), page.getByTestId("theme-dark")]) {
+    await page.getByTestId("open-workspace").click(); await page.getByTestId("open-appearance-settings").click();
+    for (const control of [page.getByTestId("open-appearance-settings"), page.getByTestId("settings-popover"), page.getByTestId("theme-dark")]) {
       await expect(control).toBeVisible(); const box = (await control.boundingBox())!;
       expect(box.x).toBeGreaterThanOrEqual(0); expect(box.x + box.width).toBeLessThanOrEqual(width);
     }

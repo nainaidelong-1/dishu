@@ -34,8 +34,9 @@ test("wide windows combine formatting and document actions into one row in every
   await expect(page.locator(".doc-path")).toHaveCount(0);
   await expect(page.getByTestId("current-path")).toHaveCount(0);
   await expect(page.getByRole("tab", { name: /README\.md/ })).toHaveAttribute("aria-selected", "true");
-  await page.getByTestId("open-settings").click();
+  await page.getByTestId("open-appearance-settings").click();
   await page.getByTestId("theme-white").click();
+  await page.getByTestId("settings-save").click();
   await page.getByTestId("settings-done").click();
   await page.screenshot({ path: "test-results/compact-toolbar/preview-single-row.png", animations: "disabled" });
 });

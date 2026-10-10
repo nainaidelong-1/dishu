@@ -280,11 +280,12 @@ for (const theme of themes) {
     await sample("quick-open unselected path", '.quick-results button:not([aria-current]) .quick-file-location', "normal");
     await page.keyboard.press("Escape");
 
-    await page.getByTestId("open-settings").click();
+    await page.getByTestId("open-appearance-settings").click();
     await sample("settings appearance label", '.settings-section[aria-label="界面风格"] .settings-label', "normal");
     await sample("settings active theme text", ".theme-choice.is-active .theme-choice-label", "selected");
-    await sample("settings changed control output", ".settings-label output", "normal");
-    await page.getByTestId("open-settings").click();
+    await page.getByTestId("settings-category-reading").click();
+    await sample("settings changed control output", ".settings-section:not([hidden]) .settings-label output", "normal");
+    await page.getByTestId("settings-done").click();
 
     await page.getByTestId("add-bookmark").click();
     await expect(page.locator(".bookmarks-panel")).toBeVisible();
@@ -308,15 +309,15 @@ for (const theme of themes) {
     };
 
     await focus("header command trigger", page.getByTestId("command-trigger"));
-    await focus("header settings utility", page.getByTestId("open-settings"));
+    await focus("header settings utility", page.getByTestId("open-appearance-settings"));
     await focus("current file row", page.getByTestId("tree-item-README.md"));
     await focus("outline jump", page.locator(".outline-item").first());
     await focus("formatting button", page.getByTestId("format-bold"));
     await focus("view selector", page.getByTestId("view-mode-select"), ".doc-view-switch");
 
-    await page.getByTestId("open-settings").click();
+    await page.getByTestId("open-appearance-settings").click();
     await focus("settings theme control", page.getByTestId(`theme-${theme}`));
-    await page.getByTestId("open-settings").click();
+    await page.getByTestId("open-appearance-settings").click();
 
     await page.getByTestId("add-bookmark").click();
     await expect(page.locator(".bookmarks-panel")).toBeVisible();

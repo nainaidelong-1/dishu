@@ -167,7 +167,7 @@ test.describe("UI-03 responsive navigation and document actions", () => {
     const actionLocators = [
       page.getByRole("button", { name: "快速打开" }),
       page.getByTestId("view-menu-trigger"),
-      page.getByTestId("open-settings"),
+      page.getByTestId("open-appearance-settings"),
       page.getByTestId("open-workspace"),
     ];
     const actionBounds = [];
@@ -303,7 +303,7 @@ test.describe("UI-03 responsive navigation and document actions", () => {
     expect(motion.selectedBackground).not.toBe(motion.toolbarBackground);
     expect(motion.selectedBoxShadow).toContain("inset");
 
-    await page.getByTestId("open-settings").click();
+    await page.getByTestId("open-appearance-settings").click();
     const settings = page.getByTestId("settings-popover");
     await expect(settings).toBeVisible();
     expect(await settings.evaluate((element) => getComputedStyle(element).animationName)).toBe("none");
