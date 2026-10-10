@@ -9,8 +9,8 @@
  * 直接 `JSON.parse` 后信任是常见的事故来源。这里逐字段校验，非法就回落默认值。
  */
 
-export type ThemeMode = "system" | "light" | "dark" | "white" | "warm" | "sage" | "midnight";
-export type ReadingStyle = "standard" | "editorial" | "technical";
+export type ThemeMode = "system" | "light" | "dark" | "white" | "warm" | "sage" | "midnight" | "lavender" | "ocean" | "graphite";
+export type ReadingStyle = "standard" | "editorial" | "technical" | "academic" | "minimal" | "literary";
 
 /** 阅读宽度模式（R-27）：自适应跟随预览区宽度，或固定字符宽度 */
 export type ReadingWidthMode = "auto" | "fixed";
@@ -85,8 +85,8 @@ export const SPLIT_RATIO_RANGE = { min: 0.15, max: 0.85 } as const;
 export const SIDEBAR_WIDTH_RANGE = { min: 180, max: 480 } as const;
 export const OUTLINE_HEIGHT_RANGE = { min: 120, max: 420 } as const;
 
-const THEME_MODES: ThemeMode[] = ["system", "light", "dark", "white", "warm", "sage", "midnight"];
-const READING_STYLES: ReadingStyle[] = ["standard", "editorial", "technical"];
+const THEME_MODES: ThemeMode[] = ["system", "light", "dark", "white", "warm", "sage", "midnight", "lavender", "ocean", "graphite"];
+const READING_STYLES: ReadingStyle[] = ["standard", "editorial", "technical", "academic", "minimal", "literary"];
 // The retired "full" value falls back to auto when loading older preferences.
 const READING_WIDTH_MODES: ReadingWidthMode[] = ["auto", "fixed"];
 

@@ -14,7 +14,7 @@ import { useCallback, useEffect, useState } from "react";
 import { loadSettings, saveSettings, READING_AUTO_MAX_CH, type Settings } from "./settings";
 
 export function resolveTheme(mode: Settings["theme"]): "light" | "dark" {
-  if (mode !== "system") return mode === "dark" || mode === "midnight" ? "dark" : "light";
+  if (mode !== "system") return mode === "dark" || mode === "midnight" || mode === "graphite" ? "dark" : "light";
   return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 }
 

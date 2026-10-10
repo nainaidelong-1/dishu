@@ -37,9 +37,15 @@ describe("SettingsPopover", () => {
     expect(screen.getByTestId("theme-warm")).toHaveAccessibleName("暖纸");
     expect(screen.getByTestId("theme-sage")).toHaveAccessibleName("苔绿");
     expect(screen.getByTestId("theme-midnight")).toHaveAccessibleName("午夜蓝");
+    expect(screen.getByTestId("theme-lavender")).toHaveAccessibleName("雾紫");
+    expect(screen.getByTestId("theme-ocean")).toHaveAccessibleName("海盐");
+    expect(screen.getByTestId("theme-graphite")).toHaveAccessibleName("石墨");
     expect(screen.getByTestId("reading-style-standard")).toBeInTheDocument();
     expect(screen.getByTestId("reading-style-editorial")).toHaveAccessibleName("书刊：衬线与章节层级");
     expect(screen.getByTestId("reading-style-technical")).toHaveAccessibleName("技术：紧凑与代码优先");
+    expect(screen.getByTestId("reading-style-academic")).toHaveAccessibleName("学术：适合论文与长文");
+    expect(screen.getByTestId("reading-style-minimal")).toHaveAccessibleName("极简：克制留白与清晰层次");
+    expect(screen.getByTestId("reading-style-literary")).toHaveAccessibleName("随笔：衬线字体与舒展段落");
     expect(screen.getByTestId("reading-zoom")).toHaveAccessibleName("页面缩放");
     expect(screen.getByTestId("reading-width-auto")).toHaveAccessibleName("自适应");
     expect(screen.getByTestId("reading-width-fixed")).toHaveAccessibleName("自定义");
@@ -65,6 +71,8 @@ describe("SettingsPopover", () => {
     const { handlers } = setup();
     fireEvent.click(screen.getByTestId("reading-style-editorial"));
     expect(handlers.onChange).toHaveBeenCalledWith({ readingStyle: "editorial" });
+    fireEvent.click(screen.getByTestId("reading-style-academic"));
+    expect(handlers.onChange).toHaveBeenLastCalledWith({ readingStyle: "academic" });
   });
 
   it("一键应用主题预设", () => {

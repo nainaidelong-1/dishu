@@ -129,6 +129,54 @@
   --shadow-header: 0 1px 0 rgb(223 219 255 / 10%); --shadow-panel: 0 1px 4px rgb(0 0 0 / 18%);
 }
 
+:root[data-theme="lavender"] {
+  --bg-app: #efedf5; --bg-solid: #fff; --bg-translucent: rgb(250 248 253 / 96%);
+  --bg-shell: #f7f5fa; --bg-shell-glass: rgb(247 245 250 / 84%); --bg-sidebar: #e8e4f0;
+  --bg-panel: #fff; --bg-panel-header: #eeeaf4; --bg-toolbar: #fcfbfe; --bg-format-toolbar: #f2eff7;
+  --bg-document: #fff; --bg-header: #f3f0f8; --fg-header: #352d48; --fg-header-secondary: #635b76;
+  --bg-editor-stage: #efedf5; --bg-reading-stage: #efedf5; --bg-subtle: #f5f2f9; --bg-code: #f6f3fa;
+  --fg: #2d2938; --fg-secondary: #625d70; --fg-tertiary: #777184;
+  --accent: #7157a8; --accent-hover: #60478f; --accent-soft: rgb(113 87 168 / 11%); --accent-ring: rgb(113 87 168 / 31%);
+  --bg-header-action: #7157a8; --bg-header-action-hover: #60478f; --fg-header-action: #fff;
+  --nav-bg: #e8e3f1; --nav-bg-end: #f0edf6; --nav-fg: #382e4b; --nav-muted: #655c79;
+  --nav-accent: #7157a8; --nav-surface: rgb(113 87 168 / 9%); --nav-separator: rgb(67 52 93 / 12%);
+  --separator: rgb(67 52 93 / 10%); --separator-strong: rgb(67 52 93 / 19%);
+  --motion-glow: rgb(132 105 187 / 12%); --shadow-paper: 0 3px 12px rgb(53 43 72 / 7%);
+  --shadow-header: 0 1px 0 rgb(67 52 93 / 9%); --shadow-panel: 0 1px 3px rgb(53 43 72 / 5%);
+}
+
+:root[data-theme="ocean"] {
+  --bg-app: #e8f1f0; --bg-solid: #fcfffe; --bg-translucent: rgb(248 253 252 / 96%);
+  --bg-shell: #f3f8f7; --bg-shell-glass: rgb(243 248 247 / 84%); --bg-sidebar: #dceae8;
+  --bg-panel: #fcfffe; --bg-panel-header: #e4efed; --bg-toolbar: #f9fcfb; --bg-format-toolbar: #eef5f3;
+  --bg-document: #fff; --bg-header: #eaf3f1; --fg-header: #26413e; --fg-header-secondary: #58716d;
+  --bg-editor-stage: #eaf2f0; --bg-reading-stage: #eaf2f0; --bg-subtle: #eff6f4; --bg-code: #f1f7f6;
+  --fg: #263735; --fg-secondary: #586d69; --fg-tertiary: #70827e;
+  --accent: #176e68; --accent-hover: #125a55; --accent-soft: rgb(23 110 104 / 10%); --accent-ring: rgb(23 110 104 / 31%);
+  --bg-header-action: #176e68; --bg-header-action-hover: #125a55; --fg-header-action: #fff;
+  --nav-bg: #dceae8; --nav-bg-end: #e7f0ee; --nav-fg: #29433f; --nav-muted: #5a716c;
+  --nav-accent: #176e68; --nav-surface: rgb(23 110 104 / 8%); --nav-separator: rgb(39 79 73 / 12%);
+  --separator: rgb(39 79 73 / 10%); --separator-strong: rgb(39 79 73 / 19%);
+  --motion-glow: rgb(63 149 137 / 12%); --shadow-paper: 0 3px 12px rgb(35 68 62 / 7%);
+  --shadow-header: 0 1px 0 rgb(39 79 73 / 9%); --shadow-panel: 0 1px 3px rgb(35 68 62 / 5%);
+}
+
+:root[data-theme="graphite"] {
+  --bg-app: #151819; --bg-solid: #25292a; --bg-translucent: rgb(33 37 38 / 96%);
+  --bg-shell: #1b1f20; --bg-shell-glass: rgb(27 31 32 / 88%); --bg-sidebar: #1b2021;
+  --bg-panel: #242829; --bg-panel-header: #2b3031; --bg-toolbar: #242829; --bg-format-toolbar: #202425;
+  --bg-document: #202425; --bg-header: #1b1f20; --fg-header: #eef1ed; --fg-header-secondary: #b6bcb7;
+  --bg-editor-stage: #191d1e; --bg-reading-stage: #191d1e; --bg-subtle: #303637; --bg-code: #1b2021;
+  --fg: #e8ece8; --fg-secondary: #b4bcb6; --fg-tertiary: #929b95;
+  --accent: #a8df87; --accent-hover: #c0eca4; --accent-soft: rgb(168 223 135 / 13%); --accent-ring: rgb(168 223 135 / 34%);
+  --bg-header-action: #a8df87; --bg-header-action-hover: #c0eca4; --fg-header-action: #1c2816;
+  --nav-bg: #191d1e; --nav-bg-end: #24292a; --nav-fg: #eef1ed; --nav-muted: #b5bcb7;
+  --nav-accent: #a8df87; --nav-surface: rgb(168 223 135 / 11%); --nav-separator: rgb(224 232 225 / 12%);
+  --separator: rgb(224 232 225 / 10%); --separator-strong: rgb(224 232 225 / 18%);
+  --motion-glow: rgb(173 222 148 / 11%); --shadow-paper: 0 3px 14px rgb(0 0 0 / 18%);
+  --shadow-header: 0 1px 0 rgb(224 232 225 / 9%); --shadow-panel: 0 1px 4px rgb(0 0 0 / 19%);
+}
+
 /* Reading style is orthogonal to the color palette, following Typora's theme
    approach of styling text hierarchy, quotations, tables and code together. */
 :root[data-reading-style="standard"] {
@@ -147,6 +195,24 @@
   --reading-font-code: var(--font-mono);
   --reading-paragraph-gap: 0.78em;
   --reading-list-gap: 0.12em;
+}
+:root[data-reading-style="academic"] {
+  --reading-font: "Noto Serif CJK SC", "Songti SC", "SimSun", Georgia, serif;
+  --reading-font-code: var(--font-mono);
+  --reading-paragraph-gap: 1.05em;
+  --reading-list-gap: 0.2em;
+}
+:root[data-reading-style="minimal"] {
+  --reading-font: var(--font-ui);
+  --reading-font-code: var(--font-mono);
+  --reading-paragraph-gap: 0.68em;
+  --reading-list-gap: 0.08em;
+}
+:root[data-reading-style="literary"] {
+  --reading-font: "Songti SC", "Noto Serif CJK SC", "SimSun", Georgia, serif;
+  --reading-font-code: var(--font-mono);
+  --reading-paragraph-gap: 1.2em;
+  --reading-list-gap: 0.26em;
 }
 
 :root[data-reading-style="editorial"] .markdown-body h1,
@@ -190,6 +256,47 @@
 :root[data-reading-style="technical"] .markdown-body pre,
 :root[data-reading-style="technical"] .markdown-body .table-scroll {
   border-radius: 8px;
+}
+:root[data-reading-style="academic"] .markdown-body h1 {
+  padding-bottom: 0.5em;
+  border-bottom: 3px double var(--separator-strong);
+  text-align: center;
+  letter-spacing: 0.04em;
+}
+:root[data-reading-style="academic"] .markdown-body h2 {
+  padding-bottom: 0.22em;
+  border-bottom: 1px solid var(--separator-strong);
+}
+:root[data-reading-style="academic"] .markdown-body p { text-align: justify; text-indent: 2em; }
+:root[data-reading-style="academic"] .markdown-body blockquote { margin-inline: 2em; }
+:root[data-reading-style="minimal"] .markdown-body h1,
+:root[data-reading-style="minimal"] .markdown-body h2,
+:root[data-reading-style="minimal"] .markdown-body h3 {
+  padding: 0;
+  border: 0;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+:root[data-reading-style="minimal"] .markdown-body h1 { font-size: 1.72em; }
+:root[data-reading-style="minimal"] .markdown-body blockquote {
+  padding-block: 0.15em;
+  background: transparent;
+}
+:root[data-reading-style="minimal"] .markdown-body pre,
+:root[data-reading-style="minimal"] .markdown-body .table-scroll { border-radius: 6px; box-shadow: none; }
+:root[data-reading-style="literary"] .markdown-body h1 {
+  margin-block: 1.15em 0.85em;
+  text-align: center;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+}
+:root[data-reading-style="literary"] .markdown-body h2,
+:root[data-reading-style="literary"] .markdown-body h3 { border: 0; font-weight: 600; }
+:root[data-reading-style="literary"] .markdown-body p { text-indent: 2em; }
+:root[data-reading-style="literary"] .markdown-body blockquote {
+  margin-inline: 1.5em;
+  padding-left: 1em;
+  font-style: italic;
 }
 
 .ui-icon { display: inline-block; flex: none; vertical-align: middle; }

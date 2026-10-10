@@ -3,7 +3,7 @@
 | 项 | 内容 |
 |---|---|
 | 文档性质 | **活文档**：记录「决定过什么」与「已做成什么」 |
-| 当前版本 | **spec v28**（2026-10-10） |
+| 当前版本 | **spec v29**（2026-10-10） |
 | 与需求文档的关系 | [`requirements.md`](requirements.md) 定义**要做什么**（R-xx / NFR-xx 编号为唯一需求标识）；本文档记录**决策轨迹、实现位置、验证方式与缺口** |
 | 更新时机 | **与代码改动同一个 commit 内更新**，不允许事后补 |
 
@@ -1110,10 +1110,19 @@ LF 表示单个换行字符，CRLF 表示回车加换行；这与 UTF-8 等文�
 
 **后果与验证边界**：S02 新增四主题 M2 文本与焦点/几何 Playwright 检查，8/8 通过；23 个文本目标每主题均达到 4.5:1，10 个焦点/选择目标每主题均记录机制与相邻面颜色，测试同时检查树行 hover/press 尺寸和减少动态模式。完整 28 图 after 矩阵与全量回归留待 S03；完整 WCAG AA 与跨机器/原生 UI 验证仍未完成。实现映射与截图见 [ui-design-refinement-acceptance.md](ui-design-refinement-acceptance.md)。
 
+#### D51 · 扩充配色与正文排版预设
+
+**触发**：已有主题主要覆盖蓝白、暖纸和两套深色；正文风格只有标准、书刊、技术。用户希望继续增加主题与文字风格，并指出主题应改变文字渲染，不应止于换色。
+
+**权衡与决定**：保持配色和阅读风格两个独立设置，让十种配色可与六种正文风格任意组合。新增雾紫、海盐和石墨三套完整语义色板；石墨映射深色方案，其余为浅色方案。新增学术、极简、随笔风格，分别使用首行缩进与两端对齐、克制的无衬线层级、以及衬线字与舒展引用。字体仍用系统本地回退，不下载资源。
+
+**后果与验证边界**：设置校验、主题色彩方案、控件与浏览器持久化同步扩展；E2E 检查新增配色的正文对比、文字风格渲染差异和刷新后的持久化。类型检查、845 项前端单测、106 项 Rust 测试和 214 项 Edge E2E 均通过。完整 WCAG AA 审计仍按第 7 节披露。
+
 ---
 
 ## 3. 实现清单（现状）
 
+2026-10-10 按 D51 增加雾紫、海盐、石墨配色，以及学术、极简、随笔文字风格；全量验证 845 前端单测、106 Rust 测试、214 Edge E2E 通过。
 2026-10-04 按 D50 更新主题表面、选择和焦点反馈；S02 的实现映射及 8 项聚焦检查见 [ui-design-refinement-acceptance.md](ui-design-refinement-acceptance.md)。
 
 2026-10-02 按 D49 增补草稿/历史恢复、最近文件、PNG、表格操作、Windows 文件关联和只读 Git；用法及边界见 [feature-completion.md](feature-completion.md)，最新执行结果及 EXE 身份见 [feature-completion-release.md](feature-completion-release.md)。
@@ -1165,11 +1174,11 @@ LF 表示单个换行字符，CRLF 表示回车加换行；这与 UTF-8 等文�
 | `components/Outline.tsx` | 大纲：标题列表、层级缩进、点击滚动（R-22） | `Outline.test.tsx` |
 | `components/ResizeHandle.tsx` | 面板尺寸手柄（R-39）：竖/横两个方向、尺寸写进 CSS 变量（拖动不走 React）、上下限同时受配置与「另一侧留白」约束、双击复位、方向键可调 | `ResizeHandle.test.tsx` |
 | `components/SplitHandle.tsx` | 分屏分隔条（R-36）：拖动时直接改容器列定义（不走 React）、两侧最小宽度、双击复位、方向键可调 | `SplitHandle.test.tsx` |
-| `components/SettingsPopover.tsx` | 设置面板：系统/纯白/蓝白/暖纸/深色、字号/行高/宽度/缩放（R-26/R-27） | `SettingsPopover.test.tsx` |
+| `components/SettingsPopover.tsx` | 设置面板：十种配色预设、六种正文排版风格、字号/行高/宽度/缩放（R-26/R-27） | `SettingsPopover.test.tsx` |
 | `components/StatusBar.tsx` | 状态栏：工作区、路径、光标、字数、保存状态 | 由 `App.test.tsx` 覆盖 |
 | `editor/commands.ts` | **命令层（纯函数）**：标题格式、公式块/行内公式/表格/代码块/引用/任务列表/链接/图片/分隔线、包裹标记、清除嵌套行内格式；输入 `EditorState` 输出事务规格，可无 DOM 单测 | `commands.test.ts` |
 | `components/EditorToolbar.tsx` | 文档区工具栏（R-38）：格式下拉（正文/H1–H6）、插入下拉、加粗/斜体/链接按钮、快捷键提示 | `EditorToolbar.test.tsx` |
-| `settings/settings.ts` | 设置类型、默认值、localStorage 读写与**逐字段校验**（R-02/R-26/R-27/R-36/R-39） | `settings.test.ts` |
+| `settings/settings.ts` | 设置类型、十种配色和六种正文风格、默认值、localStorage 读写与**逐字段校验**（R-02/R-26/R-27/R-36/R-39） | `settings.test.ts` |
 | `settings/useSettings.ts` | 设置状态 + 主题应用（light-dark()/color-scheme）+ 阅读排版变量 + 系统主题实时跟随 | `useSettings.test.ts` |
 | `test/FakeSourceEditor.tsx` | **编辑器替身**（同接口、行为对齐旧 textarea），供上层逻辑测试使用 | 被 `vi.mock` 引用 |
 | `markdown/render.ts` | **Markdown → 安全 HTML**：remark/rehype 管线、保守公式识别与源码映射、净化白名单扩展（含 MathML 与 data:/mdasset: 协议）、KaTeX style 收窄、编辑区间（R-40/R-41）、表格容器、远程图片拦截、工作区图片 URL 重写、锚点解析 | `render.test.ts` |
@@ -1466,6 +1475,11 @@ P0 功能状态见 p0-acceptance.md；R-45–R-47 的用法/限制见 p1-feature
 ---
 
 ## 8. 变更记录
+
+### spec v29（2026-10-10）
+
+- 新增雾紫、海盐、石墨三套主题色板，增加学术、极简、随笔三种正文排版；颜色与文字风格可独立搭配并持久保存。
+- 更新主题缩略图、正文风格样张、设置入口、说明文档与明暗映射；`npm run verify` 通过（TypeScript、845 前端单测、106 Rust 测试），无界面 Edge 全量回归 214/214 通过；发布 EXE 嵌入检查见构建结果。
 
 ### spec v28（2026-10-10）
 

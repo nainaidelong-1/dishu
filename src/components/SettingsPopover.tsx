@@ -28,12 +28,18 @@ const THEME_OPTIONS: Array<[ThemeMode, string]> = [
   ["dark", "深色"],
   ["sage", "苔绿"],
   ["midnight", "午夜蓝"],
+  ["lavender", "雾紫"],
+  ["ocean", "海盐"],
+  ["graphite", "石墨"],
 ];
 
 const READING_STYLE_OPTIONS: Array<[ReadingStyle, string, string]> = [
   ["standard", "标准", "均衡易读"],
   ["editorial", "书刊", "衬线与章节层级"],
   ["technical", "技术", "紧凑与代码优先"],
+  ["academic", "学术", "适合论文与长文"],
+  ["minimal", "极简", "克制留白与清晰层次"],
+  ["literary", "随笔", "衬线字体与舒展段落"],
 ];
 
 function sliderStyle(value: number, range: { min: number; max: number }): CSSProperties {

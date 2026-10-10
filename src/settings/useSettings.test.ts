@@ -174,12 +174,21 @@ describe("useSettings", () => {
     expect(document.documentElement).toHaveClass("theme-light");
   });
 
-  it("新增苔绿与午夜蓝主题使用正确的浏览器色彩方案", () => {
+  it("新增配色把亮色和深色预设映射到正确的浏览器色彩方案", () => {
     applyTheme("sage");
     expect(document.documentElement).toHaveAttribute("data-theme", "sage");
     expect(document.documentElement).toHaveClass("theme-light");
+    applyTheme("lavender");
+    expect(document.documentElement).toHaveAttribute("data-theme", "lavender");
+    expect(document.documentElement).toHaveClass("theme-light");
+    applyTheme("ocean");
+    expect(document.documentElement).toHaveAttribute("data-theme", "ocean");
+    expect(document.documentElement).toHaveClass("theme-light");
     applyTheme("midnight");
     expect(document.documentElement).toHaveAttribute("data-theme", "midnight");
+    expect(document.documentElement).toHaveClass("theme-dark");
+    applyTheme("graphite");
+    expect(document.documentElement).toHaveAttribute("data-theme", "graphite");
     expect(document.documentElement).toHaveClass("theme-dark");
   });
 
@@ -189,6 +198,9 @@ describe("useSettings", () => {
     act(() => { result.current.update({ readingStyle: "editorial" }); });
     expect(document.documentElement.dataset.readingStyle).toBe("editorial");
     expect(JSON.parse(localStorage.getItem("mdreader.settings.v1")!).readingStyle).toBe("editorial");
+    act(() => { result.current.update({ readingStyle: "literary" }); });
+    expect(document.documentElement.dataset.readingStyle).toBe("literary");
+    expect(JSON.parse(localStorage.getItem("mdreader.settings.v1")!).readingStyle).toBe("literary");
   });
 
   it("自适应模式下宽度是「跟随容器 + 软上限」（R-27）", () => {

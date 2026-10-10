@@ -14,6 +14,19 @@ async function setSlider(page: Page, id: string, stepsFromMin: number): Promise<
   for (let i = 0; i < stepsFromMin; i += 1) await slider.press("ArrowRight");
 }
 
+function contrastRatio(first: string, second: string): number {
+  const luminance = (color: string): number => {
+    const channels = color.match(/[\d.]+/g)?.slice(0, 3).map(Number) ?? [0, 0, 0];
+    const linear = channels.map(value => {
+      const channel = value / 255;
+      return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+    });
+    return linear[0]! * 0.2126 + linear[1]! * 0.7152 + linear[2]! * 0.0722;
+  };
+  const a = luminance(first), b = luminance(second);
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+}
+
 async function pageGeometry(page: Page) {
   return page.getByTestId("preview").evaluate((preview) => {
     const paper = preview.querySelector(".markdown-body")!;
@@ -163,6 +176,48 @@ test("Typora-inspired palettes and text styles change colors and document typogr
   await page.getByTestId("open-settings").click();
   await expect(page.getByTestId("theme-sage")).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByTestId("reading-style-technical")).toHaveAttribute("aria-pressed", "true");
+});
+
+test("expanded palettes keep readable contrast and new reading styles visibly change typography", async ({ page }) => {
+  await page.getByTestId("open-settings").click();
+  const palettes = [
+    { id: "lavender", scheme: "theme-light" },
+    { id: "ocean", scheme: "theme-light" },
+    { id: "graphite", scheme: "theme-dark" },
+  ] as const;
+  const headerColors: string[] = [];
+  for (const palette of palettes) {
+    await page.getByTestId(`theme-${palette.id}`).click();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", palette.id);
+    await expect(page.locator("html")).toHaveClass(new RegExp(palette.scheme));
+    const colors = await page.locator(".markdown-body p").first().evaluate(paragraph => ({
+      foreground: getComputedStyle(paragraph).color,
+      background: getComputedStyle(paragraph.closest(".preview")!).backgroundColor,
+    }));
+    expect(contrastRatio(colors.foreground, colors.background), palette.id).toBeGreaterThanOrEqual(4.5);
+    headerColors.push(await page.locator(".app-header").evaluate(element => getComputedStyle(element).backgroundColor));
+  }
+  expect(new Set(headerColors).size).toBe(3);
+
+  await page.getByTestId("reading-style-academic").click();
+  const academic = await page.locator(".markdown-body").evaluate(body => ({
+    font: getComputedStyle(body).fontFamily,
+    alignment: getComputedStyle(body.querySelector("p")!).textAlign,
+  }));
+  expect(academic.font).toContain("Noto Serif CJK SC");
+  expect(academic.alignment).toBe("justify");
+
+  await page.getByTestId("reading-style-minimal").click();
+  const minimalFont = await page.locator(".markdown-body").evaluate(body => getComputedStyle(body).fontFamily);
+  expect(minimalFont).not.toBe(academic.font);
+  await page.getByTestId("reading-style-literary").click();
+  await expect(page.locator(".markdown-body p").first()).toHaveCSS("text-indent", "32px");
+  await expect(page.locator(".markdown-body h1")).toHaveCSS("text-align", "center");
+
+  await page.reload();
+  await page.getByTestId("open-settings").click();
+  await expect(page.getByTestId("theme-graphite")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByTestId("reading-style-literary")).toHaveAttribute("aria-pressed", "true");
 });
 
 test("small windows keep settings reachable and split previews fit at 200% zoom", async ({ page }) => {

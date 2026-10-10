@@ -64,7 +64,7 @@ describe("parseSettings", () => {
   });
 
   it("主题预设与旧的亮暗主题都能保存读取", () => {
-    for (const theme of ["white", "warm", "light", "dark", "sage", "midnight", "system"] as const) {
+    for (const theme of ["white", "warm", "light", "dark", "sage", "midnight", "lavender", "ocean", "graphite", "system"] as const) {
       expect(parseSettings({ theme }).theme).toBe(theme);
     }
   });
@@ -72,6 +72,9 @@ describe("parseSettings", () => {
   it("文字风格独立持久化，非法值回落到标准风格", () => {
     expect(parseSettings({ readingStyle: "editorial" }).readingStyle).toBe("editorial");
     expect(parseSettings({ readingStyle: "technical" }).readingStyle).toBe("technical");
+    expect(parseSettings({ readingStyle: "academic" }).readingStyle).toBe("academic");
+    expect(parseSettings({ readingStyle: "minimal" }).readingStyle).toBe("minimal");
+    expect(parseSettings({ readingStyle: "literary" }).readingStyle).toBe("literary");
     expect(parseSettings({ readingStyle: "unknown" }).readingStyle).toBe("standard");
   });
 
