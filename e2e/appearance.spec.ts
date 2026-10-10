@@ -130,6 +130,41 @@ test("theme presets change the entire workspace and persist with page sizing", a
   await page.screenshot({ path: "test-results/appearance/preview-pure-white.png", animations: "disabled" });
 });
 
+test("Typora-inspired palettes and text styles change colors and document typography independently", async ({ page }) => {
+  await page.getByTestId("open-settings").click();
+
+  await page.getByTestId("theme-sage").click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "sage");
+  await expect(page.locator("html")).toHaveClass(/theme-light/);
+  const sage = await page.locator(".app-header").evaluate((element) => getComputedStyle(element).backgroundColor);
+
+  await page.getByTestId("theme-midnight").click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "midnight");
+  await expect(page.locator("html")).toHaveClass(/theme-dark/);
+  const midnight = await page.locator(".app-header").evaluate((element) => getComputedStyle(element).backgroundColor);
+  expect(sage).not.toBe(midnight);
+
+  await page.getByTestId("theme-sage").click();
+  await page.getByTestId("reading-style-editorial").click();
+  await expect(page.locator("html")).toHaveAttribute("data-reading-style", "editorial");
+  const editorial = await page.locator(".markdown-body").evaluate((body) => ({
+    font: getComputedStyle(body).fontFamily,
+    headingRule: getComputedStyle(body.querySelector("h1")!).borderBottomStyle,
+  }));
+  expect(editorial.font).toContain("Georgia");
+  expect(editorial.headingRule).toBe("solid");
+
+  await page.getByTestId("reading-style-technical").click();
+  await expect(page.locator("html")).toHaveAttribute("data-reading-style", "technical");
+  const technicalRule = await page.locator(".markdown-body h2").evaluate((heading) => getComputedStyle(heading).borderLeftWidth);
+  expect(technicalRule).toBe("3px");
+
+  await page.reload();
+  await page.getByTestId("open-settings").click();
+  await expect(page.getByTestId("theme-sage")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByTestId("reading-style-technical")).toHaveAttribute("aria-pressed", "true");
+});
+
 test("small windows keep settings reachable and split previews fit at 200% zoom", async ({ page }) => {
   await page.setViewportSize({ width: 600, height: 600 });
   await page.getByTestId("view-mode-select").selectOption("split");

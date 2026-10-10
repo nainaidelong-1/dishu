@@ -35,6 +35,11 @@ describe("SettingsPopover", () => {
     expect(screen.getByTestId("theme-dark")).toBeInTheDocument();
     expect(screen.getByTestId("theme-white")).toHaveAccessibleName("纯白");
     expect(screen.getByTestId("theme-warm")).toHaveAccessibleName("暖纸");
+    expect(screen.getByTestId("theme-sage")).toHaveAccessibleName("苔绿");
+    expect(screen.getByTestId("theme-midnight")).toHaveAccessibleName("午夜蓝");
+    expect(screen.getByTestId("reading-style-standard")).toBeInTheDocument();
+    expect(screen.getByTestId("reading-style-editorial")).toHaveAccessibleName("书刊：衬线与章节层级");
+    expect(screen.getByTestId("reading-style-technical")).toHaveAccessibleName("技术：紧凑与代码优先");
     expect(screen.getByTestId("reading-zoom")).toHaveAccessibleName("页面缩放");
     expect(screen.getByTestId("reading-width-auto")).toHaveAccessibleName("自适应");
     expect(screen.getByTestId("reading-width-fixed")).toHaveAccessibleName("自定义");
@@ -54,6 +59,12 @@ describe("SettingsPopover", () => {
     const { handlers } = setup();
     fireEvent.click(screen.getByTestId("theme-dark"));
     expect(handlers.onChange).toHaveBeenCalledWith({ theme: "dark" });
+  });
+
+  it("切换阅读文字风格抛出独立设置值", () => {
+    const { handlers } = setup();
+    fireEvent.click(screen.getByTestId("reading-style-editorial"));
+    expect(handlers.onChange).toHaveBeenCalledWith({ readingStyle: "editorial" });
   });
 
   it("一键应用主题预设", () => {

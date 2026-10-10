@@ -14,7 +14,7 @@ import { useCallback, useEffect, useState } from "react";
 import { loadSettings, saveSettings, READING_AUTO_MAX_CH, type Settings } from "./settings";
 
 export function resolveTheme(mode: Settings["theme"]): "light" | "dark" {
-  if (mode !== "system") return mode === "dark" ? "dark" : "light";
+  if (mode !== "system") return mode === "dark" || mode === "midnight" ? "dark" : "light";
   return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 }
 
@@ -52,6 +52,7 @@ export function applyReadingStyle(settings: Settings): void {
   root.style.setProperty("--leading-read", String(settings.lineHeight));
   root.style.setProperty("--reading-size", `${settings.readingSize}px`);
   root.style.setProperty("--reading-zoom", String(settings.readingZoom / 100));
+  root.dataset.readingStyle = settings.readingStyle;
 }
 
 export function useSettings(): {
@@ -82,7 +83,7 @@ export function useSettings(): {
   // 阅读排版：写入根元素变量
   useEffect(() => {
     applyReadingStyle(settings);
-  }, [settings.readingSize, settings.readingZoom, settings.readingMeasure, settings.readingWidthMode, settings.lineHeight]);
+  }, [settings.readingStyle, settings.readingSize, settings.readingZoom, settings.readingMeasure, settings.readingWidthMode, settings.lineHeight]);
 
   // 面板尺寸（R-39）：同样写变量，拖拽手柄在拖动时直接改这几个变量
   useEffect(() => {

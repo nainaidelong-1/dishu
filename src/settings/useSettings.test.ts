@@ -55,6 +55,7 @@ afterEach(() => {
   systemPrefersDark = false;
   document.documentElement.className = "";
   delete document.documentElement.dataset.theme;
+  delete document.documentElement.dataset.readingStyle;
   document.documentElement.style.cssText = "";
   // 主题在用例之间会写 localStorage，不清掉会污染下一个用例的初始值
   window.localStorage.clear();
@@ -67,6 +68,8 @@ describe("resolveTheme", () => {
     expect(resolveTheme("dark")).toBe("dark");
     expect(resolveTheme("white")).toBe("light");
     expect(resolveTheme("warm")).toBe("light");
+    expect(resolveTheme("sage")).toBe("light");
+    expect(resolveTheme("midnight")).toBe("dark");
   });
 
   it("跟随系统读 matchMedia", () => {
@@ -169,6 +172,23 @@ describe("useSettings", () => {
       setSystemTheme(true);
     });
     expect(document.documentElement).toHaveClass("theme-light");
+  });
+
+  it("新增苔绿与午夜蓝主题使用正确的浏览器色彩方案", () => {
+    applyTheme("sage");
+    expect(document.documentElement).toHaveAttribute("data-theme", "sage");
+    expect(document.documentElement).toHaveClass("theme-light");
+    applyTheme("midnight");
+    expect(document.documentElement).toHaveAttribute("data-theme", "midnight");
+    expect(document.documentElement).toHaveClass("theme-dark");
+  });
+
+  it("文字风格应用到根元素并随设置变化", () => {
+    mockMatchMedia();
+    const { result } = renderHook(() => useSettings());
+    act(() => { result.current.update({ readingStyle: "editorial" }); });
+    expect(document.documentElement.dataset.readingStyle).toBe("editorial");
+    expect(JSON.parse(localStorage.getItem("mdreader.settings.v1")!).readingStyle).toBe("editorial");
   });
 
   it("自适应模式下宽度是「跟随容器 + 软上限」（R-27）", () => {

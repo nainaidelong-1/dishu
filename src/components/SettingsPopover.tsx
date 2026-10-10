@@ -5,7 +5,7 @@
  */
 
 import type { CSSProperties, ReactNode } from "react";
-import type { Settings, ThemeMode } from "../settings/settings";
+import type { ReadingStyle, Settings, ThemeMode } from "../settings/settings";
 import { Icon } from "./Icon";
 import {
   READING_MEASURE_RANGE,
@@ -26,6 +26,14 @@ const THEME_OPTIONS: Array<[ThemeMode, string]> = [
   ["light", "蓝白"],
   ["warm", "暖纸"],
   ["dark", "深色"],
+  ["sage", "苔绿"],
+  ["midnight", "午夜蓝"],
+];
+
+const READING_STYLE_OPTIONS: Array<[ReadingStyle, string, string]> = [
+  ["standard", "标准", "均衡易读"],
+  ["editorial", "书刊", "衬线与章节层级"],
+  ["technical", "技术", "紧凑与代码优先"],
 ];
 
 function sliderStyle(value: number, range: { min: number; max: number }): CSSProperties {
@@ -58,6 +66,28 @@ export function SettingsPopover({ settings, onChange, onClose, integration }: Se
             >
               <span className={`theme-swatch theme-swatch--${value}`} aria-hidden="true"><span><i /><i /><i /></span></span>
               <span className="theme-choice-label">{label}<Icon name="check" size={13} /></span>
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="settings-row">
+        <span className="settings-label" id="settings-reading-style-label">文字风格</span>
+        <div className="reading-style-choices" role="group" aria-labelledby="settings-reading-style-label">
+          {READING_STYLE_OPTIONS.map(([value, label, description]) => (
+            <button
+              key={value}
+              type="button"
+              className={`reading-style-choice reading-style-choice--${value}${settings.readingStyle === value ? " is-active" : ""}`}
+              aria-label={`${label}：${description}`}
+              aria-pressed={settings.readingStyle === value}
+              onClick={() => onChange({ readingStyle: value })}
+              data-testid={`reading-style-${value}`}
+            >
+              <span className={`reading-style-sample reading-style-sample--${value}`} aria-hidden="true">
+                <b>Aa</b><i /><i /><i />
+              </span>
+              <span className="reading-style-choice-label">{label}</span>
+              <small>{description}</small>
             </button>
           ))}
         </div>

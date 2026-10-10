@@ -97,6 +97,101 @@
   --motion-glow: rgb(138 99 58 / 13%);
 }
 
+:root[data-theme="sage"] {
+  --bg-app: #e9f0e7; --bg-solid: #fbfcf8; --bg-translucent: rgb(249 252 246 / 96%);
+  --bg-shell: #f2f6ef; --bg-shell-glass: rgb(242 246 239 / 82%); --bg-sidebar: #e1eadf;
+  --bg-panel: #fbfcf8; --bg-panel-header: #e6eee3; --bg-toolbar: #f6f9f3; --bg-format-toolbar: #edf3ea;
+  --bg-document: #fffefa; --bg-header: #e1ebdf; --fg-header: #2d4533; --fg-header-secondary: #5b705d;
+  --bg-editor-stage: #edf3ea; --bg-reading-stage: #edf3ea; --bg-subtle: #eef4eb; --bg-code: #f0f5ed;
+  --fg: #29372b; --fg-secondary: #5f7060; --fg-tertiary: #738375;
+  --accent: #557b5b; --accent-hover: #416747; --accent-soft: rgb(85 123 91 / 12%); --accent-ring: rgb(85 123 91 / 34%);
+  --bg-header-action: #557b5b; --bg-header-action-hover: #416747; --fg-header-action: #fff;
+  --nav-bg: #dce8da; --nav-bg-end: #e5eee2; --nav-fg: #304735; --nav-muted: #607763;
+  --nav-accent: #557b5b; --nav-surface: rgb(85 123 91 / 9%); --nav-separator: rgb(59 91 63 / 12%);
+  --separator: rgb(55 83 58 / 11%); --separator-strong: rgb(55 83 58 / 20%);
+  --motion-glow: rgb(93 139 100 / 12%); --shadow-paper: 0 3px 12px rgb(45 69 48 / 8%);
+  --shadow-header: 0 1px 0 rgb(55 83 58 / 10%); --shadow-panel: 0 1px 3px rgb(45 69 48 / 5%);
+}
+
+:root[data-theme="midnight"] {
+  --bg-app: #121521; --bg-solid: #22263a; --bg-translucent: rgb(28 32 48 / 96%);
+  --bg-shell: #191d2d; --bg-shell-glass: rgb(25 29 45 / 84%); --bg-sidebar: #191e30;
+  --bg-panel: #20253a; --bg-panel-header: #252b42; --bg-toolbar: #20253a; --bg-format-toolbar: #1c2134;
+  --bg-document: #1b2032; --bg-header: #171c2d; --fg-header: #f0eefb; --fg-header-secondary: #bebbd4;
+  --bg-editor-stage: #171c2b; --bg-reading-stage: #171c2b; --bg-subtle: #2b3048; --bg-code: #181d2e;
+  --fg: #eeedf7; --fg-secondary: #b7b5cb; --fg-tertiary: #9694ac;
+  --accent: #b7a8ff; --accent-hover: #d0c7ff; --accent-soft: rgb(183 168 255 / 15%); --accent-ring: rgb(183 168 255 / 38%);
+  --bg-header-action: #b7a8ff; --bg-header-action-hover: #c8bdff; --fg-header-action: #211c3b;
+  --nav-bg: #171b2c; --nav-bg-end: #20243a; --nav-fg: #f0eefb; --nav-muted: #b6b3cc;
+  --nav-accent: #c2b7ff; --nav-surface: rgb(183 168 255 / 13%); --nav-separator: rgb(223 219 255 / 12%);
+  --separator: rgb(223 219 255 / 11%); --separator-strong: rgb(223 219 255 / 19%);
+  --motion-glow: rgb(185 172 255 / 13%); --shadow-paper: 0 3px 14px rgb(0 0 0 / 16%);
+  --shadow-header: 0 1px 0 rgb(223 219 255 / 10%); --shadow-panel: 0 1px 4px rgb(0 0 0 / 18%);
+}
+
+/* Reading style is orthogonal to the color palette, following Typora's theme
+   approach of styling text hierarchy, quotations, tables and code together. */
+:root[data-reading-style="standard"] {
+  --reading-font: var(--font-read);
+  --reading-paragraph-gap: var(--space-4);
+  --reading-list-gap: var(--space-1);
+}
+:root[data-reading-style="editorial"] {
+  --reading-font: Georgia, "Noto Serif CJK SC", "Songti SC", "SimSun", serif;
+  --reading-font-code: var(--font-mono);
+  --reading-paragraph-gap: 1.05em;
+  --reading-list-gap: 0.22em;
+}
+:root[data-reading-style="technical"] {
+  --reading-font: var(--font-read);
+  --reading-font-code: var(--font-mono);
+  --reading-paragraph-gap: 0.78em;
+  --reading-list-gap: 0.12em;
+}
+
+:root[data-reading-style="editorial"] .markdown-body h1,
+:root[data-reading-style="editorial"] .markdown-body h2,
+:root[data-reading-style="editorial"] .markdown-body h3,
+:root[data-reading-style="editorial"] .markdown-body h4 {
+  font-family: var(--reading-font);
+  font-weight: 700;
+  letter-spacing: 0;
+}
+:root[data-reading-style="editorial"] .markdown-body h1 {
+  padding-bottom: 0.3em;
+  border-bottom: 1px solid var(--separator-strong);
+}
+:root[data-reading-style="editorial"] .markdown-body h2 {
+  padding-bottom: 0.2em;
+  border-bottom: 1px solid var(--separator);
+}
+:root[data-reading-style="editorial"] .markdown-body blockquote {
+  border-left-color: var(--accent);
+  font-style: italic;
+}
+:root[data-reading-style="technical"] .markdown-body h1 {
+  padding-bottom: 0.2em;
+  border-bottom: 2px solid var(--accent);
+  font-weight: 750;
+  letter-spacing: -0.035em;
+}
+:root[data-reading-style="technical"] .markdown-body h2,
+:root[data-reading-style="technical"] .markdown-body h3 {
+  padding-left: 0.55em;
+  border-left: 3px solid var(--accent);
+  letter-spacing: -0.01em;
+}
+:root[data-reading-style="technical"] .markdown-body blockquote {
+  padding: 0.65em 0.9em;
+  border-left-color: var(--accent);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  background: var(--bg-subtle);
+}
+:root[data-reading-style="technical"] .markdown-body pre,
+:root[data-reading-style="technical"] .markdown-body .table-scroll {
+  border-radius: 8px;
+}
+
 .ui-icon { display: inline-block; flex: none; vertical-align: middle; }
 .app-header {
   position: relative; height: 48px; min-height: 48px; flex-wrap: nowrap;

@@ -117,6 +117,10 @@
   --reading-size: 16px;
   --reading-zoom: 1;
   --reading-gutter: 32px;
+  --reading-paragraph-gap: var(--space-4);
+  --reading-list-gap: var(--space-1);
+  --reading-font: var(--font-read);
+  --reading-font-code: var(--font-mono);
 
   --ease-out: cubic-bezier(0.32, 0.72, 0, 1);
   --dur-fast: 120ms;
@@ -1376,7 +1380,7 @@ body {
   max-width: var(--reading-measure);
   margin: 0 auto;
   padding: var(--space-6) var(--space-6) var(--space-7);
-  font-family: var(--font-read);
+  font-family: var(--reading-font);
   font-size: var(--reading-size);
   line-height: var(--leading-read);
   color: var(--fg);
@@ -1471,17 +1475,17 @@ body {
 }
 
 .markdown-body p {
-  margin: 0 0 var(--space-4);
+  margin: 0 0 var(--reading-paragraph-gap);
 }
 
 .markdown-body ul,
 .markdown-body ol {
-  margin: 0 0 var(--space-4);
+  margin: 0 0 var(--reading-paragraph-gap);
   padding-left: 1.5em;
 }
 
 .markdown-body li {
-  margin-bottom: var(--space-1);
+  margin-bottom: var(--reading-list-gap);
 }
 
 .markdown-body li > ul,
@@ -1558,7 +1562,7 @@ body {
 /* 行内代码 */
 .markdown-body code {
   padding: 0.15em 0.4em;
-  font-family: var(--font-mono);
+  font-family: var(--reading-font-code);
   font-size: 0.875em;
   background: var(--bg-subtle);
   border-radius: var(--radius-xs);
@@ -2351,7 +2355,33 @@ body {
 .theme-swatch--light { --swatch-header: #d2e5ff; --swatch-stage: #edf3fc; --swatch-sidebar: #dfe7f1; --swatch-paper: #ffffff; }
 .theme-swatch--warm { --swatch-header: #eee5d4; --swatch-stage: #f7f2e9; --swatch-sidebar: #eee7da; --swatch-paper: #fffdf7; }
 .theme-swatch--dark { --swatch-header: #111c29; --swatch-stage: #17222e; --swatch-sidebar: #243345; --swatch-paper: #37485b; }
+.theme-swatch--sage { --swatch-header: #e1ebdf; --swatch-stage: #edf3ea; --swatch-sidebar: #dce8da; --swatch-paper: #fffefa; }
+.theme-swatch--midnight { --swatch-header: #171c2d; --swatch-stage: #171c2b; --swatch-sidebar: #191e30; --swatch-paper: #22263a; }
 .theme-swatch--system { --swatch-header: linear-gradient(90deg, #d2e5ff 50%, #111c29 50%); --swatch-stage: linear-gradient(90deg, #edf3fc 50%, #17222e 50%); --swatch-sidebar: #dfe7f1; --swatch-paper: linear-gradient(90deg, #ffffff 25%, #37485b 25%); }
+
+.reading-style-choices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.reading-style-choice {
+  display: grid; min-width: 0; gap: 4px; padding: 6px; text-align: left;
+  color: var(--fg-secondary); background: var(--bg-solid);
+  border: 1px solid var(--separator-strong); border-radius: 9px; cursor: pointer;
+  transition: border-color var(--dur-fast), background var(--dur-fast), transform var(--dur-fast);
+}
+.reading-style-choice:hover { background: var(--bg-hover); }
+.reading-style-choice.is-active { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
+.reading-style-choice:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.reading-style-sample {
+  display: grid; align-content: center; gap: 2px; height: 38px; overflow: hidden;
+  padding: 3px 6px; color: var(--fg); background: var(--bg-subtle); border-radius: 5px;
+}
+.reading-style-sample b { width: fit-content; font: 650 13px/1 var(--font-read); }
+.reading-style-sample i { width: 82%; height: 2px; background: var(--fg-tertiary); opacity: .45; }
+.reading-style-sample i:last-child { width: 58%; }
+.reading-style-sample--editorial b { font-family: Georgia, "Noto Serif CJK SC", "Songti SC", "SimSun", serif; font-size: 16px; font-weight: 700; }
+.reading-style-sample--editorial i:nth-of-type(1) { height: 1px; width: 92%; background: var(--accent); opacity: .75; }
+.reading-style-sample--technical b { font: 700 11px/1 var(--font-mono); letter-spacing: -.04em; }
+.reading-style-sample--technical i:nth-of-type(1) { width: 88%; height: 3px; background: var(--accent); opacity: .8; }
+.reading-style-choice-label { color: var(--fg); font-size: 11px; font-weight: 600; }
+.reading-style-choice small { color: var(--fg-tertiary); font-size: 9px; line-height: 1.3; }
 
 .settings-zoom-controls { display: flex; align-items: center; gap: 8px; }
 .settings-zoom-controls .settings-slider { min-width: 0; flex: 1; }

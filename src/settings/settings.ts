@@ -9,14 +9,17 @@
  * 直接 `JSON.parse` 后信任是常见的事故来源。这里逐字段校验，非法就回落默认值。
  */
 
-export type ThemeMode = "system" | "light" | "dark" | "white" | "warm";
+export type ThemeMode = "system" | "light" | "dark" | "white" | "warm" | "sage" | "midnight";
+export type ReadingStyle = "standard" | "editorial" | "technical";
 
 /** 阅读宽度模式（R-27）：自适应跟随预览区宽度，或固定字符宽度 */
 export type ReadingWidthMode = "auto" | "fixed";
 
 export interface Settings {
-  /** 跟随系统 / 蓝白 / 深色 / 纯白 / 暖纸 */
+  /** 跟随系统和内置配色预设 */
   theme: ThemeMode;
+  /** Markdown 正文的文字与结构风格；独立于颜色主题 */
+  readingStyle: ReadingStyle;
   tabSize: number;
   lineHeight: number;
   verticalSplit: boolean;
@@ -45,6 +48,7 @@ export const SETTINGS_KEY = "mdreader.settings.v1";
 
 export const DEFAULT_SETTINGS: Settings = {
   theme: "system",
+  readingStyle: "standard",
   tabSize: 2,
   lineHeight: 1.8,
   verticalSplit: false,
@@ -81,7 +85,8 @@ export const SPLIT_RATIO_RANGE = { min: 0.15, max: 0.85 } as const;
 export const SIDEBAR_WIDTH_RANGE = { min: 180, max: 480 } as const;
 export const OUTLINE_HEIGHT_RANGE = { min: 120, max: 420 } as const;
 
-const THEME_MODES: ThemeMode[] = ["system", "light", "dark", "white", "warm"];
+const THEME_MODES: ThemeMode[] = ["system", "light", "dark", "white", "warm", "sage", "midnight"];
+const READING_STYLES: ReadingStyle[] = ["standard", "editorial", "technical"];
 // The retired "full" value falls back to auto when loading older preferences.
 const READING_WIDTH_MODES: ReadingWidthMode[] = ["auto", "fixed"];
 
@@ -104,6 +109,9 @@ export function parseSettings(raw: unknown): Settings {
   const theme = THEME_MODES.includes(source.theme as ThemeMode)
     ? (source.theme as ThemeMode)
     : DEFAULT_SETTINGS.theme;
+  const readingStyle = READING_STYLES.includes(source.readingStyle as ReadingStyle)
+    ? (source.readingStyle as ReadingStyle)
+    : DEFAULT_SETTINGS.readingStyle;
 
   const size = toInt(source.readingSize);
   const zoom = toInt(source.readingZoom);
@@ -111,6 +119,7 @@ export function parseSettings(raw: unknown): Settings {
 
   return {
     theme,
+    readingStyle,
     tabSize: clamp(toInt(source.tabSize) ?? 2, 1, 8),
     lineHeight: typeof source.lineHeight === "number" && Number.isFinite(source.lineHeight) ? clamp(source.lineHeight, 1.2, 2.4) : 1.8,
     verticalSplit: source.verticalSplit === true,
