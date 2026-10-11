@@ -196,7 +196,7 @@ describe("阅读书签与位置记忆文档", () => {
     expect(readingLibrary).toContain("重开后尚未操作正文的分屏");
   });
   it("保留需求当前版本、记录主题收敛决策与 UI refinement 验收", () => {
-    expect(requirements).toContain("| 文档版本 | **v0.23** |");
+    expect(requirements).toContain("| 文档版本 | **v0.24** |");
     expect(requirements).toContain("### v0.22（2026-10-11）");
     expect(requirements).toContain("### v0.21（2026-10-02）");
     expect(requirements).toContain("### v0.20（2026-10-01）");
@@ -205,13 +205,16 @@ describe("阅读书签与位置记忆文档", () => {
     expect(requirements).toContain("| R-49 | 关闭后阅读位置记忆 |");
     expect(requirements).toContain("| R-56 | Git 状态与差异查看 |");
     expect(requirements).toContain("| R-57 | Markdown 导出 Word |");
-    expect(spec).toContain("| 当前版本 | **spec v32");
+    expect(spec).toContain("| 当前版本 | **spec v33");
     expect(spec).toContain("#### D49 ·");
     expect(spec).toContain("#### D50 ·");
     expect(spec).toContain("#### D51 ·");
     expect(spec).toContain("#### D52 ·");
     expect(spec).toContain("#### D53 ·");
     expect(spec).toContain("#### D54 ·");
+    expect(spec).toContain("#### D55 ·");
+    expect(spec).toContain("### spec v33（2026-10-11）");
+    expect(requirements).toContain("### v0.24（2026-10-11）");
     expect(spec).toContain("### spec v32（2026-10-11）");
     expect(requirements).toContain("### v0.23（2026-10-11）");
     expect(requirements).toContain("| R-58 | 设置分类与明确保存 |");

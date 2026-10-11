@@ -37,6 +37,38 @@ test("exports editable native Word equations and follows the current draft", asy
   await expect(page.getByTestId("status-message")).toContainText("已导出");
   await expect(page.locator(".mdreader-export-host")).toHaveCount(0);
 });
+test("academic Word download preserves tall native equations and paper layout", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("mdreader.settings.v1", JSON.stringify({ readingStyle: "academic" })));
+  await open(page, String.raw`# 学术论文
+
+## 1 模型
+
+正文包含行内公式 $\sum_{i=1}^{n}\frac{x_i^2}{1+x_i}$。
+
+\[
+P_{\mathrm{IDC}}(t)=P_{\mathrm{ST}}(t)+\sum_{x=1}^{N}\frac{P_x(t)}{1+x}
+\]
+
+| 参数 | 数值 |
+| --- | --- |
+| x | 1 |`);
+  await page.getByTestId("export-document").click();
+  const pending = page.waitForEvent("download");
+  await page.getByRole("menuitem", { name: "Word 文档（可编辑公式）" }).click();
+  const download = await pending;
+  const zip = await JSZip.loadAsync(await readFile((await download.path())!));
+  const documentXml = await zip.file("word/document.xml")!.async("string");
+  const stylesXml = await zip.file("word/styles.xml")!.async("string");
+  expect(documentXml.match(/<m:oMath(?:\s|>)/g)).toHaveLength(2);
+  expect(documentXml).toContain("<m:nary>"); expect(documentXml).toContain("<m:f>");
+  expect(documentXml).toContain('<w:pStyle w:val="Title"/>');
+  expect(documentXml).toContain('w:top="1417"');
+  expect(stylesXml).toContain('w:eastAsia="SimSun"');
+  expect(stylesXml).toContain('w:line="360" w:lineRule="auto"');
+  expect(documentXml + stylesXml).not.toContain('w:lineRule="exact"');
+  expect(await zip.file("word/footer1.xml")!.async("string")).toContain("PAGE");
+  await expect(page.getByTestId("status-message")).toContainText("已导出");
+});
 test("missing image refuses export with a clear error and no abandoned snapshot", async ({ page }) => {
   await open(page, '# 错误导出\n\n![不存在](assets/missing.png)'); await page.getByTestId("export-document").click(); await page.getByRole("menuitem", { name: "独立 HTML" }).click();
   await expect(page.getByTestId("status-message")).toContainText("图片无法读取"); await expect(page.getByTestId("export-document")).toBeEnabled(); await expect(page.locator(".mdreader-export-host")).toHaveCount(0); await expect(page.getByTestId("dirty-dot")).toBeVisible();

@@ -3,11 +3,13 @@ import {
   BorderStyle,
   Document,
   ExternalHyperlink,
+  Footer,
   HeadingLevel,
   ImageRun,
   LineRuleType,
   Paragraph,
   Packer,
+  PageNumber,
   ShadingType,
   Table,
   TableCell,
@@ -24,7 +26,6 @@ import type { ReadingStyle } from "../settings/settings";
 
 const MAX_DOCX_BYTES = 64 * 1024 * 1024;
 const A4_WIDTH_TWIPS = 11906;
-const A4_CONTENT_WIDTH_TWIPS = A4_WIDTH_TWIPS - 2 * 1134;
 const IMAGE_MAX_BYTES = 8 * 1024 * 1024;
 const IMAGE_MAX_PIXELS = 16_000_000;
 
@@ -44,7 +45,7 @@ const STYLE_PRESETS: Record<ReadingStyle, StylePreset> = {
   standard: { latin: "Aptos", eastAsia: "Microsoft YaHei", fontSize: 22, line: 320, paragraphAfter: 140, firstLine: 0, justify: false, headingColor: "243447", codeBackground: "F2F4F7" },
   editorial: { latin: "Georgia", eastAsia: "Noto Serif CJK SC", fontSize: 23, line: 360, paragraphAfter: 220, firstLine: 0, justify: false, headingColor: "39546B", codeBackground: "F5F1EA" },
   technical: { latin: "Arial", eastAsia: "Microsoft YaHei", fontSize: 21, line: 290, paragraphAfter: 100, firstLine: 0, justify: false, headingColor: "145B63", codeBackground: "EDF2F5" },
-  academic: { latin: "Times New Roman", eastAsia: "SimSun", fontSize: 24, line: 360, paragraphAfter: 100, firstLine: 420, justify: true, headingColor: "1F2937", codeBackground: "F3F4F6" },
+  academic: { latin: "Times New Roman", eastAsia: "SimSun", fontSize: 24, line: 360, paragraphAfter: 0, firstLine: 480, justify: true, headingColor: "000000", codeBackground: "F3F4F6" },
 };
 
 type DocBlock = Paragraph | Table;
@@ -55,26 +56,31 @@ function font(preset: StylePreset) {
 }
 
 function documentStyles(preset: StylePreset) {
+  const academic = preset === STYLE_PRESETS.academic;
   const runFont = font(preset);
+  const headingFont = academic ? { ...runFont, eastAsia: "SimHei" } : runFont;
   const heading = (size: number, before: number, after: number) => ({
-    run: { font: runFont, size, bold: true, color: preset.headingColor },
-    paragraph: { spacing: { before, after }, keepNext: true },
+    run: { font: headingFont, size, bold: true, color: preset.headingColor },
+    paragraph: { spacing: { before, after, line: preset.line, lineRule: LineRuleType.AUTO }, keepNext: true, keepLines: true },
   });
   return {
     default: {
       document: {
-        run: { font: runFont, size: preset.fontSize, color: "202124" },
+        run: { font: runFont, size: preset.fontSize, color: academic ? "000000" : "202124" },
         paragraph: {
-          spacing: { after: preset.paragraphAfter, line: preset.line, lineRule: LineRuleType.EXACT },
+          // AUTO uses 240ths of a line and expands for tall inline Office Math.
+          // Exact twip heights clip fractions, summation limits and large scripts.
+          spacing: { after: preset.paragraphAfter, line: preset.line, lineRule: LineRuleType.AUTO },
+          widowControl: true,
         },
       },
-      heading1: heading(preset.fontSize + 12, 320, 180),
-      heading2: heading(preset.fontSize + 8, 260, 140),
-      heading3: heading(preset.fontSize + 4, 220, 120),
-      heading4: heading(preset.fontSize + 2, 180, 100),
+      heading1: heading(academic ? 32 : preset.fontSize + 12, 320, 180),
+      heading2: heading(academic ? 28 : preset.fontSize + 8, 260, 140),
+      heading3: heading(academic ? 24 : preset.fontSize + 4, 220, 120),
+      heading4: heading(academic ? 24 : preset.fontSize + 2, 180, 100),
       heading5: heading(preset.fontSize, 160, 80),
       heading6: heading(preset.fontSize, 140, 80),
-      title: { run: { font: runFont, size: preset.fontSize + 16, bold: true, color: preset.headingColor }, paragraph: { spacing: { after: 320 }, alignment: AlignmentType.CENTER } },
+      title: { run: { font: headingFont, size: academic ? 36 : preset.fontSize + 16, bold: true, color: preset.headingColor }, paragraph: { spacing: { after: 320, line: preset.line, lineRule: LineRuleType.AUTO }, alignment: AlignmentType.CENTER, keepNext: true, keepLines: true } },
     },
   };
 }
@@ -213,8 +219,9 @@ async function paragraph(node: Element, preset: StylePreset, options: { heading?
     children,
     ...(options.heading ? { heading: options.heading } : {}),
     ...(options.centered ? { alignment: AlignmentType.CENTER } : options.body && preset.justify ? { alignment: AlignmentType.JUSTIFIED } : {}),
-    ...(options.quote ? { indent: { left: 420 }, border: { left: { style: BorderStyle.SINGLE, color: preset.headingColor, size: 12, space: 8 } } } : options.body && preset.firstLine ? { indent: { firstLine: preset.firstLine } } : {}),
+    ...(options.quote ? { indent: { left: 420 }, border: { left: { style: BorderStyle.SINGLE, color: preset.headingColor, size: 12, space: 8 } } } : options.body && preset.firstLine ? { indent: { firstLine: options.centered ? 0 : preset.firstLine } } : {}),
     ...(options.list ? { spacing: { after: Math.max(40, preset.paragraphAfter / 2) } } : {}),
+    ...(options.centered ? { spacing: { before: 120, after: 160, line: 240, lineRule: LineRuleType.AUTO }, keepLines: true } : {}),
     ...(options.heading ? { keepNext: true } : {}),
   });
 }
@@ -248,21 +255,24 @@ async function listBlocks(list: HTMLOListElement | HTMLUListElement, preset: Sty
 }
 
 async function tableBlock(table: HTMLTableElement, preset: StylePreset): Promise<Table> {
+  const academic = preset === STYLE_PRESETS.academic;
+  const none = { style: BorderStyle.NONE, size: 0, color: "000000" };
   const rows = Array.from(table.rows);
   const columnCount = Math.max(1, ...rows.map(row => Array.from(row.cells).reduce((sum, cell) => sum + Math.max(1, cell.colSpan), 0)));
-  const widths = Array.from({ length: columnCount }, () => Math.floor(A4_CONTENT_WIDTH_TWIPS / columnCount));
+  const widths = Array.from({ length: columnCount }, () => Math.floor((A4_WIDTH_TWIPS - 2 * (academic ? 1417 : 1134)) / columnCount));
   const wordRows: TableRow[] = [];
   for (const [rowIndex, row] of rows.entries()) {
     const cells: TableCell[] = [];
     for (const cell of Array.from(row.cells)) {
-      const children = await inlineChildren(cell, preset);
+      const header = rowIndex === 0 && (cell.tagName === "TH" || table.tHead?.rows[0] === row);
+      const children = await inlineChildren(cell, preset, { bold: academic && header });
       const cellChildren = [new Paragraph({ children, spacing: { after: 40 } })];
       cells.push(new TableCell({
         children: cellChildren,
         ...(cell.colSpan > 1 ? { columnSpan: cell.colSpan } : {}),
         verticalAlign: VerticalAlignTable.CENTER,
         margins: { top: 80, bottom: 80, left: 100, right: 100 },
-        ...(rowIndex === 0 && (cell.tagName === "TH" || table.tHead?.rows[0] === row) ? { shading: { fill: "EAF0F6", type: ShadingType.CLEAR } } : {}),
+        ...(academic ? { borders: { top: rowIndex === 0 ? { style: BorderStyle.SINGLE, color: "000000", size: 12 } : none, left: none, right: none, bottom: rowIndex === rows.length - 1 ? { style: BorderStyle.SINGLE, color: "000000", size: 12 } : header ? { style: BorderStyle.SINGLE, color: "000000", size: 6 } : none } } : header ? { shading: { fill: "EAF0F6", type: ShadingType.CLEAR } } : {}),
       }));
     }
     wordRows.push(new TableRow({ children: cells, tableHeader: rowIndex === 0 && Boolean(table.tHead?.rows[0] === row) }));
@@ -272,7 +282,10 @@ async function tableBlock(table: HTMLTableElement, preset: StylePreset): Promise
     width: { size: 100, type: WidthType.PERCENTAGE },
     columnWidths: widths,
     layout: TableLayoutType.FIXED,
-    borders: {
+    borders: academic ? {
+      top: { style: BorderStyle.SINGLE, color: "000000", size: 12 }, bottom: { style: BorderStyle.SINGLE, color: "000000", size: 12 },
+      left: none, right: none, insideHorizontal: none, insideVertical: none,
+    } : {
       top: { style: BorderStyle.SINGLE, color: "AEB8C4", size: 6 }, bottom: { style: BorderStyle.SINGLE, color: "AEB8C4", size: 6 },
       left: { style: BorderStyle.SINGLE, color: "D5DBE2", size: 4 }, right: { style: BorderStyle.SINGLE, color: "D5DBE2", size: 4 },
       insideHorizontal: { style: BorderStyle.SINGLE, color: "D5DBE2", size: 4 }, insideVertical: { style: BorderStyle.SINGLE, color: "D5DBE2", size: 4 },
@@ -280,7 +293,7 @@ async function tableBlock(table: HTMLTableElement, preset: StylePreset): Promise
   });
 }
 
-async function blocks(parent: ParentNode, preset: StylePreset, quote = false): Promise<DocBlock[]> {
+async function blocks(parent: ParentNode, preset: StylePreset, quote = false, title?: Element): Promise<DocBlock[]> {
   const output: DocBlock[] = [];
   for (const node of Array.from(parent.childNodes)) {
     if (node.nodeType === Node.TEXT_NODE) {
@@ -291,9 +304,9 @@ async function blocks(parent: ParentNode, preset: StylePreset, quote = false): P
     if (!(node instanceof Element)) continue;
     const element = node as HTMLElement;
     const tag = element.tagName;
-    if (element.classList.contains("katex-display")) { output.push(new Paragraph({ children: [wordMath(element)], alignment: AlignmentType.CENTER, spacing: { before: 120, after: 160 } })); continue; }
+    if (element.classList.contains("katex-display")) { output.push(new Paragraph({ children: [wordMath(element)], alignment: AlignmentType.CENTER, spacing: { before: 120, after: 160, line: 240, lineRule: LineRuleType.AUTO }, keepLines: true })); continue; }
     const heading = headingLevel(tag);
-    if (heading) { output.push(await paragraph(element, preset, { heading })); continue; }
+    if (heading) { output.push(await paragraph(element, preset, { heading: element === title ? HeadingLevel.TITLE : heading })); continue; }
     if (tag === "P") { output.push(await paragraph(element, preset, { centered: element.querySelector(".katex-display") !== null, quote, body: !quote })); continue; }
     if (tag === "PRE") {
       const diagram = element.querySelector<SVGSVGElement>(".mermaid-diagram svg");
@@ -326,14 +339,18 @@ export async function createWordDocument(host: HTMLElement, readingStyle: Readin
   const article = host.querySelector<HTMLElement>(".export-document");
   if (!article) throw new Error("Word 导出快照缺少文档内容");
   const preset = STYLE_PRESETS[readingStyle] ?? STYLE_PRESETS.standard;
-  const children = await blocks(article, preset);
+  const academic = preset === STYLE_PRESETS.academic;
+  const margin = academic ? 1417 : 1134;
+  const title = academic && article.firstElementChild?.tagName === "H1" ? article.firstElementChild : undefined;
+  const children = await blocks(article, preset, false, title);
   if (!children.length) children.push(new Paragraph({ text: "" }));
   const doc = new Document({
     title: article.querySelector("h1")?.textContent?.trim() || "Markdown 文档",
     creator: "mdreader",
     styles: documentStyles(preset),
     sections: [{
-      properties: { page: { size: { width: A4_WIDTH_TWIPS, height: 16838 }, margin: { top: 1134, right: 1134, bottom: 1134, left: 1134 } } },
+      properties: { page: { size: { width: A4_WIDTH_TWIPS, height: 16838 }, margin: { top: margin, right: margin, bottom: margin, left: margin, header: 850, footer: 850 } } },
+      ...(academic ? { footers: { default: new Footer({ children: [new Paragraph({ alignment: AlignmentType.CENTER, spacing: { line: 240, lineRule: LineRuleType.AUTO }, children: [new TextRun({ children: [PageNumber.CURRENT], font: "Times New Roman", size: 20 })] })] }) } } : {}),
       children,
     }],
   });
