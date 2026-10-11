@@ -1,0 +1,21 @@
+{
+  "case": "workspace-white",
+  "theme": "white",
+  "state": "loaded README fixture / preview",
+  "sourceBaseRevision": "UNRECORDED",
+  "sourceTree": "S02 working tree",
+  "sourceFileHashes": {
+    "src/reading-studio.css": "29a0f998827e3b3a9fb9f51cc46e437603ffe3f6e8a8a10a642ba5e26a788abb",
+    "src/reading-library.css": "20c01bef51576bf1a08d5fb0cdd5d795bf1a97af8dcd9989af719aec0ae3e3b5",
+    "e2e/ui-refinement-s02.spec.ts": "3b5bd37f9f9e6d05b7cab85c9f4c2d43dd0108ee65d3df7db769113c2cc4f0e5"
+  },
+  "fixtureSha256": "c7813204c3c9074a6765ea5e1ebec706da16d06930c98301bc23fc14a0a8b1e2",
+  "viewport": {
+    "width": 1440,
+    "height": 1000
+  },
+  "deviceScaleFactor": 1,
+  "browserVersion": "155.0.4283.45",
+  "imagePath": "D:\\桌面\\md阅读器\\.agent-runs\\2026-10-03-ui-design-refinement\\evidence\\screenshots\\after\\workspace-white.png",
+  "imageSha256": "53bb2c47396bd2599adb81a54f6900acd816a19988a69faf2c20d0d96b561d67"
+}
