@@ -1,15 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
-  <title>地书 · 书页与大地</title>
-  <defs>
-    <linearGradient id="earth" x1="24" y1="16" x2="230" y2="240" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#28676B"/>
-      <stop offset="1" stop-color="#153D45"/>
-    </linearGradient>
-  </defs>
-  <rect x="8" y="8" width="240" height="240" rx="56" fill="url(#earth)"/>
-  <path d="M48 73Q86 63 123 89V176Q86 151 48 161Z" fill="#FFF9EC"/>
-  <path d="M133 89Q170 63 208 73V161Q170 151 133 176Z" fill="#E6EEE5"/>
-  <path d="M65 104Q88 100 108 113M65 127Q88 123 108 136" fill="none" stroke="#28676B" stroke-opacity=".45" stroke-width="7" stroke-linecap="round"/>
-  <path d="M171 71V115L182 107L193 115V71Z" fill="#E4B568"/>
-  <path d="M58 188Q128 218 198 188" fill="none" stroke="#E4B568" stroke-width="8" stroke-linecap="round"/>
+  <title>地书 · 山河成卷</title>
+  <desc>书页化为山岭与田地，蜿蜒的河流连接书脊与大地，寓意把论文写在祖国大地上。</desc>
+  <rect x="8" y="8" width="240" height="240" rx="52" fill="#0F514B"/>
+  <g fill="#FFF9EC">
+    <path id="page-left" d="M32 39C68 37 95 43 111 60C120 69 124 80 124 95V131C124 139 130 145 141 149C127 147 112 140 103 135L81 121C70 113 64 107 54 110C45 113 40 117 32 121Z"/>
+    <path id="page-river" d="M136 95C136 66 164 39 224 39V118C209 110 202 103 195 106C185 110 171 122 150 133C140 140 135 146 143 151C154 157 174 163 167 174C161 183 136 186 123 197C112 207 128 212 153 220C166 231 168 239 168 248H94C89 236 70 232 65 222C52 207 70 195 96 185C118 175 146 174 139 165C135 160 125 155 132 145Z"/>
+    <path id="terrace-left-upper" d="M26 136C57 130 76 138 104 144C117 147 126 151 134 153C92 146 62 141 26 145Z"/>
+    <path id="terrace-left-lower" d="M26 157C57 151 86 159 122 160C100 166 58 172 26 189Z"/>
+    <path id="terrace-right-upper" d="M153 153C176 144 198 143 230 148V160C202 158 184 154 166 159Z"/>
+    <path id="terrace-right-lower" d="M164 178C183 174 204 178 230 190L228 204C199 193 184 186 156 187Z"/>
+  </g>
 </svg>

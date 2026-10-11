@@ -35,4 +35,15 @@ describe("地书 branding", () => {
     expect(xml.querySelectorAll("script, foreignObject, image")).toHaveLength(0);
     expect(logo).toContain("地书");
   });
+  it("uses the approved F mountain, river and terraced-page design", () => {
+    const xml = new DOMParser().parseFromString(logo, "image/svg+xml");
+    expect(xml.querySelector("title")?.textContent).toContain("山河成卷");
+    expect(xml.querySelector("desc")?.textContent).toContain("把论文写在祖国大地上");
+    expect(xml.querySelector("#page-left")).not.toBeNull();
+    expect(xml.querySelector("#page-river")).not.toBeNull();
+    expect(xml.querySelectorAll('[id^="terrace-"]')).toHaveLength(4);
+    expect(xml.querySelector("rect")?.getAttribute("fill")).toBe("#0F514B");
+    expect(xml.querySelector("g")?.getAttribute("fill")).toBe("#FFF9EC");
+    expect(xml.querySelectorAll("linearGradient, radialGradient, text")).toHaveLength(0);
+  });
 });
