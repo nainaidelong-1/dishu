@@ -64,8 +64,8 @@ fn register(registry: &mut impl Registry, executable: &Path) -> Result<(), Strin
     for key in [PROG_KEY, APP_KEY] {
         registry.write(key, "mdreaderOwner", OWNER)?;
         registry.write(key, "mdreaderExecutable", &crate::storage::paths::display_path(executable))?;
-        registry.write(key, "", "mdreader Markdown 文档")?;
-        registry.write(key, "FriendlyAppName", "mdreader")?;
+        registry.write(key, "", "地书 Markdown 文档")?;
+        registry.write(key, "FriendlyAppName", "地书")?;
         registry.write(&format!("{key}\\shell\\open\\command"), "", &command)?;
     }
     for extension in EXTENSIONS {
@@ -213,6 +213,8 @@ mod tests {
         registry.write("Software\\Classes\\.md", "", "Other.App").unwrap();
         register(&mut registry, exe()).unwrap();
         assert!(status(&registry, exe()).unwrap().registered);
+        assert_eq!(registry.read(PROG_KEY, "FriendlyAppName").unwrap().as_deref(), Some("地书"));
+        assert_eq!(registry.read(APP_KEY, "FriendlyAppName").unwrap().as_deref(), Some("地书"));
         assert_eq!(registry.read("Software\\Classes\\.md", "").unwrap().as_deref(), Some("Other.App"));
         assert!(open_command(exe()).unwrap().ends_with("\" \"%1\""));
         assert!(registry.0.keys().all(|(key, _)| key.starts_with("Software\\Classes\\") && !key.contains("UserChoice")));
@@ -224,6 +226,15 @@ mod tests {
         unregister(&mut registry, exe()).unwrap();
         assert!(!status(&registry, exe()).unwrap().registered);
         assert_eq!(registry.0.len(), 2);
+    }
+    #[test] fn rebranding_updates_owned_registration_to_chinese_executable() {
+        let mut registry = MockRegistry::default();
+        register(&mut registry, exe()).unwrap();
+        let renamed = if cfg!(windows) { Path::new(r"C:\地书\地书.exe") } else { Path::new("/home/user/地书") };
+        register(&mut registry, renamed).unwrap();
+        assert!(status(&registry, renamed).unwrap().registered);
+        assert_eq!(registry.read(PROG_KEY, "FriendlyAppName").unwrap().as_deref(), Some("地书"));
+        assert_eq!(registry.read(&format!("{PROG_KEY}\\shell\\open\\command"), "").unwrap().as_deref(), Some(open_command(renamed).unwrap().as_str()));
     }
     #[test] fn unregister_does_not_remove_a_different_installation() {
         let mut registry = MockRegistry::default(); register(&mut registry, exe()).unwrap();

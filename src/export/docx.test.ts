@@ -39,6 +39,7 @@ P_{\mathrm{flex}}(t)
     const { blob, zip, documentXml } = await packageParts(host, "standard");
     expect(blob.type).toBe("application/vnd.openxmlformats-officedocument.wordprocessingml.document");
     expect(zip.file("[Content_Types].xml")).toBeTruthy();
+    expect(await zip.file("docProps/core.xml")!.async("string")).toContain("<dc:creator>地书</dc:creator>");
     expect(documentXml.match(/<m:oMath(?:\s|>)/g)?.length).toBe(2);
     expect(documentXml).toContain("Power flexibility");
     expect(documentXml).toContain("first item");

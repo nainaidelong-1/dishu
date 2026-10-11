@@ -23,6 +23,7 @@ import {
 } from "docx";
 import { Math as WordMath, latexToMath } from "docx/math";
 import type { ReadingStyle } from "../settings/settings";
+import { APP_NAME } from "../brand";
 
 const MAX_DOCX_BYTES = 64 * 1024 * 1024;
 const A4_WIDTH_TWIPS = 11906;
@@ -346,7 +347,7 @@ export async function createWordDocument(host: HTMLElement, readingStyle: Readin
   if (!children.length) children.push(new Paragraph({ text: "" }));
   const doc = new Document({
     title: article.querySelector("h1")?.textContent?.trim() || "Markdown 文档",
-    creator: "mdreader",
+    creator: APP_NAME,
     styles: documentStyles(preset),
     sections: [{
       properties: { page: { size: { width: A4_WIDTH_TWIPS, height: 16838 }, margin: { top: margin, right: margin, bottom: margin, left: margin, header: 850, footer: 850 } } },

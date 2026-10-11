@@ -15,7 +15,7 @@ describe("SystemIntegration", () => {
     expect(invoke.mock.calls.map(call => call[0])).toEqual(["association_status"]);
     expect(screen.getByRole("button", { name: "取消注册" })).toBeDisabled();
     fireEvent.click(screen.getByRole("button", { name: "注册打开方式" }));
-    await screen.findByText("已注册"); expect(onNotice).toHaveBeenCalledWith(expect.stringContaining("已注册"));
+    await screen.findByText("已注册"); expect(onNotice).toHaveBeenCalledWith(expect.stringContaining("已注册地书打开方式"));
     fireEvent.click(screen.getByRole("button", { name: "取消注册" }));
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("已移除"));
   });

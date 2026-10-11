@@ -29,7 +29,7 @@ describe("context menu integration", () => {
     fireEvent.contextMenu(screen.getByText("文件库"));
     action("隐藏大纲");
     expect(screen.queryByRole("region", { name: "大纲" })).toBeNull();
-    fireEvent.contextMenu(screen.getByText("mdreader", { exact: true }));
+    fireEvent.contextMenu(screen.getByText("地书", { exact: true }));
     action("快速打开文件");
     expect(screen.getByRole("dialog", { name: "快速打开文件" })).toBeInTheDocument();
   });

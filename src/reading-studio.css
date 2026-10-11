@@ -262,11 +262,12 @@
 .app-header .app-mark {
   display: grid; place-items: center; width: 28px; height: 28px;
   color: var(--fg-on-accent);
-  background: var(--accent);
+  background: transparent;
   border-radius: 8px; box-shadow: none;
 }
 .app-mark::before, .app-mark::after { display: none; }
-.app-header .app-title { margin-right: 8px; font-size: 15px; font-weight: 650; letter-spacing: -.04em; }
+.app-header .app-mark img { display: block; width: 28px; height: 28px; }
+.app-header .app-title { margin-right: 8px; font-size: 15px; font-weight: 700; letter-spacing: .08em; }
 .app-header .btn { height: 30px; gap: 7px; border-radius: 8px; }
 .app-header .btn-primary { padding-inline: 11px; color: var(--accent); background: var(--accent-soft); border: 1px solid var(--accent-ring); box-shadow: none; }
 .app-header .btn-primary:hover:not(:disabled) { color: var(--accent-hover); background: color-mix(in srgb, var(--accent) 12%, var(--bg-header)); }

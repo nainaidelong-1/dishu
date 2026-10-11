@@ -3,7 +3,7 @@
 | 项 | 内容 |
 |---|---|
 | 文档性质 | **活文档**：记录「决定过什么」与「已做成什么」 |
-| 当前版本 | **spec v33**（2026-10-11） |
+| 当前版本 | **spec v34**（2026-10-11） |
 | 与需求文档的关系 | [`requirements.md`](requirements.md) 定义**要做什么**（R-xx / NFR-xx 编号为唯一需求标识）；本文档记录**决策轨迹、实现位置、验证方式与缺口** |
 | 更新时机 | **与代码改动同一个 commit 内更新**，不允许事后补 |
 
@@ -1136,6 +1136,12 @@ LF 表示单个换行字符，CRLF 表示回车加换行；这与 UTF-8 等文�
 
 ---
 
+#### D56 · 地书名称与书页大地标识
+
+**触发**：用户决定软件改名地书，并要求合适的 logo。
+
+**决定**：公开名称、主窗口和分离窗口、Windows 打开方式显示、Word 作者以及发布文件名统一改为地书；SVG logo 使用深青底、米白书页、金色书签和大地弧线，同一源生成 PNG/ICO/ICNS。Tauri `mainBinaryName` 生成 `地书.exe`；原 `com.mdreader.app`、持久化键和文件关联所有权标识保持稳定，不重置用户资料。
+
 #### D55 · 学术 Word 版式与公式自动行距
 
 - Word 默认段落改用 AUTO 倍数行距，覆盖行内、独立、列表和表格公式，避免 EXACT 行高裁切原生 OMML。
@@ -1374,6 +1380,7 @@ R-52 PNG 使用相同的保存目标授权：`write_export_png(grant, bytes)` �
 | R-56 Git 状态与差异 | `git.rs`、`runtime/git.ts`、`GitChanges` | **已实现**；已加载目录只读状态/差异，限制和过滤边界有测试；无暂存/提交/推送 |
 | R-57 Markdown 导出 Word | `export/docx.ts`、`export/exportDocument.ts`、`export/runtime.ts`、`export.rs`、`EditorPane` | **已实现**；四种风格、常用 Markdown 结构和可编辑 OMML 公式；桌面原生保存对话框/不同 Office 实机尚未验证 |
 | R-58 设置分类与明确保存 | `App`、`SettingsPopover`、`Icon`、`reading-studio.css` | **已实现**；独立入口、设置草稿保存/取消、放大图标和空工作区点击；原生目录选择仍需实机验证 |
+| R-59 地书品牌与应用图标 | `brand.ts`、`public/dishu.svg`、`tauri.conf.json`、`integration.rs`、`copy-release-exe.mjs` | 统一界面、窗口、发布文件和原生图标；保留存储与文件关联身份 |
 | NFR-08 测试基线 | 见第 6 节 | **已就绪** |
 | NFR-09 可扩展（StorageProvider 抽象） | `src/storage/types.ts` + 三个实现（内存 / Tauri / 契约测试桩） | **已就绪** |
 
@@ -1511,6 +1518,12 @@ P0 功能状态见 p0-acceptance.md；R-45–R-47 的用法/限制见 p1-feature
 ---
 
 ## 8. 变更记录
+
+### spec v34（2026-10-11）
+
+- D56/R-59：地书新名称和 SVG logo，原生图标及中文 EXE/安装包，保持旧存储标识兼容。
+- 检查：TypeScript、866 项前端测试、108 项 Rust 测试通过；全量无头 Edge 219/219 通过，新 logo 已在实际浏览器截图中核查。中文文件关联迁移使用模拟注册表检查，未自动写入用户注册表或打开前台程序。
+- 发布：生产构建、NSIS 安装包与 EXE 内嵌前端检查通过；从 EXE 和安装包提取图标核查，安装/卸载程序使用同一地书图标。根目录文件更名为 `地书.exe` 与 `地书_0.1.0_x64-setup.exe`，替换旧名称发布文件。EXE SHA-256：`FE653E00152FECF10FE9A24F6C72AEFD4023C86F433CAA7CE564E49F0EEBDE14`；安装包 SHA-256：`783BA1A6B4EE2500984A27538BD87A6671C3194FC6EB067BC81F81F5985495DC`。本轮未执行安装或真实注册表修改。
 
 ### spec v33（2026-10-11）
 

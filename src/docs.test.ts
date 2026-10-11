@@ -56,9 +56,9 @@ describe("docs/requirements.md", () => {
     expect(requirements, `变更记录里没有 ${version} 的条目`).toContain(`### ${version}（`);
   });
 
-  it("需求编号无缺号（R-01~R-58、NFR-01~NFR-10）", () => {
+  it("需求编号无缺号（R-01~R-59、NFR-01~NFR-10）", () => {
     const missing: string[] = [];
-    for (let index = 1; index <= 58; index += 1) {
+    for (let index = 1; index <= 59; index += 1) {
       const id = `R-${String(index).padStart(2, "0")}`;
       if (!requirements.includes(id)) missing.push(id);
     }
@@ -196,7 +196,7 @@ describe("阅读书签与位置记忆文档", () => {
     expect(readingLibrary).toContain("重开后尚未操作正文的分屏");
   });
   it("保留需求当前版本、记录主题收敛决策与 UI refinement 验收", () => {
-    expect(requirements).toContain("| 文档版本 | **v0.24** |");
+    expect(requirements).toContain("| 文档版本 | **v0.25** |");
     expect(requirements).toContain("### v0.22（2026-10-11）");
     expect(requirements).toContain("### v0.21（2026-10-02）");
     expect(requirements).toContain("### v0.20（2026-10-01）");
@@ -205,7 +205,7 @@ describe("阅读书签与位置记忆文档", () => {
     expect(requirements).toContain("| R-49 | 关闭后阅读位置记忆 |");
     expect(requirements).toContain("| R-56 | Git 状态与差异查看 |");
     expect(requirements).toContain("| R-57 | Markdown 导出 Word |");
-    expect(spec).toContain("| 当前版本 | **spec v33");
+    expect(spec).toContain("| 当前版本 | **spec v34");
     expect(spec).toContain("#### D49 ·");
     expect(spec).toContain("#### D50 ·");
     expect(spec).toContain("#### D51 ·");
@@ -213,6 +213,7 @@ describe("阅读书签与位置记忆文档", () => {
     expect(spec).toContain("#### D53 ·");
     expect(spec).toContain("#### D54 ·");
     expect(spec).toContain("#### D55 ·");
+    expect(spec).toContain("#### D56 ·");
     expect(spec).toContain("### spec v33（2026-10-11）");
     expect(requirements).toContain("### v0.24（2026-10-11）");
     expect(spec).toContain("### spec v32（2026-10-11）");

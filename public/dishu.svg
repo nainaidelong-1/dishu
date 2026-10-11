@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <title>地书 · 书页与大地</title>
+  <defs>
+    <linearGradient id="earth" x1="24" y1="16" x2="230" y2="240" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#28676B"/>
+      <stop offset="1" stop-color="#153D45"/>
+    </linearGradient>
+  </defs>
+  <rect x="8" y="8" width="240" height="240" rx="56" fill="url(#earth)"/>
+  <path d="M48 73Q86 63 123 89V176Q86 151 48 161Z" fill="#FFF9EC"/>
+  <path d="M133 89Q170 63 208 73V161Q170 151 133 176Z" fill="#E6EEE5"/>
+  <path d="M65 104Q88 100 108 113M65 127Q88 123 108 136" fill="none" stroke="#28676B" stroke-opacity=".45" stroke-width="7" stroke-linecap="round"/>
+  <path d="M171 71V115L182 107L193 115V71Z" fill="#E4B568"/>
+  <path d="M58 188Q128 218 198 188" fill="none" stroke="#E4B568" stroke-width="8" stroke-linecap="round"/>
+</svg>

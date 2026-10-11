@@ -62,7 +62,7 @@ pub fn forward_to_running_instance() -> Result<bool, String> {
         window = receiver_window(&class_name, &window_name);
     }
     if window.is_null() {
-        return Err("检测到已有 mdreader 进程，但它的启动窗口没有响应。请在任务管理器中结束无窗口的 mdreader.exe 后重试。".into());
+        return Err("检测到已有地书进程，但它的启动窗口没有响应。请在任务管理器中结束对应的无窗口进程后重试。".into());
     }
 
     let mut owner_pid = 0;
@@ -94,14 +94,14 @@ pub fn forward_to_running_instance() -> Result<bool, String> {
     };
     if sent == 0 || handled == 0 {
         return Err(format!(
-            "已有 mdreader 进程（PID {owner_pid}）未能接收启动请求。请关闭该进程后重试。"
+            "已有地书进程（PID {owner_pid}）未能接收启动请求。请关闭该进程后重试。"
         ));
     }
     Ok(true)
 }
 
 pub fn show_startup_error(message: &str) {
-    let title = wide("mdreader 启动失败");
+    let title = wide("地书启动失败");
     let message = wide(message);
     unsafe {
         MessageBoxW(

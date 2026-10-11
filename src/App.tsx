@@ -7,6 +7,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { createPortal } from "react-dom";
+import { APP_LOGO, APP_NAME } from "./brand";
 import type { EditorState } from "@codemirror/state";
 import { historyField } from "@codemirror/commands";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
@@ -1855,10 +1856,10 @@ function ReaderApp() {
     <main className="app">
       <header className="app-header" onContextMenu={showNavigationMenu}
         onKeyDown={(event) => { if (isContextMenuKey(event)) showNavigationMenu(event); }}>
-        <span className="app-mark" aria-hidden="true"><Icon name="book" size={20} /></span>
+        <span className="app-mark" aria-hidden="true"><img src={APP_LOGO} alt="" width="28" height="28" draggable={false} /></span>
         {/* 刻意不用 h1：标题大纲应当由文档内容独占，
             否则外壳标题会和文档的一级标题挤在同一层，屏幕阅读器与查询都会变混乱 */}
-        <span className="app-title">mdreader</span>
+        <span className="app-title">{APP_NAME}</span>
         <button type="button" className="btn btn-ghost app-utility" onClick={() => { setLibraryOpen(value => !value); setGitOpen(false); }}
           aria-expanded={libraryOpen} aria-label="文档记录" data-testid="open-document-library" title="草稿恢复、最近文件与历史版本">
           <Icon name="book" /><span className="app-action-label">文档记录</span>{archiveData.state.drafts.length > 0 ? <small>{archiveData.state.drafts.length}</small> : null}

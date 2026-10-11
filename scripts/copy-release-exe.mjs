@@ -5,8 +5,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const releaseExe = path.join(repositoryRoot, "src-tauri", "target", "release", "mdreader.exe");
-const rootExe = path.join(repositoryRoot, "mdreader.exe");
+const releaseExe = path.join(repositoryRoot, "src-tauri", "target", "release", "地书.exe");
+const rootExe = path.join(repositoryRoot, "地书.exe");
 const verification = spawnSync(releaseExe, ["--verify-embedded-frontend"], {
   cwd: repositoryRoot,
   encoding: "utf8",
@@ -31,4 +31,4 @@ if (releaseHash !== rootHash) {
   throw new Error(`Root executable hash mismatch: release=${releaseHash}, root=${rootHash}`);
 }
 
-console.log(`Copied runnable release executable to mdreader.exe (SHA-256 ${rootHash}).`);
+console.log(`Copied runnable release executable to 地书.exe (SHA-256 ${rootHash}).`);

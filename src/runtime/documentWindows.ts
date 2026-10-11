@@ -1,6 +1,7 @@
 import { emitTo } from "@tauri-apps/api/event";
 import { getAllWebviewWindows, WebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { readDetachedWindowLabels } from "../workspace/documentWindowSession";
+import { APP_NAME } from "../brand";
 
 export const DOCUMENT_TAB_TRANSFER_EVENT = "mdreader-tab-transfer";
 export const DOCUMENT_TAB_TRANSFER_RESULT_EVENT = "mdreader-tab-transfer-result";
@@ -37,7 +38,7 @@ export function createDocumentWindowLabel(): string {
 
 export function createDocumentWindow(label: string): WebviewWindow {
   return new WebviewWindow(label, {
-    title: "mdreader",
+    title: APP_NAME,
     width: 1180,
     height: 820,
     center: true,

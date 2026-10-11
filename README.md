@@ -1,4 +1,8 @@
-# mdreader
+# 地书
+
+地书是一款支持 Markdown 阅读、编辑、公式和 Word 导出的本地工具，原名 mdreader。应用设置与文档记录沿用原来的存储标识。
+
+Logo 由展开的书页、地层弧线和金色书签组成，采用深青与米白配色；可编辑源文件为 [`public/dishu.svg`](public/dishu.svg)。根目录运行程序为 `地书.exe`，安装包为 `地书_0.1.0_x64-setup.exe`。
 
 一个**本地运行的 Markdown 编辑器**：把"打开一个文件夹"当作"打开一个项目文档工作区"，
 用来浏览并直接编辑代码库/文档仓库里的 `.md` 文件。
@@ -77,7 +81,7 @@ npm run tauri dev    # 开发模式：启动 Vite 开发服务器 + 打开应用
 ```bash
 npm run dev          # 只起前端开发服务器（在浏览器里调前端时用）
 npm run build        # 只构建前端产物到 dist/（tsc 类型检查 + vite build）
-npm run build:exe    # 构建自包含发布版，并复制到项目根目录 mdreader.exe
+npm run build:exe    # 构建自包含发布版，并复制到项目根目录 地书.exe
 npm run tauri build -- --features custom-protocol  # 打包发布版安装包
 ```
 
@@ -311,7 +315,7 @@ e2e/*.spec.ts         # 端到端测试
 - 编辑内容自动备份到本机 IndexedDB；重启后可在“文档记录 → 草稿恢复”预览、恢复到编辑器、另存源码或删除备份。恢复不会直接写入原文件；缺失原文件时可另存 UTF-8 副本。
 - “文档记录”包含最近打开与最近关闭；`Ctrl+Shift+T` 重开最近关闭标签。每份文档成功保存后会记录历史版本，支持源码对比及恢复到编辑器。
 - 导出菜单支持全文或选区 PNG 长图；超出像素/高度/64 MiB 限制时会报错，不会静默截断。预览表格单元格右键可增删行列和调整列对齐，操作可撤销。
-- 设置中的 Windows 文件关联只注册 mdreader 的“打开方式”；Windows 默认应用仍由用户在系统设置中选择。Git 面板仅查看已加载工作区相对于 HEAD 的磁盘改动与差异，不执行写操作。
+- 设置中的 Windows 文件关联只注册地书的“打开方式”；Windows 默认应用仍由用户在系统设置中选择。Git 面板仅查看已加载工作区相对于 HEAD 的磁盘改动与差异，不执行写操作。
 
 具体入口、上限和未实机验证边界见[本批功能说明](docs/feature-completion.md)。
 
