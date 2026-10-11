@@ -20,10 +20,21 @@ describe("SystemIntegration", () => {
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("已移除"));
   });
   it("opens settings only after explicit click and reports errors", async () => {
-    invoke.mockImplementation(async command => { if (command === "open_default_apps_settings") throw new Error("设置失败"); return status; });
+    invoke.mockImplementation(async command => {
+      if (command === "association_status") return { ...status, registered: true };
+      if (command === "open_default_apps_settings") throw new Error("设置失败");
+      return status;
+    });
     render(<SystemIntegration kind="tauri" />); await screen.findByRole("button", { name: "默认应用设置" });
     expect(invoke).toHaveBeenCalledTimes(1); fireEvent.click(screen.getByRole("button", { name: "默认应用设置" }));
     await screen.findByRole("alert"); expect(screen.getByRole("alert")).toHaveTextContent("设置失败");
+  });
+  it("asks for complete registration before opening the app-specific defaults page", async () => {
+    invoke.mockResolvedValue(status);
+    render(<SystemIntegration kind="tauri" />); await screen.findByRole("button", { name: "默认应用设置" });
+    fireEvent.click(screen.getByRole("button", { name: "默认应用设置" }));
+    await screen.findByText(/请先点击“注册打开方式”/);
+    expect(invoke).toHaveBeenCalledTimes(1);
   });
   it("browser has no registration controls", async () => {
     render(<SystemIntegration kind="browser" />); await screen.findByText("桌面版功能");

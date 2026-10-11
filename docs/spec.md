@@ -1248,7 +1248,7 @@ LF 表示单个换行字符，CRLF 表示回车加换行；这与 UTF-8 等文�
 | `components/DocumentLibrary.tsx`、`reading-library.css` | 文档记录面板：草稿/最近/历史、源码查看、恢复与确认删除 | 组件单测、归档 E2E |
 | `export/png.ts`、`export/exportDocument.ts`、`src-tauri/src/export.rs` | PNG 快照光栅化、画布/文件预算及原子保存 | 尺寸/PNG 单测、中文/公式/Mermaid/图片与选区 Edge E2E、Rust 导出测试 |
 | `editor/tableCommands.ts`、`PreviewPane.tsx` | 预览表格右键行列/对齐命令，映射后成为一笔 CodeMirror 历史事务 | 表格命令与预览组件单测、Edge 表格操作 E2E |
-| `runtime/integration.ts`、`components/SystemIntegration.tsx`、`src-tauri/src/integration.rs` | Windows HKCU Open With 项的注册、取消、状态与系统默认应用设置入口 | Runtime/UI 单测、隔离注册表模型 Rust 测试；真实注册表未实测 |
+| `runtime/integration.ts`、`components/SystemIntegration.tsx`、`src-tauri/src/integration.rs` | Windows HKCU Open With 与 RegisteredApplications/Capabilities 的注册、取消、状态和地书默认应用深链接 | Runtime/UI 单测、隔离注册表模型 Rust 测试；新默认应用注册尚未实机验证 |
 | `runtime/git.ts`、`components/GitChanges.tsx`、`src-tauri/src/git.rs` | 已加载根目录 Git 状态与差异；只读、限制进程时间和输出 | Runtime/UI 单测、真实临时 Git 仓库 Rust 测试 |
 
 ### 3.2 后端（src-tauri/src/）
@@ -1382,7 +1382,7 @@ R-52 PNG 使用相同的保存目标授权：`write_export_png(grant, bytes)` �
 | R-52 PNG 长图导出 | `export/png.ts`、`exportDocument.ts`、`runtime.ts`、`export.rs`、`EditorPane` | **已实现**；全文/选区、1080px 默认、3200 万像素/32767px 高/64 MiB 上限及原子写入；真实原生保存对话框未实测 |
 | R-53 表格操作工具 | `editor/tableCommands.ts`、`PreviewPane`、CodeMirror 源码事务 | **已实现**；预览右键插入/删除行列和列对齐，一次撤销、转义与 CRLF 保留 |
 | R-54 文档历史版本 | `DocumentArchive.recordSave`、`useWorkspace.onSaved`、`DocumentLibrary`、CodeMirror 格式历史 | **已实现**；保存前/后版本、去重、预算淘汰、源码对比、恢复和撤销；浏览器本机 IndexedDB 数据不含在 EXE 备份中 |
-| R-55 Windows 文件关联 | `integration.rs`、`runtime/integration.ts`、`SystemIntegration` | **已实现**；HKCU Open With 注册/取消，默认应用交由 Windows 设置；真实注册表和双击启动未实测 |
+| R-55 Windows 文件关联 | `integration.rs`、`runtime/integration.ts`、`SystemIntegration` | **已实现**；HKCU Open With 与 RegisteredApplications/Capabilities 注册/取消，设置入口直达地书默认应用页；真实新注册和双击启动未实测 |
 | R-56 Git 状态与差异 | `git.rs`、`runtime/git.ts`、`GitChanges` | **已实现**；已加载目录只读状态/差异，限制和过滤边界有测试；无暂存/提交/推送 |
 | R-57 Markdown 导出 Word | `export/docx.ts`、`export/exportDocument.ts`、`export/runtime.ts`、`export.rs`、`EditorPane` | **已实现**；四种风格、常用 Markdown 结构和可编辑 OMML 公式；桌面原生保存对话框/不同 Office 实机尚未验证 |
 | R-58 设置分类与明确保存 | `App`、`SettingsPopover`、`Icon`、`reading-studio.css` | **已实现**；独立入口、设置草稿保存/取消、放大图标和空工作区点击；原生目录选择仍需实机验证 |

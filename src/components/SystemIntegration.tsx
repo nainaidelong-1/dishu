@@ -16,12 +16,17 @@ export function SystemIntegration({ kind, onNotice }: SystemIntegrationProps) {
     return () => { active = false; };
   }, [runtime]);
   async function act(action: "register" | "unregister" | "settings") {
+    if (action === "settings" && status && !status.registered) {
+      setFailed(false);
+      setMessage("请先点击“注册打开方式”，让地书出现在 Windows 默认应用列表中。注册后再打开此页面选择文件类型。");
+      return;
+    }
     setBusy(true); setFailed(false); setMessage("");
     try {
-      if (action === "settings") { await runtime.openDefaultSettings(); setMessage("已打开 Windows 默认应用设置，搜索 .md 并选择地书"); }
+      if (action === "settings") { await runtime.openDefaultSettings(); setMessage("已打开地书的 Windows 默认应用页面，可在 .md 等文件类型中选择地书"); }
       else {
         const result = await runtime[action](); setStatus(result);
-        const message = action === "register" ? "已注册地书打开方式，可在 Windows 中设为默认应用" : "已移除本程序的打开方式注册";
+        const message = action === "register" ? "已注册地书打开方式和默认应用列表，可在 Windows 设置中选择文件类型" : "已移除本程序的打开方式注册";
         setMessage(message); onNotice?.(message);
       }
     } catch (error) { setFailed(true); setMessage(String(error)); }
@@ -37,7 +42,7 @@ export function SystemIntegration({ kind, onNotice }: SystemIntegrationProps) {
         <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => void act("settings")}>默认应用设置</button>
       </div>
       <small>移动 EXE 后，请在新位置重新注册。</small>
-      {status.registeredExecutable && !status.registered && <small>已有注册位置：<span className="platform-path">{status.registeredExecutable}</span></small>}
+      {status.registeredExecutable && status.registeredExecutable !== status.executable && <small>已有注册位置：<span className="platform-path">{status.registeredExecutable}</span></small>}
     </>}
     {message && <p className={failed ? "platform-error" : "platform-result"} role={failed ? "alert" : "status"}>{message}</p>}
   </section>;

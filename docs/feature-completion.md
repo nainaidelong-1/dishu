@@ -34,7 +34,7 @@
 
 ## Windows 文件关联（R-55）
 
-桌面版“设置 → Windows 文件关联”可注册或取消 `.md`、`.markdown`、`.mdown`、`.mkd` 的 mdreader 打开方式，也可打开 Windows 默认应用设置。注册只写当前用户（HKCU）的 mdreader 项，不改其他程序的打开方式，也不篡改 Windows 的 `UserChoice`。如需双击默认由 mdreader 打开，仍须在 Windows 默认应用设置中自行选择。
+桌面版“设置 → Windows 文件关联”可注册或取消 `.md`、`.markdown`、`.mdown`、`.mkd` 的地书打开方式。注册会写入当前用户（HKCU）的 Open With 项，以及 `RegisteredApplications/Capabilities`，因此地书会出现在 Windows“按应用设置默认值”列表；不改其他程序的打开方式，也不篡改 Windows 的 `UserChoice`。点击“默认应用设置”会尝试直达地书的 Windows 默认应用页。若此前只注册过 Open With 项，请点击“更新打开方式”补全注册。最终将 `.md` 等文件设为默认仍由用户在 Windows 设置中确认。
 
 注册信息指向当前 EXE 位置；移动便携版后，在新位置重新注册。取消注册只删除能确认由当前程序和当前路径创建的值。浏览器预览版不提供此功能。
 
