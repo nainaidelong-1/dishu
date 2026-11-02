@@ -1888,6 +1888,16 @@ function ReaderApp() {
           aria-label="快速打开" data-testid="command-trigger" data-ui-hint="搜索并打开文档" data-ui-shortcut="Ctrl P">
           <Icon name="search" size={17} /><span>快速打开…</span><kbd aria-hidden="true">Ctrl P</kbd>
         </button>
+        <button
+          type="button"
+          className="btn btn-ghost app-utility"
+          onClick={() => updateSettings({ sidebarVisible: !settings.sidebarVisible })}
+          aria-expanded={settings.sidebarVisible}
+          aria-controls="workspace-sidebar"
+          aria-label={settings.sidebarVisible ? "隐藏左侧栏" : "显示左侧栏"}
+          title={settings.sidebarVisible ? "隐藏左侧栏" : "显示左侧栏"}
+          data-testid="sidebar-toggle-button"
+        ><Icon name="sidebar" /><span className="app-action-label">侧栏</span></button>
         <div className="view-menu-anchor" ref={viewMenuRef}>
           <button
             ref={viewMenuTriggerRef}
@@ -1996,7 +2006,7 @@ function ReaderApp() {
         className={`app-body${workspace.workspaces.length > 0 ? " app-body--workspace" : ""}${focusMode || !settings.sidebarVisible ? " app-body--focused" : ""}`}
         ref={appBodyRef}
       >
-        <aside className="sidebar" aria-label="工作区" hidden={!settings.sidebarVisible || focusMode} ref={sidebarRef} onContextMenu={showNavigationMenu}
+        <aside id="workspace-sidebar" className="sidebar" aria-label="工作区" hidden={!settings.sidebarVisible || focusMode} ref={sidebarRef} onContextMenu={showNavigationMenu}
           onKeyDown={(event) => { if (isContextMenuKey(event)) showNavigationMenu(event); }}>
           <div className="sidebar-panel-tabs" role="group" aria-label="侧栏内容">
             <button type="button" aria-pressed={settings.sidebarPanel === "files"} data-testid="sidebar-tab-files" onClick={() => updateSettings({ sidebarPanel: "files" })}>

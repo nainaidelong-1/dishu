@@ -95,6 +95,14 @@ describe("App", () => {
     render(<App />);
     expect(document.querySelector(".app-body")).toHaveClass("app-body--focused");
     expect(screen.queryByRole("navigation", { name: "文件树" })).toBeNull();
+    const sidebarToggle = screen.getByTestId("sidebar-toggle-button");
+    expect(sidebarToggle).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(sidebarToggle);
+    expect(sidebarToggle).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("complementary", { name: "工作区" })).not.toHaveAttribute("hidden");
+    fireEvent.click(sidebarToggle);
+    expect(sidebarToggle).toHaveAttribute("aria-expanded", "false");
+
     fireEvent.click(screen.getByTestId("open-workspace"));
     await waitFor(() => expect(screen.getByTestId("tree-item-README.md")).toBeInTheDocument());
 
