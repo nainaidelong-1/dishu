@@ -212,6 +212,6 @@ describe("document tab layout", () => {
     expect(layout.direction).toBe("vertical");
     expect(layout.ratio).toBe(0.85);
     expect(layout.focusedPane).toBe("secondary");
-    expect(layout.views[first.id]).toMatchObject({ mode: "split", sourceScrollTop: 0, selection: { from: 8, to: 8 } });
+    expect(layout.views[first.id]).toMatchObject({ mode: "preview", sourceScrollTop: 0, selection: { from: 8, to: 8 } });
   });
 });

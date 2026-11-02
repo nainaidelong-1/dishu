@@ -17,7 +17,7 @@ async function setupTwoTabs(dirty = false) {
 const action = (name: string) => fireEvent.click(screen.getByRole("menuitem", { name }));
 
 describe("context menu integration", () => {
-  it("navigation headings and blank sidebar expose sorting, outline and file filtering", async () => {
+  it("navigation menus switch between file directory and outline and keep file filtering", async () => {
     await setupTwoTabs();
     fireEvent.contextMenu(screen.getByText("文件库"));
     expect(screen.getByRole("menu", { name: "导航快捷菜单" })).toBeInTheDocument();
@@ -27,8 +27,9 @@ describe("context menu integration", () => {
     action("显示所有文件");
     expect(await screen.findByTestId("tree-item-notes.txt")).toBeInTheDocument();
     fireEvent.contextMenu(screen.getByText("文件库"));
-    action("隐藏大纲");
-    expect(screen.queryByRole("region", { name: "大纲" })).toBeNull();
+    action("显示大纲");
+    expect(screen.getByRole("region", { name: "大纲" })).toBeInTheDocument();
+    expect(screen.queryByRole("navigation", { name: "文件树" })).toBeNull();
     fireEvent.contextMenu(screen.getByText("地书", { exact: true }));
     action("快速打开文件");
     expect(screen.getByRole("dialog", { name: "快速打开文件" })).toBeInTheDocument();

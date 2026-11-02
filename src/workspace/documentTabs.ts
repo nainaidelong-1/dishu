@@ -40,7 +40,7 @@ export function documentLayoutStorageKey(windowLabel: string): string {
   return windowLabel === "main" ? DOCUMENT_LAYOUT_KEY : `${DOCUMENT_LAYOUT_KEY}.${windowLabel}`;
 }
 export const DEFAULT_DOCUMENT_VIEW: DocumentViewState = {
-  mode: "split",
+  mode: "preview",
   selection: { from: 0, to: 0 },
   caretLine: 1,
   caretColumn: 1,
@@ -96,7 +96,7 @@ function normalizeView(value: unknown): DocumentViewState {
     typeof candidate === "number" && Number.isFinite(candidate) ? Math.max(0, candidate) : 0;
 
   return {
-    mode: raw.mode === "source" || raw.mode === "preview" ? raw.mode : "split",
+    mode: raw.mode === "source" || raw.mode === "split" || raw.mode === "preview" ? raw.mode : "preview",
     selection: { from, to },
     caretLine: positiveInt(raw.caretLine, 1),
     caretColumn: positiveInt(raw.caretColumn, 1),

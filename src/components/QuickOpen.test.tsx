@@ -61,8 +61,8 @@ describe("P0 navigation and settings", () => {
   });
   it("migrates old settings and validates added values", () => {
     expect(parseSettings({})).toEqual(DEFAULT_SETTINGS);
-    expect(parseSettings({ tabSize: 999, lineHeight: -4, verticalSplit: true, showTree: false, treeSort: "modified" })).toMatchObject({ tabSize: 8, lineHeight: 1.2, verticalSplit: true, showTree: false, treeSort: "modified" });
-    expect(parseSettings({ lineHeight: NaN, tabSize: null, showOutline: "false" })).toMatchObject({ lineHeight: 1.8, tabSize: 2, showOutline: true });
+    expect(parseSettings({ tabSize: 999, lineHeight: -4, verticalSplit: true, showTree: false, treeSort: "modified" })).toMatchObject({ tabSize: 8, lineHeight: 1.2, verticalSplit: true, sidebarVisible: false, sidebarPanel: "outline", treeSort: "modified" });
+    expect(parseSettings({ lineHeight: NaN, tabSize: null, showOutline: "false" })).toMatchObject({ lineHeight: 1.8, tabSize: 2, sidebarPanel: "files" });
   });
   it("鼠标移动和键盘选择保持同步，Enter打开当前高亮文件", async () => {
     const provider = new MemoryStorageProvider({ "docs/a.md": "a", "b.md": "b" });

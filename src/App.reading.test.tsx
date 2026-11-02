@@ -140,6 +140,7 @@ describe("App reading library", () => {
   });
   it("retains bookmarks when a root is removed from the application", async () => {
     render(<App />); await open(); fireEvent.click(screen.getByTestId("add-bookmark"));
+    fireEvent.click(screen.getByTestId("sidebar-tab-files"));
     fireEvent.click(screen.getByRole("button", { name: "从程序中移除 sample-workspace" }));
     await waitFor(() => expect(screen.queryByTestId("tree-item-README.md")).toBeNull());
     expect(loadReadingState().bookmarks).toHaveLength(1);

@@ -63,6 +63,14 @@ describe("parseSettings", () => {
     expect(parseSettings({}).theme).toBe("system");
   });
 
+  it("侧栏默认收起，文件目录与大纲使用互斥面板并迁移旧设置", () => {
+    expect(DEFAULT_SETTINGS).toMatchObject({ sidebarVisible: false, sidebarPanel: "files" });
+    expect(parseSettings({ sidebarVisible: true, sidebarPanel: "outline" })).toMatchObject({ sidebarVisible: true, sidebarPanel: "outline" });
+    expect(parseSettings({ sidebarVisible: "true", sidebarPanel: "bookmarks" })).toMatchObject({ sidebarVisible: false, sidebarPanel: "files" });
+    expect(parseSettings({ showTree: false, showOutline: true })).toMatchObject({ sidebarVisible: false, sidebarPanel: "outline" });
+    expect(parseSettings({ showTree: true, showOutline: true })).toMatchObject({ sidebarVisible: false, sidebarPanel: "files" });
+  });
+
   it("主题预设与旧的亮暗主题都能保存读取", () => {
     for (const theme of ["white", "warm", "light", "dark", "sage", "lavender", "ocean", "graphite", "system"] as const) {
       expect(parseSettings({ theme }).theme).toBe(theme);

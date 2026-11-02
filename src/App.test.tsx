@@ -40,7 +40,7 @@ describe("App", () => {
     expect(document.documentElement.dataset.theme).toBe("dark");
   });
 
-  it("设置分类入口保留同一份草稿，空工作区整块可点击加载", async () => {
+  it("设置分类入口保留同一份草稿，工作区入口可加载文件夹", async () => {
     render(<App />);
     fireEvent.click(screen.getByTestId("open-reading-settings"));
     expect(screen.getByRole("region", { name: "阅读排版" })).toBeVisible();
@@ -52,7 +52,7 @@ describe("App", () => {
     fireEvent.click(screen.getByTestId("settings-save"));
     expect(JSON.parse(localStorage.getItem(SETTINGS_KEY)!)).toMatchObject({ readingSize: 19, tabSize: 4 });
     fireEvent.click(screen.getByTestId("settings-done"));
-    fireEvent.click(screen.getByTestId("empty-workspace-open"));
+    fireEvent.click(screen.getByTestId("open-workspace"));
     await waitFor(() => expect(screen.getByTestId("tree-item-README.md")).toBeVisible());
   });
   beforeEach(() => {
@@ -69,6 +69,8 @@ describe("App", () => {
     expect(screen.getByTestId("statusbar")).toBeInTheDocument();
     expect(screen.queryByTestId("status-eol")).toBeNull();
     expect(container.querySelector(".app-body")).not.toHaveClass("app-body--workspace");
+    expect(container.querySelector(".app-body")).toHaveClass("app-body--focused");
+    expect(JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "{}")).toMatchObject({ sidebarVisible: false, sidebarPanel: "files" });
     // 没有 __TAURI_INTERNALS__ 时必须显式告知用户处于预览形态
     expect(screen.getByTestId("browser-badge")).toBeInTheDocument();
   });
@@ -89,8 +91,10 @@ describe("App", () => {
     expect(screen.queryByRole("dialog", { name: "快速打开文件" })).toBeNull();
   });
 
-  it("视图菜单公开各项状态，支持方向键、Escape 与外部点击关闭", async () => {
+  it("侧栏启动时隐藏，视图菜单可切换侧栏内容并支持键盘操作", async () => {
     render(<App />);
+    expect(document.querySelector(".app-body")).toHaveClass("app-body--focused");
+    expect(screen.queryByRole("navigation", { name: "文件树" })).toBeNull();
     fireEvent.click(screen.getByTestId("open-workspace"));
     await waitFor(() => expect(screen.getByTestId("tree-item-README.md")).toBeInTheDocument());
 
@@ -99,36 +103,42 @@ describe("App", () => {
     fireEvent.click(trigger);
 
     const menu = screen.getByRole("menu", { name: "视图" });
-    const treeItem = within(menu).getByRole("menuitemcheckbox", { name: "文件树" });
-    const outlineItem = within(menu).getByRole("menuitemcheckbox", { name: "大纲" });
+    const sidebarItem = within(menu).getByRole("menuitemcheckbox", { name: "隐藏侧栏" });
+    const treeItem = within(menu).getByRole("menuitemradio", { name: "文件目录" });
+    const outlineItem = within(menu).getByRole("menuitemradio", { name: "大纲" });
     const focusItem = within(menu).getByRole("menuitemcheckbox", { name: "专注" });
     expect(trigger).toHaveAttribute("aria-expanded", "true");
+    expect(sidebarItem).toHaveAttribute("aria-checked", "true");
     expect(treeItem).toHaveAttribute("aria-checked", "true");
-    expect(outlineItem).toHaveAttribute("aria-checked", "true");
+    expect(outlineItem).toHaveAttribute("aria-checked", "false");
     expect(focusItem).toHaveAttribute("aria-checked", "false");
 
     trigger.focus();
     fireEvent.keyDown(trigger, { key: "ArrowUp" });
     expect(focusItem).toHaveFocus();
     fireEvent.keyDown(focusItem, { key: "ArrowDown" });
-    expect(treeItem).toHaveFocus();
-    fireEvent.keyDown(treeItem, { key: "End" });
+    expect(sidebarItem).toHaveFocus();
+    fireEvent.keyDown(sidebarItem, { key: "End" });
     expect(focusItem).toHaveFocus();
     fireEvent.keyDown(focusItem, { key: "Home" });
-    expect(treeItem).toHaveFocus();
+    expect(sidebarItem).toHaveFocus();
 
-    fireEvent.click(treeItem);
-    expect(treeItem).toHaveAttribute("aria-checked", "false");
-    expect(document.querySelector(".tree-pane")).toHaveAttribute("hidden");
-    fireEvent.click(outlineItem);
-    expect(outlineItem).toHaveAttribute("aria-checked", "false");
-    expect(document.querySelector(".app-body")).toHaveClass("app-body--focused");
-    expect(trigger).toBeInTheDocument();
-    fireEvent.click(treeItem);
-    expect(treeItem).toHaveAttribute("aria-checked", "true");
-    expect(document.querySelector(".tree-pane")).not.toHaveAttribute("hidden");
     fireEvent.click(outlineItem);
     expect(outlineItem).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByTestId("sidebar-outline-panel")).toBeInTheDocument();
+    expect(screen.queryByRole("navigation", { name: "文件树" })).toBeNull();
+    fireEvent.click(screen.getByTestId("sidebar-page-bookmarks"));
+    expect(screen.getByRole("region", { name: "书签" })).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("sidebar-page-outline"));
+    fireEvent.click(screen.getByTestId("sidebar-tab-files"));
+    expect(screen.getByRole("navigation", { name: "文件树" })).toBeInTheDocument();
+
+    fireEvent.click(sidebarItem);
+    expect(document.querySelector(".app-body")).toHaveClass("app-body--focused");
+    expect(screen.queryByRole("navigation", { name: "文件树" })).toBeNull();
+    fireEvent.click(outlineItem);
+    expect(document.querySelector(".app-body")).not.toHaveClass("app-body--focused");
+    expect(screen.getByTestId("sidebar-outline-panel")).toBeInTheDocument();
     fireEvent.keyDown(window, { key: "F8" });
     expect(focusItem).toHaveAttribute("aria-checked", "true");
 
@@ -243,7 +253,7 @@ describe("App", () => {
     expect(preview.textContent ?? "").not.toContain("# 示例工作区");
   });
 
-  it("源码视图与预览同时存在，且源码仍是 Markdown 原文", async () => {
+  it("新打开的 Markdown 默认预览，仍可切换到源码与预览分屏", async () => {
     render(<App />);
 
     fireEvent.click(screen.getByTestId("open-workspace"));
@@ -252,7 +262,9 @@ describe("App", () => {
 
     await waitFor(() => expect(screen.getByTestId("preview")).toBeInTheDocument());
 
-    // 默认分屏：左边源码保留记号，右边是渲染结果，两者共用同一份文本
+    expect(screen.getByTestId("doc-body")).toHaveAttribute("data-mode", "preview");
+    // 切换到分屏后源码保留记号，预览显示渲染结果，两者共用同一份文本。
+    fireEvent.change(screen.getByTestId("view-mode-select"), { target: { value: "split" } });
     const editor = screen.getByTestId("editor") as HTMLTextAreaElement;
     expect(editor.value).toContain("# 示例工作区");
     expect(screen.getByTestId("doc-body")).toHaveAttribute("data-mode", "split");
@@ -266,6 +278,7 @@ describe("App", () => {
     fireEvent.click(screen.getByTestId("tree-item-README.md"));
     await waitFor(() => expect(screen.getByTestId("preview")).toBeInTheDocument());
 
+    fireEvent.change(screen.getByTestId("view-mode-select"), { target: { value: "source" } });
     fireEvent.change(screen.getByTestId("view-mode-select"), { target: { value: "preview" } });
     expect(screen.getByTestId("editor").closest(".editor-slot")).toHaveAttribute("hidden");
     expect(screen.getByTestId("preview")).toBeInTheDocument();

@@ -11,6 +11,7 @@
 
 export type ThemeMode = "system" | "light" | "dark" | "white" | "warm" | "sage" | "lavender" | "ocean" | "graphite";
 export type ReadingStyle = "standard" | "editorial" | "technical" | "academic";
+export type SidebarPanel = "files" | "outline";
 
 /** 阅读宽度模式（R-27）：自适应跟随预览区宽度，或固定字符宽度 */
 export type ReadingWidthMode = "auto" | "fixed";
@@ -23,8 +24,10 @@ export interface Settings {
   tabSize: number;
   lineHeight: number;
   verticalSplit: boolean;
-  showTree: boolean;
-  showOutline: boolean;
+  /** 左侧工作区侧栏是否展开；新安装与旧版设置迁移后默认收起 */
+  sidebarVisible: boolean;
+  /** 侧栏一次只显示一个内容面板 */
+  sidebarPanel: SidebarPanel;
   treeSort: "name" | "modified";
   /** 预览正文字号，px（R-27） */
   readingSize: number;
@@ -52,8 +55,8 @@ export const DEFAULT_SETTINGS: Settings = {
   tabSize: 2,
   lineHeight: 1.8,
   verticalSplit: false,
-  showTree: true,
-  showOutline: true,
+  sidebarVisible: false,
+  sidebarPanel: "files",
   treeSort: "name",
   readingSize: 16,
   readingZoom: 100,
@@ -87,6 +90,7 @@ export const OUTLINE_HEIGHT_RANGE = { min: 120, max: 420 } as const;
 
 const THEME_MODES: ThemeMode[] = ["system", "light", "dark", "white", "warm", "sage", "lavender", "ocean", "graphite"];
 const READING_STYLES: ReadingStyle[] = ["standard", "editorial", "technical", "academic"];
+const SIDEBAR_PANELS: SidebarPanel[] = ["files", "outline"];
 // The retired "full" value falls back to auto when loading older preferences.
 const READING_WIDTH_MODES: ReadingWidthMode[] = ["auto", "fixed"];
 
@@ -125,8 +129,10 @@ export function parseSettings(raw: unknown): Settings {
     tabSize: clamp(toInt(source.tabSize) ?? 2, 1, 8),
     lineHeight: typeof source.lineHeight === "number" && Number.isFinite(source.lineHeight) ? clamp(source.lineHeight, 1.2, 2.4) : 1.8,
     verticalSplit: source.verticalSplit === true,
-    showTree: source.showTree !== false,
-    showOutline: source.showOutline !== false,
+    sidebarVisible: source.sidebarVisible === true,
+    sidebarPanel: SIDEBAR_PANELS.includes(source.sidebarPanel as SidebarPanel)
+      ? (source.sidebarPanel as SidebarPanel)
+      : source.showTree === false && source.showOutline !== false ? "outline" : "files",
     treeSort: source.treeSort === "modified" ? "modified" : "name",
     readingSize:
       size === null

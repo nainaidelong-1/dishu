@@ -264,10 +264,10 @@ function ReaderApp() {
   const { settings, update: updateSettings } = useSettings();
   const [documentLayout, setDocumentLayout] = useState<DocumentLayout>(() => readDocumentLayout(documentLayoutKey));
   const [readingState, setReadingState] = useState<ReadingState>(loadReadingState);
+  const [sidebarPage, setSidebarPage] = useState<"outline" | "bookmarks">("outline");
   const readingStateRef = useRef(readingState);
   readingStateRef.current = readingState;
   const readingStorageWarning = useRef(false);
-  const [sidebarPage, setSidebarPage] = useState<"outline" | "bookmarks">("outline");
   const documentLayoutRef = useRef(documentLayout);
   documentLayoutRef.current = documentLayout;
   const [caret, setCaret] = useState<CaretPosition>({ line: 1, column: 1 });
@@ -316,7 +316,7 @@ function ReaderApp() {
     if (!viewMenuOpen) return;
 
     const items = (): HTMLButtonElement[] => Array.from(
-      viewMenuRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitemcheckbox"]') ?? [],
+      viewMenuRef.current?.querySelectorAll<HTMLButtonElement>('[role^="menuitem"]') ?? [],
     );
     items()[0]?.focus();
 
@@ -447,7 +447,7 @@ function ReaderApp() {
     const position = getReadingPosition(readingStateRef.current, reference);
     if (file && position) {
       const view = restoreReadingView(file.text, position);
-      return { ...next, views: { ...next.views, [reference.id]: { ...view, mode: isMarkdownPath(reference.path) ? view.mode : "source" } } };
+      return { ...next, views: { ...next.views, [reference.id]: { ...view, mode: isMarkdownPath(reference.path) ? "preview" : "source" } } };
     }
     if (isMarkdownPath(reference.path)) return next;
     return {
@@ -1455,7 +1455,7 @@ function ReaderApp() {
     try {
       changeReadingState(current => addReadingBookmark(current, reference, file.text, anchor).state);
       setSidebarPage("bookmarks");
-      updateSettings({ showOutline: true });
+      updateSettings({ sidebarVisible: true, sidebarPanel: "outline" });
       workspace.notice("书签已添加，可在侧栏跳转、改名或删除");
     } catch (error) { workspace.notice(`无法添加书签：${String(error)}`); }
   }, [workspace.fileFor, workspace.notice, changeReadingState, updateSettings]);
@@ -1567,14 +1567,24 @@ function ReaderApp() {
       { id: "remove", label: "从程序中移除此文件夹", icon: "remove", onSelect: () => { void closeWorkspace(root); } },
     ], name);
   };
+  const showSidebarPanel = (panel: Settings["sidebarPanel"]): void => {
+    setSidebarPage("outline");
+    updateSettings({ sidebarVisible: true, sidebarPanel: panel });
+  };
+  const openWorkspacePicker = (): void => {
+    showSidebarPanel("files");
+    void workspace.openWorkspace();
+  };
   const showNavigationMenu = (event: ContextMenuTrigger): void => {
     if (event.target instanceof Element && event.target.closest('input, select, textarea, [role="dialog"], [role="menu"]')) return;
     openContextMenu?.(event, "导航快捷菜单", [
       { id: "quick-open", label: "快速打开文件", icon: "search", shortcut: "Ctrl+P", disabled: workspace.workspaces.length === 0, onSelect: () => setQuickOpen(true) },
-      { id: "add-folder", label: "添加文件夹", icon: "new-folder", disabled: workspace.busy, onSelect: () => { void workspace.openWorkspace(); } },
+      { id: "add-folder", label: "添加文件夹", icon: "new-folder", disabled: workspace.busy, onSelect: openWorkspacePicker },
       { separator: true },
-      { id: "tree", label: settings.showTree ? "隐藏文件树" : "显示文件树", icon: "folder", onSelect: () => updateSettings({ showTree: !settings.showTree }) },
-      { id: "outline", label: settings.showOutline ? "隐藏大纲" : "显示大纲", icon: "outline", onSelect: () => updateSettings({ showOutline: !settings.showOutline }) },
+      { id: "sidebar", label: settings.sidebarVisible ? "隐藏侧栏" : "显示侧栏", icon: "panels", onSelect: () => updateSettings({ sidebarVisible: !settings.sidebarVisible }) },
+      { id: "tree", label: "显示文件目录", icon: "folder", onSelect: () => showSidebarPanel("files") },
+      { id: "outline", label: "显示大纲", icon: "outline", onSelect: () => showSidebarPanel("outline") },
+      { id: "bookmarks", label: "显示书签", icon: "book", onSelect: () => { showSidebarPanel("outline"); setSidebarPage("bookmarks"); } },
       { id: "filter", label: workspace.onlyMarkdown ? "显示所有文件" : "只显示 Markdown", icon: "document", disabled: workspace.workspaces.length === 0, onSelect: () => workspace.setOnlyMarkdown(!workspace.onlyMarkdown) },
       { separator: true },
       { id: "sort-name", label: "按名称排序", disabled: settings.treeSort === "name", onSelect: () => updateSettings({ treeSort: "name" }) },
@@ -1893,12 +1903,17 @@ function ReaderApp() {
             data-testid="view-menu-trigger"
           ><Icon name="panels" /><span className="app-action-label">视图</span></button>
           <div id="app-view-menu" className="view-menu" role="menu" aria-label="视图" hidden={!viewMenuOpen}>
-            <button type="button" role="menuitemcheckbox" aria-checked={settings.showTree} className="view-menu-item" onClick={() => updateSettings({ showTree: !settings.showTree })}>
-              <Icon name="folder" />文件树
+            <button type="button" role="menuitemcheckbox" aria-checked={settings.sidebarVisible} className="view-menu-item" data-testid="sidebar-visibility-menu-item" onClick={() => updateSettings({ sidebarVisible: !settings.sidebarVisible })}>
+              <Icon name="panels" />{settings.sidebarVisible ? "隐藏侧栏" : "显示侧栏"}
             </button>
-            <button type="button" role="menuitemcheckbox" aria-checked={settings.showOutline} className="view-menu-item" onClick={() => updateSettings({ showOutline: !settings.showOutline })}>
+            <div className="view-menu-separator" role="separator" />
+            <button type="button" role="menuitemradio" aria-checked={settings.sidebarPanel === "files"} className="view-menu-item" data-testid="sidebar-menu-files" onClick={() => showSidebarPanel("files")}>
+              <Icon name="folder" />文件目录
+            </button>
+            <button type="button" role="menuitemradio" aria-checked={settings.sidebarPanel === "outline"} className="view-menu-item" data-testid="sidebar-menu-outline" onClick={() => showSidebarPanel("outline")}>
               <Icon name="outline" />大纲
             </button>
+            <div className="view-menu-separator" role="separator" />
             <button type="button" role="menuitemcheckbox" aria-checked={focusMode} className="view-menu-item" onClick={() => setFocusMode((value) => !value)} title="F8">
               <Icon name="focus" />{focusMode ? "退出专注" : "专注"}
             </button>
@@ -1938,7 +1953,7 @@ function ReaderApp() {
         <button
           type="button"
           className="btn btn-primary"
-          onClick={() => void workspace.openWorkspace()}
+          onClick={openWorkspacePicker}
           disabled={workspace.busy}
           data-testid="open-workspace"
         >
@@ -1978,14 +1993,22 @@ function ReaderApp() {
       ) : null}
 
       <div
-        className={`app-body${workspace.workspaces.length > 0 ? " app-body--workspace" : ""}${focusMode || (!settings.showTree && !settings.showOutline) ? " app-body--focused" : ""}`}
+        className={`app-body${workspace.workspaces.length > 0 ? " app-body--workspace" : ""}${focusMode || !settings.sidebarVisible ? " app-body--focused" : ""}`}
         ref={appBodyRef}
       >
-        <aside className="sidebar" aria-label="工作区" ref={sidebarRef} onContextMenu={showNavigationMenu}
+        <aside className="sidebar" aria-label="工作区" hidden={!settings.sidebarVisible || focusMode} ref={sidebarRef} onContextMenu={showNavigationMenu}
           onKeyDown={(event) => { if (isContextMenuKey(event)) showNavigationMenu(event); }}>
+          <div className="sidebar-panel-tabs" role="group" aria-label="侧栏内容">
+            <button type="button" aria-pressed={settings.sidebarPanel === "files"} data-testid="sidebar-tab-files" onClick={() => updateSettings({ sidebarPanel: "files" })}>
+              <Icon name="folder" size={15} /><span>文件目录</span>
+            </button>
+            <button type="button" aria-pressed={settings.sidebarPanel === "outline"} data-testid="sidebar-tab-outline" onClick={() => updateSettings({ sidebarPanel: "outline" })}>
+              <Icon name="outline" size={15} /><span>大纲</span>
+            </button>
+          </div>
           {workspace.workspaces.length > 0 ? (
-            <>
-              <nav className="tree-pane" aria-label="文件树" hidden={!settings.showTree}>
+            settings.sidebarPanel === "files" ? (
+              <nav className="tree-pane" aria-label="文件树">
                 <div className="sidebar-section-title library-heading" data-motion-surface>
                   <span className="library-symbol" aria-hidden="true"><Icon name="folder-open" size={20} /></span>
                   <span className="library-heading-copy"><span>文件库</span>
@@ -2098,42 +2121,25 @@ function ReaderApp() {
                   );
                 })}
               </nav>
-              {settings.showOutline ? (
-                <>
-                  {/* 大纲高度（R-39）：上下拖动，只改 --outline-h */}
-                  <ResizeHandle
-                    orientation="horizontal"
-                    containerRef={sidebarRef}
-                    cssVariable="--outline-h"
-                    value={settings.outlineHeight}
-                    min={120}
-                    max={420}
-                    otherMin={160}
-                    resetValue={200}
-                    label="调整大纲面板高度"
-                    testId="outline-resize"
-                    onCommit={(next) => updateSettings({ outlineHeight: next })}
-                  />
-                  <section className="outline-pane" aria-label={sidebarPage === "outline" ? "大纲" : "书签"}>
-                    <div className="sidebar-head reading-panel-switch">
-                      <button type="button" aria-pressed={sidebarPage === "outline"} onClick={() => setSidebarPage("outline")}><Icon name="outline" size={14} />大纲</button>
-                      <button type="button" aria-pressed={sidebarPage === "bookmarks"} data-testid="show-bookmarks" onClick={() => setSidebarPage("bookmarks")}><Icon name="book" size={14} />书签</button>
-                      <span className="sidebar-section-count">{sidebarPage === "outline" ? headings.length : readingState.bookmarks.length}</span>
-                    </div>
-                    {sidebarPage === "outline" ? <Outline activeId={activeHeading} headings={headings} onSelect={handleOutlineSelect} /> : <BookmarksPanel
-                      bookmarks={readingState.bookmarks}
-                      loadedRoots={workspaceRoots}
-                      onOpen={bookmark => void openBookmark(bookmark)}
-                      onRename={(id, label) => { changeReadingState(current => renameReadingBookmark(current, id, label)); workspace.notice("书签名称已更新"); }}
-                      onRemove={id => { changeReadingState(current => removeReadingBookmark(current, id)); workspace.notice("书签已删除"); }}
-                      onAdd={focusedReference ? () => addBookmark(focusedReference) : undefined}
-                    />}
-                  </section>
-                </>
-              ) : null}
-            </>
+            ) : (
+              <section className="outline-pane sidebar-content-pane" role="region" aria-label={sidebarPage === "outline" ? "大纲" : "书签"} data-testid="sidebar-outline-panel">
+                <div className="sidebar-head reading-panel-switch">
+                  <button type="button" aria-pressed={sidebarPage === "outline"} data-testid="sidebar-page-outline" onClick={() => setSidebarPage("outline")}><Icon name="outline" size={14} />大纲</button>
+                  <button type="button" aria-pressed={sidebarPage === "bookmarks"} data-testid="sidebar-page-bookmarks" onClick={() => setSidebarPage("bookmarks")}><Icon name="book" size={14} />书签</button>
+                  <span className="sidebar-section-count">{sidebarPage === "outline" ? headings.length : readingState.bookmarks.length}</span>
+                </div>
+                {sidebarPage === "outline" ? <Outline activeId={activeHeading} headings={headings} onSelect={handleOutlineSelect} /> : <BookmarksPanel
+                  bookmarks={readingState.bookmarks}
+                  loadedRoots={workspaceRoots}
+                  onOpen={bookmark => void openBookmark(bookmark)}
+                  onRename={(id, label) => { changeReadingState(current => renameReadingBookmark(current, id, label)); workspace.notice("书签名称已更新"); }}
+                  onRemove={id => { changeReadingState(current => removeReadingBookmark(current, id)); workspace.notice("书签已删除"); }}
+                  onAdd={focusedReference ? () => addBookmark(focusedReference) : undefined}
+                />}
+              </section>
+            )
           ) : (
-            <button type="button" className="sidebar-empty sidebar-empty-open" data-testid="empty-workspace-open" disabled={workspace.busy} onClick={() => void workspace.openWorkspace()} aria-label="选择文件夹并打开工作区">
+            <button type="button" className="sidebar-empty sidebar-empty-open" data-testid="empty-workspace-open" disabled={workspace.busy} onClick={openWorkspacePicker} aria-label="选择文件夹并打开工作区">
               <span className="empty-glyph" aria-hidden="true"><Icon name="folder" size={26} /></span>
               <span className="empty-title">还没有打开工作区</span>
               <span className="empty-hint">点击这里，选择文件夹并打开工作区。</span>
@@ -2142,7 +2148,7 @@ function ReaderApp() {
         </aside>
 
         {/* 侧栏宽度（R-39）：手柄是独立的一列，拖动时只改 --sidebar-w */}
-        {workspace.workspaces.length > 0 ? (
+        {workspace.workspaces.length > 0 && settings.sidebarVisible && !focusMode ? (
           <ResizeHandle
             orientation="vertical"
             containerRef={appBodyRef}
